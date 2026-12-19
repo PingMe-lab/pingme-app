@@ -149,7 +149,7 @@ function switchTab(tab) {
   document.getElementById('nav-' + tab).className = 'py-1 rounded-xl text-emerald-400 bg-emerald-500/10 flex flex-col items-center text-[10px] font-bold';
 }
 
-// --- PROFIL ---
+// --- PROFIL & SINKRONISASI FOTO PROFIL KE KONTAK ---
 function openProfileModal() {
   document.getElementById('edit-name-in').value = state.myName;
   document.getElementById('edit-bio-in').value = document.getElementById('header-bio').value;
@@ -161,6 +161,26 @@ function saveBioPreference() {
   localStorage.setItem('pingme_user_bio', bio);
   toast('Status bio tersimpan!');
 }
+
+function syncMyProfileToAllContacts() {
+  if (!window.PingMeCloud) return;
+  const pins = state.chats.filter(c => c.type === 'direct').map(c => c.pin);
+  window.PingMeCloud.broadcastProfileToContacts(pins, state.myName, state.myPhoto);
+}
+
+window.applyRemoteProfile = function(senderPin, senderName, photoDataUrl) {
+  const c = state.chats.find(x => x.pin === senderPin);
+  if (!c) return;
+  if (senderName) {
+    c.name = senderName;
+    c.avatar = senderName.slice(0, 2).toUpperCase();
+  }
+  if (photoDataUrl && photoDataUrl.startsWith('data:image')) {
+    c.photo = photoDataUrl;
+  }
+  persistChats();
+  renderContacts();
+};
 
 function saveProfile(e) {
   e.preventDefault();
@@ -179,23 +199,25 @@ function saveProfile(e) {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        const max = 160;
+        const max = 140;
         const scale = Math.min(max / img.width, max / img.height, 1);
         canvas.width = img.width * scale;
         canvas.height = img.height * scale;
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        state.myPhoto = canvas.toDataURL('image/jpeg', 0.8);
+        state.myPhoto = canvas.toDataURL('image/jpeg', 0.72);
         try { localStorage.setItem('pingme_user_photo', state.myPhoto); } catch (err) {}
         avBox.innerHTML = `<img src="${state.myPhoto}" class="w-full h-full object-cover" />`;
+        syncMyProfileToAllContacts();
       };
       img.src = ev.target.result;
     };
     reader.readAsDataURL(fileInput.files[0]);
-  } else if (!state.myPhoto) {
-    avBox.textContent = state.myName.slice(0, 2).toUpperCase();
+  } else {
+    if (!state.myPhoto) avBox.textContent = state.myName.slice(0, 2).toUpperCase();
+    syncMyProfileToAllContacts();
   }
   closeModal('profile-modal');
-  toast('Profil tersimpan permanen!');
+  toast('Profil tersimpan & disinkronkan ke kontak!');
 }
 
 // --- STATUS 24 JAM ---
@@ -319,12 +341,15 @@ function renderContacts() {
     const last = c.messages[c.messages.length - 1];
     const lockBadge = c.type === 'group' && c.password ? '🔐 ' : '';
     const statusIcons = `${c.muted ? '🔕 ' : ''}${c.blocked ? '🚫 ' : ''}`;
+    const avatarInner = c.photo && !c.blocked
+      ? `<img src="${c.photo}" class="w-full h-full object-cover" />`
+      : c.avatar;
     const d = document.createElement('div');
     d.onclick = () => openChatRoom(c.id);
     d.className = 'flex items-center justify-between p-2.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-emerald-500/50 cursor-pointer';
     d.innerHTML = `
       <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-10 h-10 rounded-xl ${c.blocked ? 'bg-slate-700' : c.color} flex items-center justify-center font-bold text-xs shrink-0 text-white">${c.avatar}</div>
+        <div class="w-10 h-10 rounded-xl ${c.blocked ? 'bg-slate-700' : c.color} flex items-center justify-center font-bold text-xs shrink-0 text-white overflow-hidden">${avatarInner}</div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <span class="text-xs font-bold text-white truncate">${statusIcons}${lockBadge}${c.name}</span>
@@ -497,7 +522,6 @@ function renderMessages() {
     } else {
       const senderTag = c.type === 'group' && !me ? `<div class="text-[10px] font-bold text-amber-300 mb-0.5">${m.senderName || 'Anggota'}</div>` : '';
       let extra = m.extraHtml || '';
-      // Otomatis tambahkan tombol Simpan Gambar jika gelembung berisi gambar namun belum memiliki tombol simpan
       if (extra.includes('<img') && !extra.includes('downloadChatImage')) {
         extra += `<button onclick="downloadChatImage(this, 'PingMe-Img-${m.id}.jpg')" class="mt-1.5 w-full bg-black/30 hover:bg-black/50 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1">⬇ Simpan Gambar</button>`;
       }
@@ -567,6 +591,10 @@ function pushMessage(msgObj) {
 
   if (c.type === 'direct' && window.PingMeCloud) {
     window.PingMeCloud.sendMessage(c.pin, state.myName, msg.text, !!msg.isPing, msg.extraHtml || '');
+    if (state.myPhoto && !c.photoSynced) {
+      c.photoSynced = true;
+      window.PingMeCloud.sendMessage(c.pin, state.myName, '__PROFILE_SYNC__', false, state.myPhoto);
+    }
   }
 
   setTimeout(() => { msg.receipt = 'R'; renderMessages(); }, 700);
@@ -732,6 +760,9 @@ function handleAddContact(e) {
   if (state.chats.some(c => c.pin === pin)) return toast('PIN sudah ada di daftar kontak!');
   state.chats.unshift({ id: 'c' + Date.now(), type: 'direct', name, pin, avatar: name.slice(0, 2).toUpperCase(), color: 'bg-emerald-600', sub: 'Terhubung via PIN', unread: 0, muted: false, blocked: false, messages: [] });
   persistChats();
+  if (window.PingMeCloud && state.myPhoto) {
+    window.PingMeCloud.sendMessage(pin, state.myName, '__PROFILE_SYNC__', false, state.myPhoto);
+  }
   document.getElementById('new-pin-input').value = '';
   document.getElementById('new-name-input').value = '';
   closeModal('add-pin-modal');
