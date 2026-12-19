@@ -1,9 +1,6 @@
 // ============================================================
-// LOGIKA UTAMA APLIKASI PINGME — PRODUKSI BERSIH (app.js)
+// LOGIKA UTAMA APLIKASI PINGME + SUPABASE CLOUD (app.js)
 // ============================================================
-
-// Ganti dengan PIN permanen khusus milik Anda selaku Pemilik/Admin Server:
-const OWNER_MASTER_PINS = ['EMVD-DJLN', 'ADMN-0001'];
 
 function createRandomPin() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -15,52 +12,41 @@ function createRandomPin() {
   return `${p1}-${p2}`;
 }
 
-let savedPin = localStorage.getItem('pingme_user_pin');
-let savedName = localStorage.getItem('pingme_user_name');
+const isNewDevice = !localStorage.getItem('pingme_user_pin');
+let savedPin = localStorage.getItem('pingme_user_pin') || createRandomPin();
+let savedName = localStorage.getItem('pingme_user_name') || 'Pengguna PingMe';
 let savedPhoto = localStorage.getItem('pingme_user_photo') || null;
 let savedBio = localStorage.getItem('pingme_user_bio') || 'Online tanpa nomor HP • Privasi aktif';
-let isFirstTimeUser = false;
-
-if (!savedPin || !savedName) {
-  isFirstTimeUser = true;
-  savedPin = createRandomPin();
-  savedName = 'Pengguna Baru';
-}
+let savedChats = JSON.parse(localStorage.getItem('pingme_saved_chats') || '[]');
+let secretTapCount = 0;
 
 const state = {
   activePin: savedPin,
   burnerPin: null,
   myName: savedName,
   myPhoto: savedPhoto,
-  myBio: savedBio,
   activeChatId: null,
   activeStatusId: null,
   selfDestructSec: 0,
   adSlots: 0,
   vnInterval: null,
   vnSeconds: 0,
-  secretTapCount: 0,
   statuses: [
     { id: 'st-me', author: savedName, pin: savedPin, text: 'Online di PingMe tanpa nomor HP!', photo: null, bg: 'from-emerald-600 to-teal-800', privacy: 'Semua Kontak PIN', time: 'Baru saja', isMine: true, views: 0 }
   ],
-  chats: JSON.parse(localStorage.getItem('pingme_chats_data') || '[]'),
-  etalase: JSON.parse(localStorage.getItem('pingme_etalase_data') || '[]'),
+  chats: savedChats,
+  etalase: [],
   channels: [
     { id: 'ch1', name: '#CyberSec-Nusantara', members: '1', desc: 'Diskusi keamanan siber & privasi digital tanpa nomor HP.' },
     { id: 'ch2', name: '#Bisnis-Digital-ID', members: '1', desc: 'Berbagi peluang usaha & kolaborasi antar-founder.' }
   ],
   channelPosts: [],
-  vault: JSON.parse(localStorage.getItem('pingme_vault_data') || '[]')
+  vault: []
 };
 window.state = state;
 
-function persistAllData() {
-  try {
-    localStorage.setItem('pingme_chats_data', JSON.stringify(state.chats));
-    localStorage.setItem('pingme_etalase_data', JSON.stringify(state.etalase));
-    localStorage.setItem('pingme_vault_data', JSON.stringify(state.vault));
-  } catch (e) {}
-  updateBackupBadge();
+function persistChats() {
+  try { localStorage.setItem('pingme_saved_chats', JSON.stringify(state.chats)); } catch (e) {}
 }
 
 function toast(msg) {
@@ -87,6 +73,55 @@ function copyTextValue(val) {
 
 function copyActivePin() { copyTextValue(state.activePin); }
 
+// --- ONBOARDING & AKSES ADMIN RAHASIA ---
+function initIdentityUI() {
+  document.getElementById('header-pin').textContent = state.activePin;
+  document.getElementById('qr-pin-display').textContent = state.activePin;
+  const secPin = document.getElementById('sec-main-pin');
+  if (secPin) secPin.textContent = state.activePin;
+  document.getElementById('header-name').textContent = state.myName;
+  document.getElementById('header-bio').value = savedBio;
+
+  const avBox = document.getElementById('header-avatar');
+  if (state.myPhoto) {
+    avBox.innerHTML = `<img src="${state.myPhoto}" class="w-full h-full object-cover" />`;
+  } else {
+    avBox.textContent = state.myName.slice(0, 2).toUpperCase();
+  }
+
+  if (state.activePin === 'EMVD-DJLN' || state.activePin === 'ADMN-0001') {
+    document.getElementById('btn-admin-server')?.classList.remove('hidden');
+  }
+
+  if (isNewDevice) {
+    document.getElementById('ob-pin-preview').textContent = state.activePin;
+    openModal('onboarding-modal');
+  }
+}
+
+function completeOnboarding(e) {
+  e.preventDefault();
+  const nameVal = document.getElementById('ob-name-in').value.trim();
+  if (!nameVal) return;
+  state.myName = nameVal;
+  localStorage.setItem('pingme_user_pin', state.activePin);
+  localStorage.setItem('pingme_user_name', state.myName);
+  state.statuses[0].author = state.myName;
+  closeModal('onboarding-modal');
+  initIdentityUI();
+  renderStatuses();
+  toast(`Selamat datang, ${state.myName}! PIN ${state.activePin} aktif.`);
+}
+
+function handleSecretOwnerTap() {
+  secretTapCount++;
+  if (secretTapCount >= 5) {
+    secretTapCount = 0;
+    document.getElementById('btn-admin-server')?.classList.remove('hidden');
+    toast('Mode Pemilik Server dibuka!');
+  }
+}
+
 function switchTab(tab) {
   ['chats', 'market', 'community', 'vault', 'security'].forEach(t => {
     document.getElementById('tab-' + t).classList.add('hidden');
@@ -96,127 +131,53 @@ function switchTab(tab) {
   document.getElementById('nav-' + tab).className = 'py-1 rounded-xl text-emerald-400 bg-emerald-500/10 flex flex-col items-center text-[10px] font-bold';
 }
 
-// --- ONBOARDING & AKSES ADMIN KHUSUS PEMILIK ---
-function checkAdminVisibility() {
-  const btnAdmin = document.getElementById('btn-admin-server');
-  if (!btnAdmin) return;
-  const isOwner = OWNER_MASTER_PINS.includes(state.activePin) || localStorage.getItem('pingme_admin_unlocked') === 'true';
-  btnAdmin.classList.toggle('hidden', !isOwner);
-}
-
-function secretAdminTap() {
-  state.secretTapCount++;
-  if (state.secretTapCount >= 5) {
-    state.secretTapCount = 0;
-    localStorage.setItem('pingme_admin_unlocked', 'true');
-    checkAdminVisibility();
-    toast('Mode Pemilik Server diaktifkan!');
-  }
-}
-
-function initIdentityUI() {
-  document.getElementById('header-name').textContent = state.myName;
-  document.getElementById('header-pin').textContent = state.activePin;
-  document.getElementById('qr-pin-display').textContent = state.activePin;
-  document.getElementById('sec-main-pin').textContent = state.activePin;
-  document.getElementById('header-bio').value = state.myBio;
-
-  const avBox = document.getElementById('header-avatar');
-  if (state.myPhoto) {
-    avBox.innerHTML = `<img src="${state.myPhoto}" class="w-full h-full object-cover" />`;
-  } else {
-    avBox.textContent = state.myName.slice(0, 2).toUpperCase();
-  }
-
-  checkAdminVisibility();
-  updateBackupBadge();
-
-  if (isFirstTimeUser) {
-    document.getElementById('ob-pin-preview').textContent = state.activePin;
-    openModal('onboarding-modal');
-  }
-}
-
-function completeOnboarding(e) {
-  e.preventDefault();
-  const nameIn = document.getElementById('ob-name-in').value.trim();
-  if (!nameIn) return;
-  state.myName = nameIn;
-  localStorage.setItem('pingme_user_pin', state.activePin);
-  localStorage.setItem('pingme_user_name', state.myName);
-  localStorage.setItem('pingme_user_bio', state.myBio);
-
-  if (state.statuses[0] && state.statuses[0].isMine) {
-    state.statuses[0].author = state.myName;
-  }
-
-  isFirstTimeUser = false;
-  closeModal('onboarding-modal');
-  initIdentityUI();
-  renderStatuses();
-  toast(`Selamat datang, ${state.myName}! PIN ${state.activePin} aktif.`);
-}
-
-// --- PROFIL (SIMPAN PERMANEN) ---
+// --- PROFIL ---
 function openProfileModal() {
   document.getElementById('edit-name-in').value = state.myName;
   document.getElementById('edit-bio-in').value = document.getElementById('header-bio').value;
   openModal('profile-modal');
 }
 
-function saveBioPermanent(val) {
-  state.myBio = val;
-  localStorage.setItem('pingme_user_bio', val);
-  toast('Status bio disimpan!');
-}
-
-function compressImage(file, maxSize, callback) {
-  const reader = new FileReader();
-  reader.onload = ev => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      let w = img.width, h = img.height;
-      if (w > maxSize || h > maxSize) {
-        if (w > h) { h = Math.round(h * maxSize / w); w = maxSize; }
-        else { w = Math.round(w * maxSize / h); h = maxSize; }
-      }
-      canvas.width = w;
-      canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      callback(canvas.toDataURL('image/jpeg', 0.8));
-    };
-    img.src = ev.target.result;
-  };
-  reader.readAsDataURL(file);
+function saveBioPreference() {
+  const bio = document.getElementById('header-bio').value;
+  localStorage.setItem('pingme_user_bio', bio);
+  toast('Status bio tersimpan!');
 }
 
 function saveProfile(e) {
   e.preventDefault();
   state.myName = document.getElementById('edit-name-in').value.trim();
-  state.myBio = document.getElementById('edit-bio-in').value.trim();
+  const bio = document.getElementById('edit-bio-in').value.trim();
   localStorage.setItem('pingme_user_name', state.myName);
-  localStorage.setItem('pingme_user_bio', state.myBio);
-
+  localStorage.setItem('pingme_user_bio', bio);
   document.getElementById('header-name').textContent = state.myName;
-  document.getElementById('header-bio').value = state.myBio;
+  document.getElementById('header-bio').value = bio;
 
   const fileInput = document.getElementById('edit-photo-in');
   const avBox = document.getElementById('header-avatar');
-
   if (fileInput.files && fileInput.files[0]) {
-    compressImage(fileInput.files[0], 200, (compressedDataUrl) => {
-      state.myPhoto = compressedDataUrl;
-      localStorage.setItem('pingme_user_photo', compressedDataUrl);
-      avBox.innerHTML = `<img src="${state.myPhoto}" class="w-full h-full object-cover" />`;
-      closeModal('profile-modal');
-      toast('Foto & profil tersimpan permanen!');
-    });
-  } else {
-    if (!state.myPhoto) avBox.textContent = state.myName.slice(0, 2).toUpperCase();
-    closeModal('profile-modal');
-    toast('Profil tersimpan permanen!');
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const max = 160;
+        const scale = Math.min(max / img.width, max / img.height, 1);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        state.myPhoto = canvas.toDataURL('image/jpeg', 0.8);
+        try { localStorage.setItem('pingme_user_photo', state.myPhoto); } catch (err) {}
+        avBox.innerHTML = `<img src="${state.myPhoto}" class="w-full h-full object-cover" />`;
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(fileInput.files[0]);
+  } else if (!state.myPhoto) {
+    avBox.textContent = state.myName.slice(0, 2).toUpperCase();
   }
+  closeModal('profile-modal');
+  toast('Profil tersimpan permanen!');
 }
 
 // --- STATUS 24 JAM ---
@@ -232,18 +193,31 @@ function renderStatuses() {
     const thumb = st.photo
       ? `<img src="${st.photo}" class="w-full h-full object-cover" />`
       : `<span class="text-xs font-bold text-white">${st.author.slice(0, 2).toUpperCase()}</span>`;
+    const delBadge = st.isMine
+      ? `<span onclick="event.stopPropagation(); deleteStatusById('${st.id}')" title="Hapus Status" class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow">×</span>`
+      : '';
     bar.innerHTML += `
-      <div class="relative flex flex-col items-center gap-1 shrink-0 max-w-[60px]">
-        ${st.isMine ? `<button onclick="deleteStatusById('${st.id}', event)" class="absolute -top-1 -right-0.5 z-10 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow" title="Hapus Status">×</button>` : ''}
-        <button onclick="viewStatus('${st.id}')" class="flex flex-col items-center gap-1 w-full">
-          <div class="w-12 h-12 rounded-2xl p-0.5 bg-gradient-to-tr from-emerald-400 to-teal-500">
-            <div class="w-full h-full rounded-[14px] bg-gradient-to-br ${st.bg} flex items-center justify-center overflow-hidden">${thumb}</div>
-          </div>
-          <span class="text-[10px] text-slate-300 truncate w-full text-center">${st.isMine ? 'Statusku' : st.author}</span>
-        </button>
+      <div onclick="viewStatus('${st.id}')" class="relative flex flex-col items-center gap-1 shrink-0 max-w-[60px] cursor-pointer">
+        ${delBadge}
+        <div class="w-12 h-12 rounded-2xl p-0.5 bg-gradient-to-tr from-emerald-400 to-teal-500">
+          <div class="w-full h-full rounded-[14px] bg-gradient-to-br ${st.bg} flex items-center justify-center overflow-hidden">${thumb}</div>
+        </div>
+        <span class="text-[10px] text-slate-300 truncate w-full text-center">${st.isMine ? 'Statusku' : st.author}</span>
       </div>
     `;
   });
+}
+
+function deleteStatusById(id) {
+  state.statuses = state.statuses.filter(s => s.id !== id);
+  renderStatuses();
+  toast('Status dihapus!');
+}
+
+function deleteCurrentStatus() {
+  if (!state.activeStatusId) return;
+  deleteStatusById(state.activeStatusId);
+  closeModal('status-viewer-modal');
 }
 
 function createStatus(e) {
@@ -255,14 +229,13 @@ function createStatus(e) {
 
   const finalize = (photoData) => {
     state.statuses.unshift({
-      id: 'st-' + Date.now(), author: state.myName, pin: state.activePin,
-      text, photo: photoData, bg, privacy, time: 'Baru saja', isMine: true, views: 1
+      id: 'st-' + Date.now(), author: state.myName, pin: state.activePin, text, photo: photoData, bg, privacy, time: 'Baru saja', isMine: true, views: 1
     });
     document.getElementById('status-text-in').value = '';
     fileIn.value = '';
     closeModal('status-modal');
     renderStatuses();
-    toast(`Status 24 jam diposting (${privacy})!`);
+    toast(`Status diposting!`);
   };
 
   if (fileIn.files && fileIn.files[0]) {
@@ -279,32 +252,13 @@ function viewStatus(id) {
   if (!st) return;
   state.activeStatusId = id;
   document.getElementById('sv-author').textContent = `${st.author} (${st.pin})`;
-  document.getElementById('sv-meta').textContent = `${st.time} • Privasi: ${st.privacy} • 👁️ ${st.views} dilihat`;
+  document.getElementById('sv-meta').textContent = `${st.time} • ${st.privacy} • 👁️ ${st.views}`;
   const box = document.getElementById('sv-content');
   box.className = `my-auto rounded-2xl p-5 text-center flex flex-col items-center justify-center min-h-[260px] bg-gradient-to-br ${st.bg} shadow-xl space-y-3`;
-  box.innerHTML = `
-    ${st.photo ? `<img src="${st.photo}" class="max-h-44 rounded-xl object-contain shadow" />` : ''}
-    <p class="text-sm font-bold text-white leading-relaxed">${st.text}</p>
-  `;
-  document.getElementById('sv-delete-btn').classList.toggle('hidden', !st.isMine);
+  box.innerHTML = `${st.photo ? `<img src="${st.photo}" class="max-h-44 rounded-xl object-contain shadow" />` : ''}<p class="text-sm font-bold text-white leading-relaxed">${st.text}</p>`;
   document.getElementById('sv-reply-form').classList.toggle('hidden', st.isMine);
+  document.getElementById('sv-delete-btn').classList.toggle('hidden', !st.isMine);
   openModal('status-viewer-modal');
-}
-
-function deleteStatusById(id, e) {
-  if (e) e.stopPropagation();
-  state.statuses = state.statuses.filter(s => s.id !== id);
-  renderStatuses();
-  toast('Status berhasil dihapus!');
-}
-
-function deleteCurrentStatus() {
-  if (!state.activeStatusId) return;
-  state.statuses = state.statuses.filter(s => s.id !== state.activeStatusId);
-  state.activeStatusId = null;
-  closeModal('status-viewer-modal');
-  renderStatuses();
-  toast('Status berhasil dihapus!');
 }
 
 function replyToStatus(e) {
@@ -319,25 +273,25 @@ function replyToStatus(e) {
     chat = { id: 'c' + Date.now(), type: 'direct', name: st.author, pin: st.pin, avatar: st.author.slice(0, 2).toUpperCase(), color: 'bg-teal-600', sub: 'Online', unread: 0, muted: false, blocked: false, messages: [] };
     state.chats.unshift(chat);
   }
-  const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-  chat.messages.push({ id: 'm' + Date.now(), sender: 'me', text: `↪ Membalas Status "${st.text}": ${replyTxt}`, time: t, receipt: 'R' });
-  persistAllData();
   openChatRoom(chat.id);
+  pushMessage({ text: `↪ Membalas Status "${st.text}": ${replyTxt}` });
 }
 
-// --- KONTAK (BISUKAN / BLOKIR / HAPUS), GRUP & RUANG OBROLAN ---
+// --- KONTAK, GRUP & TERIMA PESAN REAL-TIME SUPABASE ---
 function renderContacts() {
   const q = document.getElementById('search-contact').value.toLowerCase();
   const box = document.getElementById('contacts-container');
+  const badge = document.getElementById('backup-count-badge');
+  if (badge) badge.textContent = `${state.chats.length} Kontak`;
   box.innerHTML = '';
 
   const filtered = state.chats.filter(c => c.name.toLowerCase().includes(q) || c.pin.toLowerCase().includes(q));
   if (filtered.length === 0) {
     box.innerHTML = `
-      <div class="bg-slate-950/80 border border-dashed border-slate-800 rounded-2xl p-6 text-center space-y-2">
+      <div class="text-center py-8 px-4 bg-slate-950/60 border border-dashed border-slate-800 rounded-2xl space-y-2">
         <div class="text-2xl">🔐</div>
-        <div class="text-xs font-bold text-slate-200">Belum Ada Kontak PIN</div>
-        <p class="text-[11px] text-slate-400 leading-relaxed">Bagikan PIN Anda (<span class="font-mono text-emerald-400">${state.activePin}</span>) atau tekan <strong>+ PIN</strong> untuk menambahkan teman.</p>
+        <div class="text-xs font-bold text-slate-300">Belum Ada Kontak PIN</div>
+        <p class="text-[11px] text-slate-500">Bagikan PIN Anda (<span class="font-mono text-emerald-400">${state.activePin}</span>) atau tekan <strong>+ PIN</strong> untuk mulai mengobrol lintas perangkat.</p>
       </div>
     `;
     return;
@@ -346,19 +300,19 @@ function renderContacts() {
   filtered.forEach(c => {
     const last = c.messages[c.messages.length - 1];
     const lockBadge = c.type === 'group' && c.password ? '🔐 ' : '';
-    const muteBadge = c.muted ? ' 🔕' : '';
-    const blockBadge = c.blocked ? ' 🚫' : '';
+    const statusIcons = `${c.muted ? '🔕 ' : ''}${c.blocked ? '🚫 ' : ''}`;
     const d = document.createElement('div');
-    d.className = 'relative flex items-center justify-between p-2.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-emerald-500/50 cursor-pointer';
+    d.onclick = () => openChatRoom(c.id);
+    d.className = 'flex items-center justify-between p-2.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-emerald-500/50 cursor-pointer';
     d.innerHTML = `
-      <div onclick="openChatRoom('${c.id}')" class="flex items-center gap-2.5 min-w-0 flex-1">
-        <div class="w-10 h-10 rounded-xl ${c.color} flex items-center justify-center font-bold text-xs shrink-0 text-white">${c.avatar}</div>
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl ${c.blocked ? 'bg-slate-700' : c.color} flex items-center justify-center font-bold text-xs shrink-0 text-white">${c.avatar}</div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <span class="text-xs font-bold text-white truncate">${lockBadge}${c.name}${muteBadge}${blockBadge}</span>
+            <span class="text-xs font-bold text-white truncate">${statusIcons}${lockBadge}${c.name}</span>
             <span class="text-[10px] font-mono text-emerald-400 bg-slate-900 px-1 rounded shrink-0">${c.pin}</span>
           </div>
-          <p class="text-[11px] text-slate-400 truncate">${c.blocked ? 'Kontak PIN diblokir' : (last ? (last.deleted ? '🚫 Pesan dihapus' : last.text) : c.sub)}</p>
+          <p class="text-[11px] text-slate-400 truncate">${c.blocked ? 'PIN diblokir' : (last ? (last.deleted ? '🚫 Pesan dihapus' : last.text) : c.sub)}</p>
         </div>
       </div>
       <div class="flex items-center gap-1.5 ml-2 shrink-0">
@@ -366,55 +320,94 @@ function renderContacts() {
           <span class="text-[10px] text-slate-500">${last ? last.time : ''}</span>
           ${c.unread && !c.muted ? `<span class="w-4 h-4 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">${c.unread}</span>` : ''}
         </div>
-        <button onclick="toggleContactMenu('${c.id}', event)" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white text-xs font-bold" title="Opsi Kontak">⋮</button>
-      </div>
-      <div id="cmenu-${c.id}" class="hidden absolute right-3 top-11 z-30 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1 w-40 text-[11px] text-slate-200">
-        <button onclick="toggleMuteContact('${c.id}', event)" class="w-full text-left px-3 py-1.5 hover:bg-slate-800">${c.muted ? '🔔 Bunyikan' : '🔕 Bisukan'}</button>
-        ${c.type === 'direct' ? `<button onclick="toggleBlockContact('${c.id}', event)" class="w-full text-left px-3 py-1.5 hover:bg-slate-800 text-amber-300">${c.blocked ? '✅ Buka Blokir' : '🚫 Blokir PIN'}</button>` : ''}
-        <button onclick="deleteContact('${c.id}', event)" class="w-full text-left px-3 py-1.5 hover:bg-slate-800 text-rose-400">🗑️ Hapus ${c.type === 'group' ? 'Grup' : 'Kontak'}</button>
+        <button onclick="event.stopPropagation(); quickDeleteContact('${c.id}')" title="Hapus Kontak" class="text-slate-500 hover:text-rose-400 px-1.5 py-1 text-xs">🗑️</button>
       </div>
     `;
     box.appendChild(d);
   });
 }
 
-function toggleContactMenu(id, e) {
-  if (e) e.stopPropagation();
-  document.querySelectorAll('[id^="cmenu-"]').forEach(el => { if (el.id !== 'cmenu-' + id) el.classList.add('hidden'); });
-  document.getElementById('cmenu-' + id)?.classList.toggle('hidden');
+window.receiveCloudMessage = function(row) {
+  let c = state.chats.find(x => x.pin === row.sender_pin);
+  if (!c) {
+    c = {
+      id: 'c' + Date.now(), type: 'direct', name: row.sender_name || row.sender_pin, pin: row.sender_pin,
+      avatar: (row.sender_name || row.sender_pin).slice(0, 2).toUpperCase(), color: 'bg-indigo-600',
+      sub: 'Terkoneksi Cloud', unread: 0, muted: false, blocked: false, messages: []
+    };
+    state.chats.unshift(c);
+  }
+  if (c.blocked) return;
+
+  const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  c.messages.push({
+    id: 'm-' + row.id,
+    sender: 'them',
+    text: row.text,
+    isPing: row.is_ping,
+    extraHtml: row.extra_html || '',
+    time: t,
+    receipt: 'R'
+  });
+
+  if (row.is_ping && !c.muted) {
+    const sh = document.getElementById('app-shell');
+    sh.classList.remove('animate-ping-shake');
+    void sh.offsetWidth;
+    sh.classList.add('animate-ping-shake');
+    toast(`📳 PING!!! dari ${c.name} (${c.pin})`);
+  } else if (state.activeChatId !== c.id && !c.muted) {
+    toast(`💬 Pesan baru dari ${c.name}`);
+  }
+
+  if (state.activeChatId === c.id) {
+    renderMessages();
+  } else {
+    c.unread = (c.unread || 0) + 1;
+    renderContacts();
+  }
+  persistChats();
+};
+
+function quickDeleteContact(id) {
+  const c = state.chats.find(x => x.id === id);
+  if (!c) return;
+  if (confirm(`Hapus kontak "${c.name}" (${c.pin}) beserta obrolannya?`)) {
+    state.chats = state.chats.filter(x => x.id !== id);
+    persistChats();
+    renderContacts();
+    toast('Kontak dihapus.');
+  }
 }
 
-function toggleMuteContact(id, e) {
-  if (e) e.stopPropagation();
-  const c = state.chats.find(x => x.id === id);
+function toggleRoomContactMenu() { document.getElementById('room-contact-menu')?.classList.toggle('hidden'); }
+
+function toggleMuteActiveContact() {
+  const c = state.chats.find(x => x.id === state.activeChatId);
   if (!c) return;
   c.muted = !c.muted;
-  persistAllData();
-  renderContacts();
-  toast(c.muted ? `${c.name} dibisukan.` : `Notifikasi ${c.name} diaktifkan.`);
+  persistChats();
+  document.getElementById('btn-room-mute').textContent = c.muted ? '🔔 Bunyikan Notifikasi' : '🔕 Bisukan Notifikasi';
+  toggleRoomContactMenu();
+  toast(c.muted ? `Notifikasi ${c.name} dibisukan` : `Notifikasi ${c.name} dibunyikan`);
 }
 
-function toggleBlockContact(id, e) {
-  if (e) e.stopPropagation();
-  const c = state.chats.find(x => x.id === id);
+function toggleBlockActiveContact() {
+  const c = state.chats.find(x => x.id === state.activeChatId);
   if (!c) return;
   c.blocked = !c.blocked;
-  persistAllData();
-  renderContacts();
-  if (state.activeChatId === id) applyChatInputLocks(c);
-  toast(c.blocked ? `PIN ${c.pin} telah diblokir.` : `Blokir PIN ${c.pin} dibuka.`);
+  persistChats();
+  document.getElementById('btn-room-block').textContent = c.blocked ? '✅ Buka Blokir PIN' : '🚫 Blokir PIN Ini';
+  document.getElementById('room-contact-menu')?.classList.add('hidden');
+  applyGroupPermissionsUI(c);
+  toast(c.blocked ? `PIN ${c.pin} diblokir` : `Blokir PIN ${c.pin} dibuka`);
 }
 
-function deleteContact(id, e) {
-  if (e) e.stopPropagation();
-  const c = state.chats.find(x => x.id === id);
-  if (!c) return;
-  if (!confirm(`Hapus "${c.name}" beserta riwayat obrolannya?`)) return;
-  state.chats = state.chats.filter(x => x.id !== id);
-  persistAllData();
-  if (state.activeChatId === id) closeChatRoom();
-  else renderContacts();
-  toast(`"${c.name}" dihapus.`);
+function deleteActiveContact() {
+  const id = state.activeChatId;
+  document.getElementById('room-contact-menu')?.classList.add('hidden');
+  closeChatRoom();
+  quickDeleteContact(id);
 }
 
 function openChatRoom(id) {
@@ -427,38 +420,29 @@ function openChatRoom(id) {
 
   state.activeChatId = id;
   c.unread = 0;
-  persistAllData();
+  persistChats();
   document.getElementById('chat-list-view').classList.add('hidden');
   document.getElementById('chat-room-view').classList.remove('hidden');
   document.getElementById('room-name').textContent = c.name;
   document.getElementById('room-pin').textContent = c.pin;
   document.getElementById('room-sub').textContent = c.sub;
+  document.getElementById('room-contact-menu').classList.add('hidden');
 
   const act = document.getElementById('room-actions');
   if (c.type === 'group') {
     act.innerHTML = `<button onclick="openGroupAdmin()" class="bg-slate-800 border border-slate-700 text-emerald-300 text-[10px] font-bold px-2 py-1 rounded-lg">👥 Kelola</button>`;
   } else {
+    document.getElementById('btn-room-mute').textContent = c.muted ? '🔔 Bunyikan Notifikasi' : '🔕 Bisukan Notifikasi';
+    document.getElementById('btn-room-block').textContent = c.blocked ? '✅ Buka Blokir PIN' : '🚫 Blokir PIN Ini';
     act.innerHTML = `
       <button onclick="sendPing()" class="bg-rose-500/20 border border-rose-500 text-rose-400 text-[10px] font-extrabold px-2 py-1 rounded-lg">PING!!!</button>
-      <button onclick="startCall('Suara')" class="bg-slate-800 px-2 py-1 rounded-lg text-xs" title="Panggilan Suara">📞</button>
-      <button onclick="startCall('Video')" class="bg-slate-800 px-2 py-1 rounded-lg text-xs" title="Panggilan Video">📹</button>
-      <button onclick="toggleRoomMenu()" class="bg-slate-800 px-2 py-1 rounded-lg text-xs font-bold" title="Opsi Kontak">⋮</button>
+      <button onclick="startCall('Suara')" class="bg-slate-800 px-2 py-1 rounded-lg text-xs">📞</button>
+      <button onclick="startCall('Video')" class="bg-slate-800 px-2 py-1 rounded-lg text-xs">📹</button>
+      <button onclick="toggleRoomContactMenu()" class="bg-slate-800 px-2 py-1 rounded-lg text-xs font-bold">⋮</button>
     `;
   }
-  applyChatInputLocks(c);
+  applyGroupPermissionsUI(c);
   renderMessages();
-}
-
-function toggleRoomMenu() {
-  const c = state.chats.find(x => x.id === state.activeChatId);
-  const menu = document.getElementById('room-contact-menu');
-  if (!c || !menu) return;
-  menu.innerHTML = `
-    <button onclick="toggleMuteContact('${c.id}'); toggleRoomMenu();" class="w-full text-left px-3 py-1.5 hover:bg-slate-800">${c.muted ? '🔔 Bunyikan Notifikasi' : '🔕 Bisukan Notifikasi'}</button>
-    <button onclick="toggleBlockContact('${c.id}'); toggleRoomMenu();" class="w-full text-left px-3 py-1.5 hover:bg-slate-800 text-amber-300">${c.blocked ? '✅ Buka Blokir PIN' : '🚫 Blokir PIN Ini'}</button>
-    <button onclick="deleteContact('${c.id}');" class="w-full text-left px-3 py-1.5 hover:bg-slate-800 text-rose-400">🗑️ Hapus Kontak</button>
-  `;
-  menu.classList.toggle('hidden');
 }
 
 function closeChatRoom() {
@@ -466,13 +450,11 @@ function closeChatRoom() {
   document.getElementById('chat-room-view').classList.add('hidden');
   document.getElementById('chat-list-view').classList.remove('hidden');
   document.getElementById('attach-drawer').classList.add('hidden');
-  document.getElementById('room-contact-menu')?.classList.add('hidden');
   renderContacts();
 }
 
 function startCall(mode) {
   const c = state.chats.find(x => x.id === state.activeChatId);
-  if (c && c.blocked) return toast('Buka blokir PIN terlebih dahulu untuk menelepon.');
   document.getElementById('call-target-name').textContent = c ? `${c.name} (${c.pin})` : 'Kontak PIN';
   document.getElementById('call-icon').textContent = mode === 'Video' ? '📹' : '📞';
   document.getElementById('call-type-label').textContent = `WebRTC ${mode} Terenkripsi • IP Disembunyikan`;
@@ -493,7 +475,7 @@ function renderMessages() {
     if (m.isPing) {
       row.innerHTML = `<span class="px-3 py-1 rounded-xl bg-rose-500/20 border border-rose-500 text-rose-400 font-extrabold text-xs">PING!!! • ${m.time}</span>`;
     } else if (m.deleted) {
-      row.innerHTML = `<span class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-500 italic text-xs">🚫 Pesan ini telah dihapus untuk semua</span>`;
+      row.innerHTML = `<span class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-500 italic text-xs">🚫 Pesan dihapus</span>`;
     } else {
       const senderTag = c.type === 'group' && !me ? `<div class="text-[10px] font-bold text-amber-300 mb-0.5">${m.senderName || 'Anggota'}</div>` : '';
       const extra = m.extraHtml || '';
@@ -528,7 +510,7 @@ function editMessage(id) {
   const m = c?.messages.find(x => x.id === id);
   if (!m) return;
   const baru = prompt('Edit isi pesan:', m.text);
-  if (baru && baru.trim()) { m.text = baru.trim(); m.edited = true; persistAllData(); renderMessages(); }
+  if (baru && baru.trim()) { m.text = baru.trim(); m.edited = true; persistChats(); renderMessages(); }
 }
 
 function copyMessage(id) {
@@ -542,28 +524,32 @@ function deleteMsgForMe(id) {
   const c = state.chats.find(x => x.id === state.activeChatId);
   if (!c) return;
   c.messages = c.messages.filter(x => x.id !== id);
-  persistAllData();
+  persistChats();
   renderMessages();
 }
 
 function deleteMsgForAll(id) {
   const c = state.chats.find(x => x.id === state.activeChatId);
   const m = c?.messages.find(x => x.id === id);
-  if (m) { m.deleted = true; persistAllData(); renderMessages(); }
+  if (m) { m.deleted = true; persistChats(); renderMessages(); }
 }
 
 function pushMessage(msgObj) {
   const c = state.chats.find(x => x.id === state.activeChatId);
-  if (!c) return;
-  if (c.blocked) return toast('Kontak diblokir. Buka blokir terlebih dahulu.');
+  if (!c || c.blocked) return;
   const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   const msg = { id: 'm' + Date.now(), sender: 'me', time: t, receipt: 'D', ...msgObj };
   c.messages.push(msg);
-  persistAllData();
+  persistChats();
   renderMessages();
-  setTimeout(() => { msg.receipt = 'R'; persistAllData(); renderMessages(); }, 700);
+
+  if (c.type === 'direct' && window.PingMeCloud) {
+    window.PingMeCloud.sendMessage(c.pin, state.myName, msg.text, !!msg.isPing, msg.extraHtml || '');
+  }
+
+  setTimeout(() => { msg.receipt = 'R'; renderMessages(); }, 700);
   if (state.selfDestructSec > 0) {
-    setTimeout(() => { c.messages = c.messages.filter(x => x.id !== msg.id); persistAllData(); renderMessages(); toast('Pesan terhapus otomatis'); }, state.selfDestructSec * 1000);
+    setTimeout(() => { c.messages = c.messages.filter(x => x.id !== msg.id); persistChats(); renderMessages(); toast('Pesan terhapus otomatis'); }, state.selfDestructSec * 1000);
   }
 }
 
@@ -576,8 +562,6 @@ function sendTextMessage(e) {
 }
 
 function sendPing() {
-  const c = state.chats.find(x => x.id === state.activeChatId);
-  if (c && c.blocked) return toast('Kontak diblokir.');
   const sh = document.getElementById('app-shell');
   sh.classList.remove('animate-ping-shake');
   void sh.offsetWidth;
@@ -592,7 +576,7 @@ function toggleSelfDestruct() {
   toast(state.selfDestructSec ? 'Timer hapus 10 detik aktif' : 'Timer hapus dimatikan');
 }
 
-// --- VOICE NOTE ---
+// --- VOICE NOTE & LAMPIRAN ---
 function startVoiceNote() {
   state.vnSeconds = 0;
   document.getElementById('vn-timer').textContent = '00:00';
@@ -611,37 +595,35 @@ function stopVoiceNote(send) {
   if (send) {
     const dur = document.getElementById('vn-timer').textContent;
     pushMessage({
-      text: `🎙️ Pesan Suara Terenkripsi (${dur})`,
-      extraHtml: `<button onclick="toast('Memutar Voice Note (${dur})...')" class="mt-1.5 w-full bg-black/25 hover:bg-black/40 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>▶ Putar Audio</span><span>${dur}</span></button>`
+      text: `🎙️ Pesan Suara (${dur})`,
+      extraHtml: `<button onclick="toast('Memutar Voice Note (${dur})...')" class="mt-1.5 w-full bg-black/25 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>▶ Putar Audio</span><span>${dur}</span></button>`
     });
   }
 }
 
-// --- LAMPIRAN (+) ---
 function toggleAttachDrawer() { document.getElementById('attach-drawer').classList.toggle('hidden'); }
 
 function openAttachTool(type) {
   toggleAttachDrawer();
   const title = document.getElementById('attach-tool-title');
   const body = document.getElementById('attach-tool-body');
-
   if (type === 'image') {
-    title.textContent = '🖼️ Kirim Gambar Terenkripsi';
-    body.innerHTML = `<input type="file" id="att-img-file" accept="image/*" class="w-full text-slate-300 bg-slate-950 border border-slate-700 rounded-xl p-2" /><input type="text" id="att-img-cap" placeholder="Keterangan gambar..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachImage()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Kirim Gambar</button>`;
+    title.textContent = '🖼️ Kirim Gambar';
+    body.innerHTML = `<input type="file" id="att-img-file" accept="image/*" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2" /><input type="text" id="att-img-cap" placeholder="Keterangan..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachImage()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Kirim Gambar</button>`;
   } else if (type === 'doc') {
-    title.textContent = '📄 Kirim Dokumen / File';
-    body.innerHTML = `<input type="file" id="att-doc-file" class="w-full text-slate-300 bg-slate-950 border border-slate-700 rounded-xl p-2" /><button onclick="sendAttachDoc()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Kirim Dokumen</button>`;
+    title.textContent = '📄 Kirim Dokumen';
+    body.innerHTML = `<input type="file" id="att-doc-file" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2" /><button onclick="sendAttachDoc()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Kirim Dokumen</button>`;
   } else if (type === 'loc') {
-    title.textContent = '📍 Kirim Lokasi Real-Time';
-    body.innerHTML = `<input type="text" id="att-loc-name" value="Lokasi Saya (Terenkripsi)" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachLoc()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Bagikan Lokasi</button>`;
+    title.textContent = '📍 Kirim Lokasi';
+    body.innerHTML = `<input type="text" id="att-loc-name" value="Kabupaten Garut, Jawa Barat" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachLoc()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Bagikan Lokasi</button>`;
   } else if (type === 'pin') {
     title.textContent = '👤 Bagikan Kontak PIN';
-    body.innerHTML = `<input type="text" id="att-pin-val" placeholder="PIN (Misal: 9K2M-88PL)" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 font-mono text-emerald-300 uppercase" /><input type="text" id="att-pin-name" placeholder="Nama Kontak..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachPin()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Kirim Kartu Kontak PIN</button>`;
+    body.innerHTML = `<input type="text" id="att-pin-val" placeholder="PIN (Misal: 9K2M-88PL)" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 font-mono text-emerald-300 uppercase" /><input type="text" id="att-pin-name" placeholder="Nama Kontak" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachPin()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Kirim Kartu PIN</button>`;
   } else if (type === 'ai_img') {
-    title.textContent = '🎨 Generator Gambar AI';
-    body.innerHTML = `<input type="text" id="att-ai-prompt" placeholder="Deskripsikan gambar..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachAIImg()" class="w-full bg-indigo-600 text-white font-bold py-2 rounded-xl">Buat & Kirim Gambar AI</button>`;
+    title.textContent = '🎨 Gambar AI';
+    body.innerHTML = `<input type="text" id="att-ai-prompt" placeholder="Deskripsi gambar AI..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachAIImg()" class="w-full bg-indigo-600 text-white font-bold py-2 rounded-xl">Buat & Kirim</button>`;
   } else if (type === 'event') {
-    title.textContent = '📅 Buat Acara & Undangan';
+    title.textContent = '📅 Acara & Undangan';
     body.innerHTML = `<input type="text" id="att-ev-title" placeholder="Judul Acara..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><input type="text" id="att-ev-time" value="Besok, 20:00 WIB" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachEvent()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Kirim Undangan</button>`;
   }
   openModal('attach-tool-modal');
@@ -656,44 +638,36 @@ function sendAttachImage() {
     r.onload = ev => pushMessage({ text: `🖼️ ${cap}`, extraHtml: `<img src="${ev.target.result}" class="mt-1.5 rounded-xl max-h-40 object-cover" />` });
     r.readAsDataURL(f);
   } else {
-    pushMessage({ text: `🖼️ ${cap}`, extraHtml: `<div class="mt-1.5 p-4 rounded-xl bg-black/25 text-center text-[11px]">[ Pratinjau Gambar E2EE ]</div>` });
+    pushMessage({ text: `🖼️ ${cap}` });
   }
 }
-
 function sendAttachDoc() {
   const f = document.getElementById('att-doc-file').files[0];
   const fname = f ? f.name : 'Dokumen_PingMe.pdf';
   closeModal('attach-tool-modal');
-  pushMessage({ text: `📄 Dokumen: ${fname}`, extraHtml: `<button onclick="toast('Mengunduh ${fname}...')" class="mt-1.5 w-full bg-black/25 px-2.5 py-1 rounded-lg text-[10px] font-bold">⬇ Unduh File Terenkripsi</button>` });
+  pushMessage({ text: `📄 Dokumen: ${fname}` });
 }
-
 function sendAttachLoc() {
   const loc = document.getElementById('att-loc-name').value;
   closeModal('attach-tool-modal');
-  pushMessage({ text: `📍 Lokasi: ${loc}`, extraHtml: `<div class="mt-1 text-[10px] bg-black/25 px-2 py-1 rounded-lg">Live Location Aktif • 15 Menit</div>` });
+  pushMessage({ text: `📍 Lokasi: ${loc}` });
 }
-
 function sendAttachPin() {
   const p = document.getElementById('att-pin-val').value.toUpperCase();
   const n = document.getElementById('att-pin-name').value;
   closeModal('attach-tool-modal');
   pushMessage({ text: `👤 Kontak PIN: ${n} (${p})`, extraHtml: `<button onclick="copyTextValue('${p}')" class="mt-1 bg-black/25 px-2.5 py-1 rounded-lg text-[10px] font-bold">Salin PIN ${p}</button>` });
 }
-
 function sendAttachAIImg() {
-  const pr = document.getElementById('att-ai-prompt').value.trim() || 'Ilustrasi Digital';
+  const pr = document.getElementById('att-ai-prompt').value.trim() || 'Ilustrasi AI';
   closeModal('attach-tool-modal');
-  pushMessage({ text: `🎨 Gambar AI: "${pr}"`, extraHtml: `<div class="mt-1.5 p-4 rounded-xl bg-gradient-to-r from-indigo-900 to-purple-900 border border-indigo-400/40 text-center text-[11px]">✨ Hasil Render AI: ${pr}</div>` });
+  pushMessage({ text: `🎨 Gambar AI: "${pr}"` });
 }
-
 function sendAttachEvent() {
-  const t = document.getElementById('att-ev-title').value.trim() || 'Rapat Koordinasi PIN';
+  const t = document.getElementById('att-ev-title').value.trim() || 'Rapat PIN';
   const w = document.getElementById('att-ev-time').value;
   closeModal('attach-tool-modal');
-  pushMessage({
-    text: `📅 Undangan: ${t} (${w})`,
-    extraHtml: `<div class="mt-1.5 flex gap-1.5"><button onclick="toast('Konfirmasi: HADIR')" class="flex-1 bg-emerald-400 text-slate-950 font-bold py-1 rounded-lg text-[10px]">✓ Hadir</button><button onclick="toast('Konfirmasi: TOLAK')" class="flex-1 bg-black/30 py-1 rounded-lg text-[10px]">✕ Tolak</button></div>`
-  });
+  pushMessage({ text: `📅 Undangan: ${t} (${w})`, extraHtml: `<div class="mt-1.5 flex gap-1.5"><button onclick="toast('Hadir')" class="flex-1 bg-emerald-400 text-slate-950 font-bold py-1 rounded-lg text-[10px]">✓ Hadir</button><button onclick="toast('Tolak')" class="flex-1 bg-black/30 py-1 rounded-lg text-[10px]">✕ Tolak</button></div>` });
 }
 
 // --- TAMBAH KONTAK PIN & SCAN QR ---
@@ -706,8 +680,8 @@ function switchAddMode(mode) {
 
 function simulateScanQR() {
   switchAddMode('manual');
-  document.getElementById('new-pin-input').value = createRandomPin();
-  document.getElementById('new-name-input').value = 'Teman Scan QR';
+  document.getElementById('new-pin-input').value = '88QR-55TX';
+  document.getElementById('new-name-input').value = 'Kontak Hasil Scan QR';
   toast('Kode QR berhasil dipindai!');
 }
 
@@ -715,81 +689,92 @@ function handleAddContact(e) {
   e.preventDefault();
   const pin = document.getElementById('new-pin-input').value.trim().toUpperCase();
   const name = document.getElementById('new-name-input').value.trim();
-  if (pin === state.activePin) return toast('Tidak dapat menambahkan PIN milik sendiri.');
+  if (pin === state.activePin) return toast('Tidak bisa menambahkan PIN Anda sendiri!');
+  if (state.chats.some(c => c.pin === pin)) return toast('PIN sudah ada di daftar kontak!');
   state.chats.unshift({ id: 'c' + Date.now(), type: 'direct', name, pin, avatar: name.slice(0, 2).toUpperCase(), color: 'bg-emerald-600', sub: 'Terhubung via PIN', unread: 0, muted: false, blocked: false, messages: [] });
+  persistChats();
   document.getElementById('new-pin-input').value = '';
   document.getElementById('new-name-input').value = '';
   closeModal('add-pin-modal');
-  persistAllData();
   renderContacts();
   toast(`PIN ${pin} ditambahkan!`);
 }
 
-// --- GRUP, KELOLA ADMIN & TAUTAN UNDANGAN ---
-function generateInviteCode() {
-  return 'https://pingme.app/join/' + Math.random().toString(36).substring(2, 10).toUpperCase();
+// --- BACKUP & PULIHKAN KONTAK PIN ---
+function exportContactsBackup() {
+  const payload = { app: 'PingMe', exportedAt: new Date().toISOString(), ownerPin: state.activePin, ownerName: state.myName, chats: state.chats };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `PingMe-Backup-${state.activePin}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('File backup kontak berhasil diunduh!');
 }
+
+function importContactsBackup(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (!data || !Array.isArray(data.chats)) return toast('Format file backup tidak valid!');
+      let added = 0;
+      data.chats.forEach(item => {
+        if (item.pin && !state.chats.some(c => c.pin === item.pin)) { state.chats.push(item); added++; }
+      });
+      persistChats();
+      renderContacts();
+      toast(`Berhasil memulihkan ${added} kontak/grup!`);
+    } catch (err) {
+      toast('Gagal membaca file backup!');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+function copyContactsBackupCode() {
+  const code = btoa(unescape(encodeURIComponent(JSON.stringify(state.chats))));
+  copyTextValue(code);
+}
+
+// --- GRUP & PENGATURAN ADMIN GRUP ---
+function makeInviteUrl(code) { return `https://pingme-app.vercel.app/join/${code}`; }
 
 function handleCreateGroup(e) {
   e.preventDefault();
   const name = document.getElementById('group-name-input').value.trim();
   const useLock = document.getElementById('group-lock-check').checked;
   const pass = useLock ? document.getElementById('group-pass-input').value.trim() : '';
+  const grpPin = 'GRP-' + Math.floor(1000 + Math.random() * 9000);
+  const invCode = Math.random().toString(36).substring(2, 8).toUpperCase();
   state.chats.unshift({
-    id: 'g' + Date.now(), type: 'group', name: 'Grup: ' + name, pin: 'GRP-' + Math.floor(1000 + Math.random() * 9000),
-    avatar: 'GR', color: 'bg-indigo-600', sub: useLock ? 'Grup Terkunci Sandi' : 'Grup Terbuka', unread: 0, muted: false,
-    password: pass, onlyAdminAdd: false, onlyAdminMsg: false, iAmAdmin: true,
-    inviteLink: generateInviteCode(),
-    members: [{ pin: state.activePin, name: state.myName + ' (Anda)', isAdmin: true }],
-    messages: []
+    id: 'g' + Date.now(), type: 'group', name: 'Grup: ' + name, pin: grpPin, inviteCode: invCode,
+    avatar: 'GR', color: 'bg-indigo-600', sub: useLock ? '1 Anggota • Terkunci Sandi' : '1 Anggota • Grup Terbuka',
+    unread: 0, muted: false, blocked: false, password: pass, onlyAdminAdd: false, onlyAdminMsg: false, iAmAdmin: true,
+    members: [{ pin: state.activePin, name: state.myName + ' (Anda)', isAdmin: true }], messages: []
   });
+  persistChats();
   document.getElementById('group-name-input').value = '';
   document.getElementById('group-pass-input').value = '';
   document.getElementById('group-lock-check').checked = false;
   document.getElementById('group-pass-input').classList.add('hidden');
   closeModal('group-modal');
-  persistAllData();
   renderContacts();
   toast('Grup baru berhasil dibuat!');
-}
-
-function joinGroupByPromptLink() {
-  const link = prompt('Tempelkan Tautan Undangan Grup (contoh: https://pingme.app/join/...):');
-  if (!link || !link.trim()) return;
-  const clean = link.trim();
-  const existing = state.chats.find(c => c.type === 'group' && c.inviteLink === clean);
-  if (existing) {
-    openChatRoom(existing.id);
-    toast(`Anda sudah tergabung di ${existing.name}`);
-    return;
-  }
-  const code = clean.split('/').pop() || 'NEW';
-  const newGrp = {
-    id: 'g' + Date.now(), type: 'group', name: `Grup Undangan #${code.slice(0, 4)}`, pin: 'GRP-' + Math.floor(1000 + Math.random() * 9000),
-    avatar: 'GU', color: 'bg-teal-600', sub: '2 Anggota • Gabung via Tautan', unread: 0, muted: false,
-    password: '', onlyAdminAdd: false, onlyAdminMsg: false, iAmAdmin: false,
-    inviteLink: clean,
-    members: [
-      { pin: 'ADMN-GRUP', name: 'Pembuat Grup', isAdmin: true },
-      { pin: state.activePin, name: state.myName + ' (Anda)', isAdmin: false }
-    ],
-    messages: [{ id: 'm' + Date.now(), sender: 'them', senderName: 'Sistem', text: `${state.myName} bergabung menggunakan tautan undangan.`, time: 'Baru saja', receipt: 'R' }]
-  };
-  state.chats.unshift(newGrp);
-  persistAllData();
-  renderContacts();
-  openChatRoom(newGrp.id);
-  toast('Berhasil bergabung ke grup lewat tautan!');
 }
 
 function openGroupAdmin() {
   const g = state.chats.find(x => x.id === state.activeChatId);
   if (!g || g.type !== 'group') return;
-  if (!g.inviteLink) g.inviteLink = generateInviteCode();
+  if (!g.inviteCode) g.inviteCode = Math.random().toString(36).substring(2, 8).toUpperCase();
   document.getElementById('cfg-only-admin-add').checked = g.onlyAdminAdd;
   document.getElementById('cfg-only-admin-msg').checked = g.onlyAdminMsg;
   document.getElementById('btn-toggle-role').textContent = g.iAmAdmin ? 'Saya = Admin' : 'Saya = Anggota';
-  document.getElementById('group-invite-link').value = g.inviteLink;
+  document.getElementById('group-invite-link').value = makeInviteUrl(g.inviteCode);
   populateContactDropdownForGroup(g);
   renderGroupMembers(g);
   openModal('group-admin-modal');
@@ -799,39 +784,35 @@ function populateContactDropdownForGroup(g) {
   const sel = document.getElementById('select-contact-member');
   if (!sel) return;
   sel.innerHTML = '<option value="">-- Pilih dari Kontak PIN --</option>';
-  const existingPins = g.members.map(m => m.pin);
-  state.chats
-    .filter(c => c.type === 'direct' && !existingPins.includes(c.pin))
-    .forEach(c => {
+  state.chats.filter(c => c.type === 'direct').forEach(c => {
+    if (!g.members.some(m => m.pin === c.pin)) {
       sel.innerHTML += `<option value="${c.pin}|${c.name}">${c.name} (${c.pin})</option>`;
-    });
+    }
+  });
 }
 
 function addMemberFromContact() {
   const g = state.chats.find(x => x.id === state.activeChatId);
-  const sel = document.getElementById('select-contact-member');
-  if (!g || !sel || !sel.value) return toast('Pilih kontak terlebih dahulu!');
-  const [pin, name] = sel.value.split('|');
+  const val = document.getElementById('select-contact-member').value;
+  if (!g || !val) return toast('Pilih kontak terlebih dahulu!');
+  const [pin, name] = val.split('|');
   g.members.push({ pin, name, isAdmin: false });
   g.sub = `${g.members.length} Anggota`;
   document.getElementById('room-sub').textContent = g.sub;
-  persistAllData();
+  persistChats();
   populateContactDropdownForGroup(g);
   renderGroupMembers(g);
   toast(`${name} ditambahkan dari kontak!`);
 }
 
-function copyGroupInviteLink() {
-  const val = document.getElementById('group-invite-link').value;
-  copyTextValue(val);
-}
+function copyGroupInviteLink() { copyTextValue(document.getElementById('group-invite-link').value); }
 
 function resetGroupInviteLink() {
   const g = state.chats.find(x => x.id === state.activeChatId);
   if (!g) return;
-  g.inviteLink = generateInviteCode();
-  document.getElementById('group-invite-link').value = g.inviteLink;
-  persistAllData();
+  g.inviteCode = Math.random().toString(36).substring(2, 8).toUpperCase();
+  document.getElementById('group-invite-link').value = makeInviteUrl(g.inviteCode);
+  persistChats();
   toast('Tautan undangan grup diperbarui!');
 }
 
@@ -839,16 +820,31 @@ function simulateJoinViaLink() {
   const g = state.chats.find(x => x.id === state.activeChatId);
   if (!g) return;
   const rndPin = createRandomPin();
-  const guestName = 'Anggota Link #' + rndPin.slice(0, 3);
-  g.members.push({ pin: rndPin, name: guestName, isAdmin: false });
+  g.members.push({ pin: rndPin, name: 'Anggota Tautan #' + g.members.length, isAdmin: false });
   g.sub = `${g.members.length} Anggota`;
   document.getElementById('room-sub').textContent = g.sub;
-  const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-  g.messages.push({ id: 'm' + Date.now(), sender: 'them', senderName: 'Sistem', text: `${guestName} (${rndPin}) bergabung lewat tautan grup.`, time: t, receipt: 'R' });
-  persistAllData();
+  persistChats();
   renderGroupMembers(g);
-  renderMessages();
-  toast(`${guestName} masuk lewat tautan grup!`);
+  toast(`Anggota baru (${rndPin}) bergabung via tautan!`);
+}
+
+function joinGroupByPromptLink() {
+  const link = prompt('Tempelkan Tautan Undangan Grup:');
+  if (!link || !link.trim()) return;
+  const code = link.trim().split('/').pop().toUpperCase();
+  const existing = state.chats.find(c => c.type === 'group' && c.inviteCode === code);
+  if (existing) { openChatRoom(existing.id); return; }
+  const newGrp = {
+    id: 'g' + Date.now(), type: 'group', name: `Grup Undangan (${code})`, pin: 'GRP-' + code.slice(0, 4), inviteCode: code,
+    avatar: 'GR', color: 'bg-teal-600', sub: 'Bergabung via Tautan', unread: 0, muted: false, blocked: false,
+    password: '', onlyAdminAdd: false, onlyAdminMsg: false, iAmAdmin: false,
+    members: [{ pin: 'ADMN-GRUP', name: 'Pembuat Grup', isAdmin: true }, { pin: state.activePin, name: state.myName + ' (Anda)', isAdmin: false }],
+    messages: [{ id: 'm' + Date.now(), sender: 'them', senderName: 'Sistem', text: 'Anda bergabung ke grup melalui tautan undangan.', time: 'Baru saja', receipt: 'R' }]
+  };
+  state.chats.unshift(newGrp);
+  persistChats();
+  renderContacts();
+  openChatRoom(newGrp.id);
 }
 
 function updateGroupPerms() {
@@ -856,8 +852,8 @@ function updateGroupPerms() {
   if (!g) return;
   g.onlyAdminAdd = document.getElementById('cfg-only-admin-add').checked;
   g.onlyAdminMsg = document.getElementById('cfg-only-admin-msg').checked;
-  persistAllData();
-  applyChatInputLocks(g);
+  persistChats();
+  applyGroupPermissionsUI(g);
   renderGroupMembers(g);
 }
 
@@ -866,21 +862,16 @@ function toggleMyGroupRole() {
   if (!g) return;
   g.iAmAdmin = !g.iAmAdmin;
   document.getElementById('btn-toggle-role').textContent = g.iAmAdmin ? 'Saya = Admin' : 'Saya = Anggota';
-  applyChatInputLocks(g);
+  applyGroupPermissionsUI(g);
   renderGroupMembers(g);
 }
 
-function applyChatInputLocks(c) {
-  const isBlocked = c.type === 'direct' && c.blocked;
-  const blockMsg = (c.type === 'group' && c.onlyAdminMsg && !c.iAmAdmin) || isBlocked;
-  document.getElementById('chat-input-form').classList.toggle('hidden', blockMsg);
-  const notice = document.getElementById('readonly-notice');
-  notice.classList.toggle('hidden', !blockMsg);
-  if (isBlocked) {
-    notice.textContent = '🚫 Kontak PIN ini diblokir. Buka blokir di menu ⋮ untuk mengirim pesan.';
-  } else {
-    notice.textContent = '🔒 Hanya Admin Grup yang dapat mengirim pesan di grup ini.';
-  }
+function applyGroupPermissionsUI(c) {
+  const isBlocked = !!c.blocked;
+  const blockMsg = !isBlocked && c.type === 'group' && c.onlyAdminMsg && !c.iAmAdmin;
+  document.getElementById('chat-input-form').classList.toggle('hidden', isBlocked || blockMsg);
+  document.getElementById('readonly-notice').classList.toggle('hidden', !blockMsg);
+  document.getElementById('blocked-notice').classList.toggle('hidden', !isBlocked);
 }
 
 function renderGroupMembers(g) {
@@ -913,8 +904,7 @@ function addGroupMember(e) {
   document.getElementById('room-sub').textContent = g.sub;
   document.getElementById('member-pin-in').value = '';
   document.getElementById('member-name-in').value = '';
-  persistAllData();
-  populateContactDropdownForGroup(g);
+  persistChats();
   renderGroupMembers(g);
   toast(`${name} ditambahkan ke grup!`);
 }
@@ -923,85 +913,17 @@ function toggleMemberAdmin(idx) {
   const g = state.chats.find(x => x.id === state.activeChatId);
   if (!g) return;
   g.members[idx].isAdmin = !g.members[idx].isAdmin;
-  persistAllData();
+  persistChats();
   renderGroupMembers(g);
 }
 
-// --- BACKUP & PULIHKAN KONTAK PIN ---
-function updateBackupBadge() {
-  const badge = document.getElementById('backup-count-badge');
-  if (badge) badge.textContent = `${state.chats.length} Kontak/Grup`;
-}
-
-function buildBackupPayload() {
-  return {
-    app: 'PingMe',
-    version: '1.0',
-    exportedAt: new Date().toISOString(),
-    ownerPin: state.activePin,
-    ownerName: state.myName,
-    chats: state.chats
-  };
-}
-
-function exportContactsBackup() {
-  const dataStr = JSON.stringify(buildBackupPayload(), null, 2);
-  const blob = new Blob([dataStr], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `PingMe-Backup-${state.activePin}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  toast(`File backup (${state.chats.length} kontak) diunduh!`);
-}
-
-function copyContactsBackupCode() {
-  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(buildBackupPayload()))));
-  copyTextValue(encoded);
-}
-
-function importContactsBackup(event) {
-  const file = event.target.files?.[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = ev => {
-    try {
-      const parsed = JSON.parse(ev.target.result);
-      if (!parsed || !Array.isArray(parsed.chats)) throw new Error('Format tidak valid');
-      let restored = 0;
-      parsed.chats.forEach(item => {
-        if (!state.chats.some(existing => existing.pin === item.pin)) {
-          state.chats.push(item);
-          restored++;
-        }
-      });
-      persistAllData();
-      renderContacts();
-      toast(`Berhasil memulihkan ${restored} kontak/grup baru!`);
-    } catch (err) {
-      toast('File backup tidak valid atau rusak.');
-    }
-    event.target.value = '';
-  };
-  reader.readAsText(file);
-}
-
-// --- ETALASE PRODUK & SPACE IKLAN ---
+// --- ETALASE PRODUK & ADMIN SERVER ---
 function renderEtalase() {
   document.getElementById('space-quota-txt').textContent = `${state.adSlots} Slot`;
   const box = document.getElementById('etalase-list');
   box.innerHTML = '';
   if (state.etalase.length === 0) {
-    box.innerHTML = `
-      <div class="bg-slate-950/80 border border-dashed border-slate-800 rounded-2xl p-6 text-center space-y-1.5">
-        <div class="text-xl">🏷️</div>
-        <div class="text-xs font-bold text-slate-200">Belum Ada Produk Tayang</div>
-        <p class="text-[11px] text-slate-400">Sewa Space Iklan ke Admin Server untuk menayangkan produk Anda di sini.</p>
-      </div>
-    `;
+    box.innerHTML = `<div class="text-center py-8 px-4 bg-slate-950/60 border border-dashed border-slate-800 rounded-2xl text-xs text-slate-400">Belum ada produk tayang. Sewa Space Iklan untuk memajang produk Anda di Etalase.</div>`;
     return;
   }
   state.etalase.forEach(p => {
@@ -1031,17 +953,14 @@ function chatProductSeller(prodId) {
   if (!c) {
     c = { id: 'c' + Date.now(), type: 'direct', name: p.sellerName, pin: p.sellerPin, avatar: p.sellerName.slice(0, 2).toUpperCase(), color: 'bg-amber-600', sub: 'Penjual Etalase', unread: 0, muted: false, blocked: false, messages: [] };
     state.chats.unshift(c);
+    persistChats();
   }
   openChatRoom(c.id);
   pushMessage({ text: `Halo, saya tertarik dengan produk "${p.title}" (${p.price}) di Etalase PingMe.` });
 }
 
 function openProductInput() {
-  if (state.adSlots <= 0) {
-    toast('Kuota Space Anda 0! Silakan sewa Space Iklan dulu.');
-    openSpaceModal();
-    return;
-  }
+  if (state.adSlots <= 0) { toast('Kuota Space Anda 0! Silakan sewa Space Iklan dulu.'); openSpaceModal(); return; }
   openModal('product-input-modal');
 }
 
@@ -1062,23 +981,20 @@ function publishProduct(e) {
     document.getElementById('prod-desc').value = '';
     fileIn.value = '';
     closeModal('product-input-modal');
-    persistAllData();
     renderEtalase();
     toast('Produk berhasil ditayangkan ke Etalase!');
   };
 
   if (fileIn.files && fileIn.files[0]) {
-    compressImage(fileIn.files[0], 400, done);
+    const r = new FileReader();
+    r.onload = ev => done(ev.target.result);
+    r.readAsDataURL(fileIn.files[0]);
   } else {
     done(null);
   }
 }
 
-// --- SINKRONISASI ADMIN SERVER ---
-function openSpaceModal() {
-  renderPaymentMethodsForUser();
-  openModal('space-modal');
-}
+function openSpaceModal() { renderPaymentMethodsForUser(); openModal('space-modal'); }
 
 function renderPaymentMethodsForUser() {
   const box = document.getElementById('user-payment-accounts');
@@ -1092,7 +1008,7 @@ function renderPaymentMethodsForUser() {
           <div class="font-mono text-white text-xs">${acc.number}</div>
           <div class="text-[10px] text-slate-400">a.n. ${acc.holder}</div>
         </div>
-        <button type="button" onclick="copyTextValue('${acc.number}')" class="bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded-lg text-[10px] font-bold text-slate-200">Salin</button>
+        <button type="button" onclick="copyTextValue('${acc.number}')" class="bg-slate-800 px-2 py-1 rounded-lg text-[10px] font-bold text-slate-200">Salin</button>
       </div>
     `;
   });
@@ -1104,10 +1020,8 @@ function submitSpacePayment() {
   const amount = rawPkg[1];
   const pkgName = rawPkg[2];
   const proofNote = document.getElementById('space-proof-in').value.trim();
-
   const activeAcc = window.PingMeAdmin.paymentAccounts.find(a => a.active);
   const methodLabel = activeAcc ? `${activeAcc.type} (${activeAcc.number})` : 'Transfer Server';
-
   const order = window.PingMeAdmin.submitUserOrder(state.activePin, state.myName, pkgName, slots, amount, methodLabel, proofNote);
   document.getElementById('space-proof-in').value = '';
   closeModal('space-modal');
@@ -1122,15 +1036,13 @@ function deliverAdminApprovalMessage(order) {
   }
   const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   adminChat.messages.push({
-    id: 'm' + Date.now(),
-    sender: 'them',
-    text: `✅ Pembayaran ${order.id} (${order.pkgName}) telah diverifikasi! Kuota +${order.slots} Slot Space aktif.`,
+    id: 'm' + Date.now(), sender: 'them',
+    text: `✅ Pembayaran ${order.id} (${order.pkgName}) diverifikasi! Kuota +${order.slots} Slot Space aktif.`,
     extraHtml: `<button onclick="switchTab('market'); openProductInput();" class="mt-1.5 w-full bg-emerald-400 text-slate-950 font-bold py-1 rounded-lg text-[10px]">📝 Buka Halaman Input Produk →</button>`,
-    time: t,
-    receipt: 'R'
+    time: t, receipt: 'R'
   });
   adminChat.unread = (adminChat.unread || 0) + 1;
-  persistAllData();
+  persistChats();
   renderContacts();
 }
 
@@ -1143,28 +1055,21 @@ function renderChannels() {
   });
   const pBox = document.getElementById('channel-posts');
   pBox.innerHTML = '';
-  if (state.channelPosts.length === 0) {
-    pBox.innerHTML = '<div class="text-slate-500 text-[11px]">Belum ada diskusi di kanal ini. Mulai kirim pesan anonim!</div>';
-  }
-  state.channelPosts.forEach(p => {
-    pBox.innerHTML += `<div class="bg-slate-900 p-2 rounded-lg"><span class="font-bold text-emerald-400">${p.author}:</span> <span class="text-slate-200">${p.text}</span></div>`;
-  });
+  state.channelPosts.forEach(p => { pBox.innerHTML += `<div class="bg-slate-900 p-2 rounded-lg"><span class="font-bold text-emerald-400">${p.author}:</span> <span class="text-slate-200">${p.text}</span></div>`; });
 }
 
 function postChannelMsg(e) {
   e.preventDefault();
   const inp = document.getElementById('channel-msg-in');
   if (!inp.value.trim()) return;
-  state.channelPosts.push({ author: 'Anon_' + state.activePin.slice(0, 4), text: inp.value.trim(), time: 'Baru saja' });
+  state.channelPosts.push({ author: 'Anon_Node88', text: inp.value.trim(), time: 'Baru saja' });
   inp.value = '';
   renderChannels();
 }
 
 function runBotCmd(cmd) {
   const log = document.getElementById('bot-log');
-  const reply = cmd === '/status-server'
-    ? '🟢 Server Relay Onion & E2EE: ONLINE (Latensi 14ms).'
-    : `📢 Kuota Space Iklan Aktif Anda: ${state.adSlots} Slot.`;
+  const reply = cmd === '/status-server' ? '🟢 Server Cloud Supabase & E2EE: ONLINE.' : `📢 Kuota Space Iklan Aktif Anda: ${state.adSlots} Slot.`;
   log.innerHTML += `<div class="text-emerald-300 font-mono">&gt; ${cmd}</div><div>${reply}</div>`;
   log.scrollTop = log.scrollHeight;
 }
@@ -1173,7 +1078,7 @@ function renderVault() {
   const box = document.getElementById('vault-list');
   box.innerHTML = '';
   if (state.vault.length === 0) {
-    box.innerHTML = '<div class="text-center text-[11px] text-slate-500 py-4">Brankas pribadi masih kosong.</div>';
+    box.innerHTML = `<div class="text-center py-6 text-xs text-slate-500">Brankas kosong. Tambahkan catatan terenkripsi di atas.</div>`;
     return;
   }
   state.vault.forEach(v => {
@@ -1201,7 +1106,6 @@ function addVaultNote(e) {
   state.vault.unshift({ id: 'v' + Date.now(), title, secret, unlocked: false });
   document.getElementById('vault-title-in').value = '';
   document.getElementById('vault-input').value = '';
-  persistAllData();
   renderVault();
   toast('Catatan dikunci di Brankas AES-256!');
 }
