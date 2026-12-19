@@ -1,5 +1,5 @@
 // ============================================================
-// SINKRONISASI REAL-TIME ANTAR-PERANGKAT VIA SUPABASE
+// SINKRONISASI REAL-TIME PESAN & PROFIL VIA SUPABASE
 // ============================================================
 const SUPABASE_URL = 'https://mrpplokhcoyphapawtmd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd';
@@ -17,8 +17,6 @@ window.PingMeCloud = {
       'apikey': SUPABASE_ANON_KEY,
       ...extra
     };
-    // Kunci JWT lama (eyJ...) membutuhkan header Authorization Bearer,
-    // sedangkan format sb_publishable_... cukup menggunakan header apikey.
     if (SUPABASE_ANON_KEY.startsWith('eyJ')) {
       headers['Authorization'] = `Bearer ${SUPABASE_ANON_KEY}`;
     }
@@ -26,10 +24,7 @@ window.PingMeCloud = {
   },
 
   async sendMessage(receiverPin, senderName, text, isPing = false, extraHtml = '') {
-    if (!this.isConfigured()) {
-      if (window.toast) window.toast('⚠️ Kunci API Supabase belum dipasang di supabase-sync.js!');
-      return false;
-    }
+    if (!this.isConfigured()) return;
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/messages`, {
         method: 'POST',
@@ -38,41 +33,39 @@ window.PingMeCloud = {
           'Prefer': 'return=minimal'
         }),
         body: JSON.stringify({
-          sender_pin: window.state.activePin.trim().toUpperCase(),
+          sender_pin: window.state.activePin,
           sender_name: senderName,
-          receiver_pin: receiverPin.trim().toUpperCase(),
+          receiver_pin: receiverPin,
           text: text,
           is_ping: isPing,
           extra_html: extraHtml
         })
       });
 
-      if (!res.ok) {
-        const errText = await res.text();
-        console.error('Supabase POST error:', res.status, errText);
-        if (window.toast) window.toast(`⚠️ Gagal kirim (${res.status}): Cek RLS policy tabel messages.`);
-        return false;
+      if (!res.ok && window.toast) {
+        window.toast(`⚠️ Gagal kirim (${res.status}): Cek koneksi Supabase.`);
       }
-      return true;
     } catch (err) {
       console.error('Gagal kirim ke cloud:', err);
-      if (window.toast) window.toast('⚠️ Koneksi internet ke server terganggu.');
-      return false;
+    }
+  },
+
+  // Kirim pembaruan foto profil & nama ke kontak PIN tertentu
+  async broadcastProfileToContacts(contactPins, myName, myPhoto) {
+    if (!this.isConfigured() || !Array.isArray(contactPins) || contactPins.length === 0) return;
+    for (const pin of contactPins) {
+      await this.sendMessage(pin, myName, '__PROFILE_SYNC__', false, myPhoto || '');
     }
   },
 
   async pollIncoming() {
-    if (this.isPolling || !this.isConfigured() || !window.state) return;
+    if (!this.isConfigured() || !window.state || this.isPolling) return;
     this.isPolling = true;
-    const myPin = window.state.activePin.trim().toUpperCase();
+    const myPin = window.state.activePin;
 
     try {
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/messages?receiver_pin=eq.${encodeURIComponent(myPin)}&id=gt.${this.lastId}&order=id.asc`,
-        {
-          headers: this.buildHeaders()
-        }
-      );
+      const url = `${SUPABASE_URL}/rest/v1/messages?receiver_pin=eq.${encodeURIComponent(myPin)}&id=gt.${this.lastId}&order=id.asc`;
+      const res = await fetch(url, { headers: this.buildHeaders() });
 
       if (res.ok) {
         const rows = await res.json();
@@ -82,12 +75,18 @@ window.PingMeCloud = {
               this.lastId = row.id;
               localStorage.setItem('pingme_last_msg_id', String(this.lastId));
             }
-            if (window.receiveCloudMessage) window.receiveCloudMessage(row);
+            if (row.text === '__PROFILE_SYNC__') {
+              if (window.applyRemoteProfile) {
+                window.applyRemoteProfile(row.sender_pin, row.sender_name, row.extra_html);
+              }
+            } else if (window.receiveCloudMessage) {
+              window.receiveCloudMessage(row);
+            }
           });
         }
       }
     } catch (err) {
-      console.error('Polling error:', err);
+      console.error('Polling cloud error:', err);
     } finally {
       this.isPolling = false;
     }
