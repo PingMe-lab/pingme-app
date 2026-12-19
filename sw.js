@@ -1,10 +1,11 @@
-const CACHE_NAME = 'pingme-pwa-v1';
+const CACHE_NAME = 'pingme-pwa-v4';
 const ASSETS = [
   './',
   './index.html',
   './app.js',
   './pingme-ai.js',
   './admin-server.js',
+  './supabase-sync.js',
   './manifest.json',
   './icon-192.svg',
   './icon-512.svg'
@@ -26,8 +27,17 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Strategi Network-First: selalu ambil versi terbaru dari server jika online,
+// dan gunakan cache hanya saat perangkat sedang offline.
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((response) => {
+        const resClone = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, resClone));
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
