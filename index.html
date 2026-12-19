@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon-192.svg" />
+  <link rel="apple-touch-icon" href="icon-192.svg" />
+  <title>PingMe — Komunikasi PIN Tanpa Nomor HP</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    @keyframes pingShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-6px, -3px); }
+      40% { transform: translate(6px, 3px); }
+      60% { transform: translate(-5px, 2px); }
+      80% { transform: translate(5px, -2px); }
+    }
+    .animate-ping-shake { animation: pingShake 0.45s ease-in-out; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 h-screen w-screen overflow-hidden flex items-center justify-center p-0 sm:p-3 font-sans">
+
+  <div id="app-shell" class="w-full max-w-md h-full max-h-[820px] bg-slate-900 sm:rounded-3xl sm:border sm:border-slate-800 shadow-2xl flex flex-col overflow-hidden relative">
+
+    <!-- HEADER APLIKASI -->
+    <header class="bg-slate-900 border-b border-slate-800 px-3.5 py-2.5 shrink-0 z-20">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button onclick="openProfileModal()" class="relative shrink-0" title="Edit Profil">
+            <div id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center font-extrabold text-slate-950 text-sm overflow-hidden shadow">
+              PM
+            </div>
+            <span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-slate-800 border border-slate-600 text-[9px] flex items-center justify-center">✏️</span>
+          </button>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span id="header-name" class="text-sm font-bold text-white truncate cursor-pointer">PingMe User</span>
+              <span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">E2EE</span>
+            </div>
+            <button onclick="copyActivePin()" class="text-xs font-mono text-emerald-300 hover:underline flex items-center gap-1">
+              <span id="header-pin">7X9A-4B2K</span> 📋
+            </button>
+          </div>
+        </div>
+
+        <!-- Tombol Header (Tombol Admin tersembunyi default dari pengguna umum) -->
+        <div class="flex items-center gap-1 shrink-0">
+          <button onclick="openAIModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-2 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 shadow transition" title="Tanya AI seputar fitur PingMe">
+            🤖 <span>AI</span>
+          </button>
+          <button onclick="openSpaceModal()" class="bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 px-2 py-1.5 rounded-xl text-[11px] font-bold transition" title="Sewa Space Iklan">
+            📢
+          </button>
+          <button id="btn-admin-server" onclick="PingMeAdmin.openPanel()" class="hidden bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 px-2 py-1.5 rounded-xl text-[11px] font-bold transition" title="Panel Admin Server">
+            ⚙️ Admin
+          </button>
+          <button onclick="openModal('qr-modal')" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-2 py-1.5 rounded-xl text-[11px] font-bold transition">
+            QR
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-2 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1 flex items-center gap-1.5">
+        <span class="text-[11px] text-emerald-400 font-semibold shrink-0">Bio:</span>
+        <input id="header-bio" type="text" value="Online tanpa nomor HP • Privasi aktif" onchange="toast('Status bio diperbarui!')" class="bg-transparent text-xs text-slate-300 w-full focus:outline-none" />
+      </div>
+    </header>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-slate-950 border border-emerald-500 text-emerald-300 px-4 py-2 rounded-xl text-xs font-semibold shadow-xl"></div>
+
+    <!-- KONTEN UTAMA -->
+    <main class="flex-1 overflow-y-auto relative">
+
+      <!-- 1. TAB CHAT & GRUP -->
+      <section id="tab-chats" class="h-full flex flex-col">
+        <div id="chat-list-view" class="p-3.5 space-y-3">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">Status PIN (24 Jam)</span>
+            <div id="status-bar" class="flex gap-2.5 overflow-x-auto pb-1"></div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Obrolan & Grup</span>
+            <div class="flex gap-1">
+              <button onclick="joinGroupByPromptLink()" class="bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 text-[10px] font-bold px-2 py-1 rounded-xl" title="Masuk Grup via Tautan">🔗 Gabung</button>
+              <button onclick="openModal('group-modal')" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-bold px-2 py-1 rounded-xl">+ Grup</button>
+              <button onclick="openModal('add-pin-modal')" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-bold px-2.5 py-1 rounded-xl">+ PIN</button>
+            </div>
+          </div>
+
+          <input type="text" id="search-contact" oninput="renderContacts()" placeholder="Cari nama, grup, atau PIN..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          <div id="contacts-container" class="space-y-2"></div>
+        </div>
+
+        <!-- RUANG OBROLAN AKTIF -->
+        <div id="chat-room-view" class="hidden h-full flex flex-col bg-slate-950">
+          <div class="bg-slate-900 border-b border-slate-800 px-3 py-2 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <button onclick="closeChatRoom()" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200">←</button>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span id="room-name" class="text-xs font-bold text-white truncate">Nama</span>
+                  <span id="room-pin" class="text-[10px] font-mono bg-slate-800 text-emerald-400 px-1.5 rounded shrink-0">PIN</span>
+                </div>
+                <span id="room-sub" class="text-[10px] text-slate-400 block truncate">Status</span>
+              </div>
+            </div>
+            <div id="room-actions" class="flex items-center gap-1 shrink-0"></div>
+          </div>
+
+          <div class="bg-slate-900/60 px-3 py-1 border-b border-slate-800 flex justify-between text-[11px] text-slate-400 shrink-0">
+            <span>🔒 Zero-Metadata E2EE</span>
+            <button onclick="toggleSelfDestruct()" class="text-amber-300 font-semibold">Timer Hapus: <span id="timer-label">Mati</span></button>
+          </div>
+
+          <div id="messages-container" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+
+          <!-- Laci Lampiran (+) -->
+          <div id="attach-drawer" class="hidden bg-slate-900 border-t border-slate-800 p-2.5 grid grid-cols-3 gap-2 text-[11px] shrink-0">
+            <button onclick="openAttachTool('image')" class="bg-slate-800 hover:bg-slate-700 p-2 rounded-xl flex flex-col items-center gap-1">🖼️<span>Gambar</span></button>
+            <button onclick="openAttachTool('doc')" class="bg-slate-800 hover:bg-slate-700 p-2 rounded-xl flex flex-col items-center gap-1">📄<span>Dokumen</span></button>
+            <button onclick="openAttachTool('loc')" class="bg-slate-800 hover:bg-slate-700 p-2 rounded-xl flex flex-col items-center gap-1">📍<span>Lokasi</span></button>
+            <button onclick="openAttachTool('pin')" class="bg-slate-800 hover:bg-slate-700 p-2 rounded-xl flex flex-col items-center gap-1">👤<span>Kontak PIN</span></button>
+            <button onclick="openAttachTool('ai_img')" class="bg-slate-800 hover:bg-slate-700 p-2 rounded-xl flex flex-col items-center gap-1">🎨<span>Gambar AI</span></button>
+            <button onclick="openAttachTool('event')" class="bg-slate-800 hover:bg-slate-700 p-2 rounded-xl flex flex-col items-center gap-1">📅<span>Acara</span></button>
+          </div>
+
+          <!-- Bar Perekam Voice Note -->
+          <div id="vn-bar" class="hidden bg-rose-950/80 border-t border-rose-500/40 px-3 py-2 flex items-center justify-between shrink-0">
+            <span class="text-xs font-bold text-rose-300 animate-pulse">🔴 Merekam VN... <span id="vn-timer">00:00</span></span>
+            <div class="flex gap-2">
+              <button type="button" onclick="stopVoiceNote(false)" class="text-xs text-slate-300 bg-slate-800 px-2.5 py-1 rounded-lg">✕ Batal</button>
+              <button type="button" onclick="stopVoiceNote(true)" class="text-xs font-bold text-slate-950 bg-emerald-400 px-3 py-1 rounded-lg">Kirim VN ➤</button>
+            </div>
+          </div>
+
+          <!-- Input Pesan + Mic Voice Note -->
+          <form id="chat-input-form" onsubmit="sendTextMessage(event)" class="p-2 bg-slate-900 border-t border-slate-800 flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="toggleAttachDrawer()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 font-bold flex items-center justify-center shrink-0">+</button>
+            <input type="text" id="msg-input" placeholder="Ketik pesan terenkripsi..." autocomplete="off" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500" />
+            <button type="button" onclick="startVoiceNote()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-400 flex items-center justify-center shrink-0" title="Rekam Voice Note">🎙️</button>
+            <button type="submit" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl shrink-0">Kirim</button>
+          </form>
+          <div id="readonly-notice" class="hidden p-2.5 bg-slate-900 border-t border-slate-800 text-center text-[11px] text-amber-300 shrink-0">
+            🔒 Hanya Admin Grup yang dapat mengirim pesan di grup ini.
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. TAB ETALASE PRODUK -->
+      <section id="tab-market" class="hidden p-3.5 space-y-3">
+        <div class="bg-slate-950 border border-emerald-500/30 rounded-2xl p-3 flex items-center justify-between">
+          <div>
+            <h2 class="text-xs font-bold text-white">Etalase Produk PIN</h2>
+            <p class="text-[11px] text-slate-400">Kuota Space Anda: <strong id="space-quota-txt" class="text-emerald-400">0 Slot</strong></p>
+          </div>
+          <div class="flex gap-1.5">
+            <button onclick="openSpaceModal()" class="bg-amber-400 text-slate-950 text-[11px] font-bold px-2.5 py-1.5 rounded-xl">+ Sewa Space</button>
+            <button onclick="openProductInput()" class="bg-emerald-500 text-slate-950 text-[11px] font-bold px-2.5 py-1.5 rounded-xl">+ Input Produk</button>
+          </div>
+        </div>
+        <div id="etalase-list" class="space-y-2.5"></div>
+      </section>
+
+      <!-- 3. TAB KANAL & BOT -->
+      <section id="tab-community" class="hidden p-3.5 space-y-3">
+        <div class="bg-indigo-950/60 border border-indigo-500/30 rounded-2xl p-3">
+          <h2 class="text-xs font-bold text-indigo-300">Kanal Publik Anonim & Bot Layanan</h2>
+          <p class="text-[11px] text-slate-400">Diskusi publik tanpa mengekspos PIN utama Anda.</p>
+        </div>
+        <div id="channel-list" class="space-y-2"></div>
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2">
+          <div class="flex justify-between items-center border-b border-slate-800 pb-1">
+            <span id="active-ch-title" class="text-xs font-bold text-emerald-400">#CyberSec-Nusantara</span>
+            <span class="text-[10px] text-slate-400">Mode Anonim</span>
+          </div>
+          <div id="channel-posts" class="space-y-1.5 max-h-28 overflow-y-auto text-xs"></div>
+          <form onsubmit="postChannelMsg(event)" class="flex gap-1.5">
+            <input type="text" id="channel-msg-in" placeholder="Tulis pesan anonim ke kanal..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white" />
+            <button type="submit" class="bg-indigo-600 text-white text-xs font-bold px-3 rounded-xl">Kirim</button>
+          </form>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-bold text-emerald-400">🤖 Bot Layanan Server PingMe</div>
+          <div id="bot-log" class="bg-slate-900 rounded-xl p-2.5 text-[11px] text-slate-300 space-y-1 max-h-24 overflow-y-auto">
+            <div>Bot siap. Pilih perintah cepat di bawah:</div>
+          </div>
+          <div class="flex gap-1.5">
+            <button onclick="runBotCmd('/status-server')" class="flex-1 bg-slate-800 hover:bg-slate-700 text-[11px] py-1.5 rounded-lg text-emerald-300 font-mono">/status-server</button>
+            <button onclick="runBotCmd('/cek-kuota-iklan')" class="flex-1 bg-slate-800 hover:bg-slate-700 text-[11px] py-1.5 rounded-lg text-amber-300 font-mono">/cek-kuota-iklan</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. TAB BRANKAS RAHASIA -->
+      <section id="tab-vault" class="hidden p-3.5 space-y-3">
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+          <h2 class="text-xs font-bold text-emerald-400 uppercase">🔒 Brankas Catatan Terenkripsi (AES-256)</h2>
+          <form onsubmit="addVaultNote(event)" class="space-y-2">
+            <input type="text" id="vault-title-in" placeholder="Judul catatan..." required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
+            <div class="flex gap-1.5">
+              <input type="text" id="vault-input" placeholder="Isi rahasia / sandi..." required class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
+              <button type="submit" class="bg-emerald-500 text-slate-950 font-bold text-xs px-3 py-1.5 rounded-xl">Simpan</button>
+            </div>
+          </form>
+        </div>
+        <div id="vault-list" class="space-y-2"></div>
+      </section>
+
+      <!-- 5. TAB PRIVASI EKSTREM + BACKUP KONTAK -->
+      <section id="tab-security" class="hidden p-3.5 space-y-3">
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+          <h2 class="text-xs font-bold text-emerald-400 uppercase">Identitas Zero-KYC & Burner PIN</h2>
+          <div class="flex justify-between items-center bg-slate-900 p-2.5 rounded-xl">
+            <div><span class="text-[10px] text-slate-400 block">PIN Utama Permanen</span><span class="font-mono text-sm font-bold text-emerald-400">7X9A-4B2K</span></div>
+            <button onclick="switchActivePin('7X9A-4B2K')" class="bg-slate-800 text-xs px-2.5 py-1 rounded-lg">Pakai</button>
+          </div>
+          <div class="flex justify-between items-center bg-slate-900 p-2.5 rounded-xl border border-amber-500/30">
+            <div><span class="text-[10px] text-amber-400 font-bold block">Burner PIN (Sementara)</span><span id="burner-display" class="font-mono text-sm font-bold text-white">Belum Dibuat</span></div>
+            <button onclick="generateBurnerPin()" class="bg-amber-500 text-slate-950 font-bold text-xs px-2.5 py-1 rounded-lg">Generate</button>
+          </div>
+        </div>
+
+        <!-- BACKUP & PULIHKAN KONTAK PIN -->
+        <div class="bg-slate-950 border border-emerald-500/30 rounded-2xl p-3.5 space-y-2.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-emerald-400 uppercase">💾 Backup & Pulihkan Kontak PIN</span>
+            <span id="backup-count-badge" class="text-[10px] bg-slate-900 text-slate-300 px-2 py-0.5 rounded-lg">0 Kontak/Grup</span>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">Unduh file cadangan kontak & grup Anda agar tidak perlu memasukkan PIN satu per satu saat berganti perangkat.</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="exportContactsBackup()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 rounded-xl">⬇ Unduh Backup</button>
+            <label class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold py-2 rounded-xl text-center cursor-pointer">
+              ⬆ Pulihkan File
+              <input type="file" id="import-backup-file" accept=".json" onchange="importContactsBackup(event)" class="hidden" />
+            </label>
+          </div>
+          <button type="button" onclick="copyContactsBackupCode()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[11px] py-1.5 rounded-xl">📋 Salin Teks Kode Cadangan</button>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+          <div class="flex justify-between items-center"><span class="text-xs font-bold">12-Word Recovery Seed</span><button onclick="toggleSeed()" id="seed-btn" class="text-xs text-emerald-400 font-bold">Tampilkan</button></div>
+          <div id="seed-box" class="blur-sm select-none bg-slate-900 p-2.5 rounded-xl font-mono text-[11px] text-emerald-300 grid grid-cols-3 gap-1">
+            <span>1. cipher</span><span>2. orbit</span><span>3. shadow</span><span>4. velvet</span><span>5. matrix</span><span>6. quantum</span>
+            <span>7. falcon</span><span>8. prism</span><span>9. glacier</span><span>10. nexus</span><span>11. vector</span><span>12. shield</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- NAVIGASI BAWAH (5 MENU) -->
+    <nav class="bg-slate-900 border-t border-slate-800 px-1.5 py-1.5 grid grid-cols-5 gap-1 shrink-0">
+      <button onclick="switchTab('chats')" id="nav-chats" class="py-1 rounded-xl text-emerald-400 bg-emerald-500/10 flex flex-col items-center text-[10px] font-bold"><span>💬</span><span>Chat</span></button>
+      <button onclick="switchTab('market')" id="nav-market" class="py-1 rounded-xl text-slate-400 flex flex-col items-center text-[10px] font-semibold"><span>🏷️</span><span>Etalase</span></button>
+      <button onclick="switchTab('community')" id="nav-community" class="py-1 rounded-xl text-slate-400 flex flex-col items-center text-[10px] font-semibold"><span>🌐</span><span>Kanal</span></button>
+      <button onclick="switchTab('vault')" id="nav-vault" class="py-1 rounded-xl text-slate-400 flex flex-col items-center text-[10px] font-semibold"><span>🔒</span><span>Brankas</span></button>
+      <button onclick="switchTab('security')" id="nav-security" class="py-1 rounded-xl text-slate-400 flex flex-col items-center text-[10px] font-semibold"><span>🛡️</span><span>Privasi</span></button>
+    </nav>
+
+    <!-- MODAL PANEL ADMIN SERVER -->
+    <div id="admin-server-modal" class="hidden absolute inset-0 bg-slate-950/95 backdrop-blur-sm z-50 flex items-center justify-center p-3">
+      <div class="bg-slate-900 border border-rose-500/40 rounded-2xl w-full max-w-sm h-[88%] flex flex-col overflow-hidden shadow-2xl">
+        <div class="bg-rose-950/60 border-b border-rose-500/30 px-3.5 py-2.5 flex items-center justify-between shrink-0">
+          <div>
+            <h3 class="text-xs font-bold text-white">⚙️ Panel Admin Server (ADMN-0001)</h3>
+            <span class="text-[10px] text-rose-300">Kelola Rekening Iklan & Verifikasi Space</span>
+          </div>
+          <button onclick="closeModal('admin-server-modal')" class="text-slate-300 hover:text-white font-bold px-2">✕</button>
+        </div>
+        <div class="flex-1 overflow-y-auto p-3 space-y-4">
+          <div class="space-y-2">
+            <h4 class="text-[11px] font-bold uppercase text-emerald-400">1. Rekening Penerima Pembayaran Iklan</h4>
+            <div id="adm-accounts-list" class="space-y-1.5"></div>
+            <form onsubmit="PingMeAdmin.addPaymentAccount(event)" class="bg-slate-950 p-2.5 rounded-xl border border-slate-800 space-y-1.5 text-xs">
+              <div class="text-[10px] font-bold text-slate-400">+ Tambah Rekening Bank / E-Wallet / QRIS</div>
+              <input type="text" id="adm-bank-type" placeholder="Nama Bank / E-Wallet (misal: Bank BRI / DANA)" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-[11px]" />
+              <input type="text" id="adm-bank-num" placeholder="Nomor Rekening / Nomor Tujuan" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-emerald-300 text-[11px]" />
+              <input type="text" id="adm-bank-holder" placeholder="Nama Pemilik Rekening (a.n.)" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-[11px]" />
+              <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-bold py-1.5 rounded-lg text-[11px]">Simpan Rekening Server</button>
+            </form>
+          </div>
+          <div class="space-y-2">
+            <h4 class="text-[11px] font-bold uppercase text-amber-300">2. Verifikasi Pembayaran & Beri Space Iklan</h4>
+            <div id="adm-orders-list" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL SEWA SPACE IKLAN -->
+    <div id="space-modal" class="hidden absolute inset-0 bg-slate-950/90 z-40 flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xs p-4 space-y-3 text-xs max-h-[88%] overflow-y-auto">
+        <div class="flex justify-between items-center"><h3 class="font-bold text-amber-300">📢 Sewa Space Iklan Server</h3><button onclick="closeModal('space-modal')">✕</button></div>
+        <div>
+          <label class="text-[10px] text-slate-400 block mb-1">1. Pilih Paket Slot Etalase:</label>
+          <select id="space-pkg" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white">
+            <option value="1|Rp 50.000|Paket Reguler (1 Slot)">Paket Reguler — 1 Slot (Rp 50.000 / 7 Hari)</option>
+            <option value="3|Rp 120.000|Paket Bisnis (3 Slot)">Paket Bisnis — 3 Slot (Rp 120.000 / 30 Hari)</option>
+            <option value="5|Rp 180.000|Paket VIP (5 Slot)">Paket VIP — 5 Slot (Rp 180.000 / 30 Hari)</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-[10px] text-slate-400 block mb-1">2. Transfer ke Rekening Resmi Admin Server:</label>
+          <div id="user-payment-accounts" class="space-y-1.5"></div>
+        </div>
+        <div>
+          <label class="text-[10px] text-slate-400 block mb-1">3. Bukti / Catatan Transfer Anda:</label>
+          <input type="text" id="space-proof-in" placeholder="Contoh: Transfer BCA a.n. Budi Rp 50.000" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white text-[11px]" />
+        </div>
+        <button onclick="submitSpacePayment()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2.5 rounded-xl">✓ Kirim Konfirmasi ke Admin Server</button>
+      </div>
+    </div>
+
+    <!-- MODAL INPUT PRODUK PENGIKLAN -->
+    <div id="product-input-modal" class="hidden absolute inset-0 bg-slate-950/90 z-40 flex items-center justify-center p-4">
+      <form onsubmit="publishProduct(event)" class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xs p-4 space-y-2.5 text-xs">
+        <div class="flex justify-between items-center"><h3 class="font-bold text-emerald-400">📝 Input Produk ke Etalase</h3><button type="button" onclick="closeModal('product-input-modal')">✕</button></div>
+        <input type="text" id="prod-title" placeholder="Nama Produk / Jasa..." required class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" />
+        <input type="text" id="prod-price" placeholder="Harga Tampil (Misal: Rp 350.000)" required class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" />
+        <select id="prod-cat" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white">
+          <option value="Elektronik & Gadget">Elektronik & Gadget</option>
+          <option value="Jasa Digital & IT">Jasa Digital & IT</option>
+          <option value="Fashion & Lifestyle">Fashion & Lifestyle</option>
+          <option value="Kuliner & Produk Lokal">Kuliner & Produk Lokal</option>
+        </select>
+        <textarea id="prod-desc" rows="2" placeholder="Deskripsi singkat produk..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white"></textarea>
+        <div>
+          <label class="text-[10px] text-slate-400 block mb-1">Foto Produk (Opsional):</label>
+          <input type="file" id="prod-photo" accept="image/*" class="w-full text-[11px] text-slate-300" />
+        </div>
+        <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Tayangkan ke Etalase</button>
+      </form>
+    </div>
+
+    <!-- MODAL AI PINGME -->
+    <div id="ai-modal" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-3">
+      <div class="bg-slate-900 border border-indigo-500/50 rounded-2xl w-full max-w-sm h-[85%] flex flex-col overflow-hidden shadow-2xl">
+        <div class="bg-indigo-950/80 border-b border-indigo-500/30 px-3.5 py-2.5 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="text-lg">🤖</span>
+            <div>
+              <h3 class="text-xs font-bold text-white">Asisten AI PingMe</h3>
+              <span class="text-[10px] text-indigo-300">Khusus Panduan & Fitur Aplikasi PingMe</span>
+            </div>
+          </div>
+          <button onclick="closeModal('ai-modal')" class="text-slate-300 hover:text-white text-sm font-bold px-2">✕</button>
+        </div>
+        <div id="ai-chat-messages" class="flex-1 overflow-y-auto p-3 space-y-2.5 bg-slate-950"></div>
+        <div class="px-2.5 py-1.5 bg-slate-900 border-t border-slate-800 flex gap-1.5 overflow-x-auto shrink-0">
+          <button onclick="PingMeAI.quickAsk('Cara kerja PIN tanpa nomor HP')" class="text-[10px] bg-slate-800 text-emerald-300 px-2 py-1 rounded-lg shrink-0">Cara kerja PIN?</button>
+          <button onclick="PingMeAI.quickAsk('Apa itu Burner PIN?')" class="text-[10px] bg-slate-800 text-amber-300 px-2 py-1 rounded-lg shrink-0">Burner PIN?</button>
+          <button onclick="PingMeAI.quickAsk('Cara pasang iklan Etalase')" class="text-[10px] bg-slate-800 text-indigo-300 px-2 py-1 rounded-lg shrink-0">Pasang Iklan?</button>
+        </div>
+        <form onsubmit="handleAskAI(event)" class="p-2 bg-slate-900 border-t border-slate-800 flex gap-1.5 shrink-0">
+          <input type="text" id="ai-question-input" placeholder="Tanya seputar fitur PingMe..." autocomplete="off" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <button type="submit" class="bg-indigo-600 text-white font-bold text-xs px-3 py-2 rounded-xl">Tanya</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL LAMPIRAN (+) -->
+    <div id="attach-tool-modal" class="hidden absolute inset-0 bg-slate-950/85 z-40 flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xs p-4 space-y-3 text-xs">
+        <div class="flex justify-between items-center"><h3 id="attach-tool-title" class="font-bold text-emerald-400">Lampiran</h3><button onclick="closeModal('attach-tool-modal')">✕</button></div>
+        <div id="attach-tool-body" class="space-y-2.5"></div>
+      </div>
+    </div>
+
+    <!-- MODAL TAMBAH PIN & SCAN QR -->
+    <div id="add-pin-modal" class="hidden absolute inset-0 bg-slate-950/85 z-40 flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xs p-4 space-y-3">
+        <div class="flex justify-between items-center"><h3 class="text-xs font-bold">Tambah Kontak PIN</h3><button onclick="closeModal('add-pin-modal')">✕</button></div>
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl">
+          <button onclick="switchAddMode('manual')" id="btn-mode-manual" class="py-1 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold">⌨️ Input PIN</button>
+          <button onclick="switchAddMode('scan')" id="btn-mode-scan" class="py-1 rounded-lg text-slate-400 text-xs font-bold">📷 Scan QR</button>
+        </div>
+        <form id="form-add-manual" onsubmit="handleAddContact(event)" class="space-y-2.5">
+          <input type="text" id="new-pin-input" maxlength="9" placeholder="PIN (Misal: 4F8D-11ZX)" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 font-mono text-xs text-emerald-300 uppercase" />
+          <input type="text" id="new-name-input" placeholder="Nama Alias Lokal" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-bold text-xs py-2 rounded-xl">Hubungkan PIN</button>
+        </form>
+        <div id="box-add-scan" class="hidden text-center space-y-2.5">
+          <div class="h-32 bg-slate-950 border-2 border-dashed border-emerald-500/50 rounded-xl flex items-center justify-center text-xs text-slate-400">[ Area Pemindai QR ]</div>
+          <button type="button" onclick="simulateScanQR()" class="w-full bg-indigo-600 text-white font-bold text-xs py-2 rounded-xl">⚡ Simulasi QR Terdeteksi</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL BUAT GRUP -->
+    <div id="group-modal" class="hidden absolute inset-0 bg-slate-950/85 z-40 flex items-center justify-center p-4">
+      <form onsubmit="handleCreateGroup(event)" class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xs p-4 space-y-3">
+        <div class="flex justify-between items-center"><h3 class="text-xs font-bold">Buat Grup Baru</h3><button type="button" onclick="closeModal('group-modal')">✕</button></div>
+        <input type="text" id="group-name-input" placeholder="Nama Grup..." required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <label class="flex items-center gap-2 text-xs text-slate-300">
+          <input type="checkbox" id="group-lock-check" onchange="document.getElementById('group-pass-input').classList.toggle('hidden', !this.checked)" class="accent-emerald-500" />
+          🔐 Kunci dengan Kata Sandi (Opsional)
+        </label>
+        <input type="text" id="group-pass-input" placeholder="Buat kata sandi grup..." class="hidden w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-amber-300" />
+        <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-bold text-xs py-2 rounded-xl">Buat Grup</button>
+      </form>
+    </div>
+
+    <!-- MODAL KELOLA ADMIN & ANGGOTA GRUP -->
+    <div id="group-admin-modal" class="hidden absolute inset-0 bg-slate-950/85 z-40 flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm p-4 space-y-3 max-h-[88%] overflow-y-auto">
+        <div class="flex justify-between items-center"><h3 class="text-xs font-bold">👥 Kelola Grup & Admin</h3><button onclick="closeModal('group-admin-modal')">✕</button></div>
+        <div class="bg-slate-950 p-2.5 rounded-xl border border-slate-800 space-y-2 text-xs">
+          <label class="flex justify-between items-center"><span>Hanya Admin Tambah Anggota</span><input type="checkbox" id="cfg-only-admin-add" onchange="updateGroupPerms()" class="accent-emerald-500" /></label>
+          <label class="flex justify-between items-center"><span>Hanya Admin Kirim Pesan</span><input type="checkbox" id="cfg-only-admin-msg" onchange="updateGroupPerms()" class="accent-emerald-500" /></label>
+          <div class="flex justify-between items-center pt-1 border-t border-slate-800">
+            <span class="text-[11px] text-slate-400">Uji Peran Saya:</span>
+            <button type="button" onclick="toggleMyGroupRole()" id="btn-toggle-role" class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-bold">Saya = Admin</button>
+          </div>
+        </div>
+        <div id="group-invite-box" class="bg-slate-950 p-2.5 rounded-xl border border-indigo-500/30 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase text-indigo-300">🔗 Tautan Undangan Grup</span>
+            <button type="button" onclick="resetGroupInviteLink()" class="text-[10px] text-slate-400 hover:text-amber-300">Reset Link</button>
+          </div>
+          <div class="flex gap-1.5">
+            <input type="text" id="group-invite-link" readonly class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono text-[10px] text-emerald-300" />
+            <button type="button" onclick="copyGroupInviteLink()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[10px] px-2.5 py-1 rounded-lg">Salin</button>
+          </div>
+          <button type="button" onclick="simulateJoinViaLink()" class="w-full bg-slate-800 hover:bg-slate-700 text-emerald-300 text-[10px] font-semibold py-1 rounded-lg">⚡ Simulasi Teman Masuk Lewat Tautan</button>
+        </div>
+        <div id="group-add-member-section" class="space-y-1.5 bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+          <span class="text-[10px] font-bold uppercase text-slate-400 block">+ Tambah Anggota Grup</span>
+          <div class="flex gap-1.5">
+            <select id="select-contact-member" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-white">
+              <option value="">-- Pilih dari Kontak PIN --</option>
+            </select>
+            <button type="button" onclick="addMemberFromContact()" class="bg-emerald-500 text-slate-950 font-bold text-[11px] px-2.5 rounded-lg">Tambah</button>
+          </div>
+          <form id="form-add-member" onsubmit="addGroupMember(event)" class="flex gap-1.5 pt-1">
+            <input type="text" id="member-pin-in" placeholder="PIN Manual" required class="w-24 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-[11px] text-emerald-300 uppercase" />
+            <input type="text" id="member-name-in" placeholder="Nama Anggota" required class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-white" />
+            <button type="submit" class="bg-emerald-500 text-slate-950 font-bold text-xs px-2.5 rounded-lg">+</button>
+          </form>
+        </div>
+        <div id="group-members-list" class="space-y-1.5"></div>
+      </div>
+    </div>
+
+    <!-- MODAL QR, PROFIL, BUAT STATUS & LIHAT STATUS -->
+    <div id="qr-modal" class="hidden absolute inset-0 bg-slate-950/85 z-40 flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xs p-4 text-center space-y-3">
+        <div class="flex justify-between items-center"><h3 class="text-xs font-bold">Kartu QR PIN</h3><button onclick="closeModal('qr-modal')">✕</button></div>
+        <div class="bg-white text-slate-950 p-3 rounded-xl inline-block font-mono font-bold text-xs">[ QR PINGME ]<br/><span id="qr-pin-display" class="text-emerald-700 text-sm">7X9A-4B2K</span></div>
+        <button onclick="copyActivePin()" class="w-full bg-emerald-500 text-slate-950 font-bold text-xs py-2 rounded-xl">Salin PIN</button>
+      </div>
+    </div>
+
+    <div id="profile-modal" class="hidden absolute inset-0 bg-slate-950/85 z-40 flex items-center justify-center p-4">
+      <form onsubmit="saveProfile(event)" class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xs p-4 space-y-2.5 text-xs">
+        <div class="flex justify-between items-center"><h3 class="font-bold">Edit Profil PingMe</h3><button type="button" onclick="closeModal('profile-modal')">✕</button></div>
+        <input type="text" id="edit-name-in" value="PingMe User" required class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" />
+        <input type="text" id="edit-bio-in" value="Online tanpa nomor HP • Privasi aktif" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" />
+        <div>
+          <label class="text-[10px] text-slate-400 block mb-1">Ganti Foto Profil (Tersimpan Permanen):</label>
+          <input type="file" id="edit-photo-in" accept="image/*" class="w-full text-[11px] text-slate-300" />
+        </div>
+        <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Simpan Profil</button>
+      </form>
+    </div>
+
+    <div id="status-modal" class="hidden absolute inset-0 bg-slate-950/85 z-40 flex items-center justify-center p-4">
+      <form onsubmit="createStatus(event)" class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xs p-4 space-y-2.5 text-xs">
+        <div class="flex justify-between items-center"><h3 class="font-bold">Buat Status PIN (24 Jam)</h3><button type="button" onclick="closeModal('status-modal')">✕</button></div>
+        <textarea id="status-text-in" rows="2" placeholder="Apa yang sedang Anda pikirkan?" required class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white"></textarea>
+        <div>
+          <label class="text-[10px] text-slate-400 block mb-1">Unggah Foto Status (Opsional):</label>
+          <input type="file" id="status-photo-in" accept="image/*" class="w-full text-[11px] text-slate-300" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="status-bg-in" class="bg-slate-950 border border-slate-700 rounded-xl p-1.5 text-white text-[11px]">
+            <option value="from-emerald-600 to-teal-800">Latar Hijau Emerald</option>
+            <option value="from-indigo-600 to-purple-800">Latar Ungu Indigo</option>
+            <option value="from-rose-600 to-orange-700">Latar Merah Senja</option>
+          </select>
+          <select id="status-privacy-in" class="bg-slate-950 border border-slate-700 rounded-xl p-1.5 text-white text-[11px]">
+            <option value="Semua Kontak PIN">Semua Kontak PIN</option>
+            <option value="Kontak Terpilih">Kontak Terpilih</option>
+          </select>
+        </div>
+        <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Posting Status</button>
+      </form>
+    </div>
+
+    <div id="status-viewer-modal" class="hidden absolute inset-0 bg-slate-950/95 z-50 flex flex-col justify-between p-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <div>
+          <div id="sv-author" class="text-xs font-bold text-white">Status</div>
+          <div id="sv-meta" class="text-[10px] text-slate-400">Waktu</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="sv-delete-btn" onclick="deleteCurrentStatus()" class="hidden bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-[11px] font-bold px-2.5 py-1 rounded-lg">🗑️ Hapus Status</button>
+          <button onclick="closeModal('status-viewer-modal')" class="text-slate-300 font-bold px-2">✕</button>
+        </div>
+      </div>
+      <div id="sv-content" class="my-auto rounded-2xl p-5 text-center flex flex-col items-center justify-center min-h-[260px]"></div>
+      <form id="sv-reply-form" onsubmit="replyToStatus(event)" class="flex gap-2 pt-2 border-t border-slate-800">
+        <input type="text" id="sv-reply-in" placeholder="Balas status ini secara privat..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <button type="submit" class="bg-emerald-500 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl">Balas</button>
+      </form>
+    </div>
+
+    <!-- MODAL PANGGILAN SUARA/VIDEO -->
+    <div id="call-modal" class="hidden absolute inset-0 bg-slate-950/95 z-50 flex flex-col items-center justify-center p-6 text-center space-y-4">
+      <div id="call-icon" class="w-16 h-16 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-2xl animate-pulse">📞</div>
+      <div>
+        <h3 id="call-target-name" class="text-base font-bold text-white">Memanggil...</h3>
+        <p id="call-type-label" class="text-xs text-emerald-400 mt-1">WebRTC Terenkripsi • IP Disembunyikan</p>
+      </div>
+      <button onclick="closeModal('call-modal')" class="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs px-6 py-2.5 rounded-full">Akhiri Panggilan</button>
+    </div>
+
+    <!-- MODAL ONBOARDING BUAT PIN PERTAMA KALI -->
+    <div id="onboarding-modal" class="hidden fixed inset-0 bg-slate-950/95 backdrop-blur-md z-50 flex items-center justify-center p-4">
+      <form onsubmit="completeOnboarding(event)" class="bg-slate-900 border border-emerald-500/40 rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+        <div class="text-center space-y-1">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 mx-auto flex items-center justify-center font-extrabold text-slate-950 text-base shadow">PM</div>
+          <h2 class="text-base font-bold text-white pt-1">Selamat Datang di PingMe</h2>
+          <p class="text-xs text-slate-400">Komunikasi terenkripsi berbasis PIN tanpa nomor HP, SIM card, atau email.</p>
+        </div>
+        <div class="space-y-2.5 text-xs">
+          <div>
+            <label class="text-slate-300 font-semibold block mb-1">1. Nama Alias Tampilan Anda</label>
+            <input type="text" id="ob-name-in" placeholder="Contoh: Cep Yus / Budi" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
+            <span class="text-[10px] uppercase tracking-wider text-slate-400 block">PIN Unik Perangkat Anda</span>
+            <span id="ob-pin-preview" class="font-mono text-lg font-extrabold text-emerald-400 tracking-widest">XXXX-XXXX</span>
+          </div>
+        </div>
+        <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs py-3 rounded-xl shadow-lg transition">🚀 Aktifkan PIN & Masuk ke PingMe</button>
+      </form>
+    </div>
+
+  </div>
+
+  <!-- HUBUNGKAN MODUL JAVASCRIPT & SERVICE WORKER PWA -->
+  <script src="pingme-ai.js"></script>
+  <script src="admin-server.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

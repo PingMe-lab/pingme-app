@@ -1,0 +1,25 @@
+{
+  "name": "PingMe — Komunikasi PIN Tanpa Nomor HP",
+  "short_name": "PingMe",
+  "description": "Aplikasi komunikasi terenkripsi berbasis PIN tanpa nomor HP, lengkap dengan Etalase, Kanal Anonim, Brankas, dan AI PingMe.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#020617",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
