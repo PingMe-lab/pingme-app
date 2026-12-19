@@ -73,6 +73,20 @@ function copyTextValue(val) {
 
 function copyActivePin() { copyTextValue(state.activePin); }
 
+// --- FUNGSI UNDUH / SIMPAN GAMBAR DARI CHAT ---
+function downloadChatImage(btnEl, filename) {
+  const container = btnEl.closest('div');
+  const img = container ? container.querySelector('img') : null;
+  if (!img || !img.src) return toast('Gambar tidak ditemukan!');
+  const a = document.createElement('a');
+  a.href = img.src;
+  a.download = filename || `PingMe-Img-${Date.now()}.jpg`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  toast('Gambar berhasil disimpan ke perangkat!');
+}
+
 // --- ONBOARDING & AKSES ADMIN RAHASIA ---
 function initIdentityUI() {
   document.getElementById('header-pin').textContent = state.activePin;
@@ -107,7 +121,11 @@ function completeOnboarding(e) {
   localStorage.setItem('pingme_user_pin', state.activePin);
   localStorage.setItem('pingme_user_name', state.myName);
   state.statuses[0].author = state.myName;
-  closeModal('onboarding-modal');
+  const obModal = document.getElementById('onboarding-modal');
+  if (obModal) {
+    obModal.classList.add('hidden');
+    obModal.style.display = 'none';
+  }
   initIdentityUI();
   renderStatuses();
   toast(`Selamat datang, ${state.myName}! PIN ${state.activePin} aktif.`);
@@ -478,7 +496,11 @@ function renderMessages() {
       row.innerHTML = `<span class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-500 italic text-xs">🚫 Pesan dihapus</span>`;
     } else {
       const senderTag = c.type === 'group' && !me ? `<div class="text-[10px] font-bold text-amber-300 mb-0.5">${m.senderName || 'Anggota'}</div>` : '';
-      const extra = m.extraHtml || '';
+      let extra = m.extraHtml || '';
+      // Otomatis tambahkan tombol Simpan Gambar jika gelembung berisi gambar namun belum memiliki tombol simpan
+      if (extra.includes('<img') && !extra.includes('downloadChatImage')) {
+        extra += `<button onclick="downloadChatImage(this, 'PingMe-Img-${m.id}.jpg')" class="mt-1.5 w-full bg-black/30 hover:bg-black/50 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1">⬇ Simpan Gambar</button>`;
+      }
       row.innerHTML = `
         <div class="relative group max-w-[82%] px-3 py-2 rounded-2xl text-xs ${me ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
           <button onclick="toggleMsgMenu('${m.id}')" class="float-right ml-2 text-[10px] opacity-75 hover:opacity-100 font-bold">▾</button>
@@ -635,7 +657,24 @@ function sendAttachImage() {
   closeModal('attach-tool-modal');
   if (f) {
     const r = new FileReader();
-    r.onload = ev => pushMessage({ text: `🖼️ ${cap}`, extraHtml: `<img src="${ev.target.result}" class="mt-1.5 rounded-xl max-h-40 object-cover" />` });
+    r.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const max = 800;
+        const scale = Math.min(max / img.width, max / img.height, 1);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+        const fname = f.name ? f.name.replace(/\.[^/.]+$/, '.jpg') : `PingMe-Img-${Date.now()}.jpg`;
+        pushMessage({
+          text: `🖼️ ${cap}`,
+          extraHtml: `<img src="${compressedDataUrl}" onclick="downloadChatImage(this, '${fname}')" title="Klik untuk simpan gambar" class="mt-1.5 rounded-xl max-h-48 object-cover cursor-pointer" /><button onclick="downloadChatImage(this, '${fname}')" class="mt-1.5 w-full bg-black/30 hover:bg-black/50 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1">⬇ Simpan Gambar</button>`
+        });
+      };
+      img.src = ev.target.result;
+    };
     r.readAsDataURL(f);
   } else {
     pushMessage({ text: `🖼️ ${cap}` });
