@@ -29,6 +29,21 @@
 
   <div id="app-shell" class="w-full max-w-md h-full max-h-[840px] bg-slate-900 sm:rounded-3xl sm:border sm:border-slate-800 shadow-2xl flex flex-col overflow-hidden relative">
 
+    <!-- BANNER PANGGILAN MENGAMBANG (FLOATING CALL BAR) -->
+    <div id="floating-call-banner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-[94%] max-w-sm bg-slate-900/95 backdrop-blur-md border-2 border-emerald-400 rounded-2xl p-3 shadow-2xl flex items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div id="fcb-icon" class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400 flex items-center justify-center text-lg animate-bounce shrink-0">📞</div>
+        <div class="min-w-0">
+          <div id="fcb-title" class="text-xs font-bold text-white truncate">Panggilan Masuk</div>
+          <div id="fcb-sub" class="text-[10px] text-emerald-300 truncate">Menunggu jawaban...</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" onclick="rejectIncomingCall()" class="bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px] px-2.5 py-2 rounded-xl shadow">✕ Tolak</button>
+        <button type="button" onclick="acceptIncomingCall()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] px-3 py-2 rounded-xl shadow">✓ Terima</button>
+      </div>
+    </div>
+
     <!-- HEADER APLIKASI -->
     <header class="bg-slate-900 border-b border-slate-800 px-3.5 py-2.5 shrink-0 z-20">
       <div class="flex items-center justify-between gap-1.5">
@@ -236,7 +251,7 @@
             <span class="font-bold text-indigo-300 uppercase">🔔 Suara & Notifikasi Sistem</span>
             <button type="button" onclick="requestSystemNotifPermission()" id="btn-enable-sys-notif" class="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg">Aktifkan Notifikasi</button>
           </div>
-          <p class="text-[10px] text-slate-400">Atur nada dering terpisah & aktifkan notifikasi agar panggilan tetap berdering saat aplikasi tertutup.</p>
+          <p class="text-[10px] text-slate-400">Atur nada dering terpisah & aktifkan notifikasi agar panggilan memunculkan tombol mengambang saat aplikasi tertutup.</p>
 
           <div class="space-y-2 pt-1">
             <!-- Nada Pesan Teks -->
