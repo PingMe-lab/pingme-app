@@ -7,7 +7,7 @@ const {randomUUID}=require('node:crypto')
 const api='http://127.0.0.1:54321', site='http://127.0.0.1:3000/'
 const password=randomUUID()+'!aA7'
 const html=fs.readFileSync('index.html','utf8')
-  .replace(/const SB_URL = '[^']+'/, "const SB_URL = '"+api+"'")
+  .replace(/const SB_URL = '[^']+'/, "const SB_URL = '"+site.slice(0,-1)+"'")
   .replace(/const SB_KEY = '[^']+'/, "const SB_KEY = '"+process.env.LOCAL_ANON+"'")
   .replace('</head>','<style>.hidden{display:none!important}</style></head>')
 assert(!html.includes('.supabase.co') && process.env.LOCAL_ANON)
@@ -42,7 +42,10 @@ async function device(browser,email,signup){
   await ctx.route('**/*',route=>{
     const url=new URL(route.request().url())
     if(url.href===site)return route.fulfill({contentType:'text/html',body:html})
-    if(url.origin===api)return route.continue()
+    if(url.origin===new URL(site).origin && /^\/(auth|rest)\/v1\//.test(url.pathname)){
+      const response=await route.fetch({url:api+url.pathname+url.search,maxRedirects:0})
+      return route.fulfill({response})
+    }
     if(route.request().resourceType()==='script')return route.fulfill({contentType:'text/javascript',body:url.href.includes('supabase-js')?sdk:''})
     return route.abort()
   })
@@ -55,7 +58,20 @@ async function device(browser,email,signup){
   const p=await ctx.newPage()
   p.on('pageerror',e=>console.log('Browser exception',e.name))
   p.on('response',r=>{const url=new URL(r.url());if(r.status()>=400)console.log('HTTP',r.status(),url.pathname)})
+  p.on('requestfailed',r=>console.log('Request failed',new URL(r.url()).pathname,r.failure()?.errorText))
+  p.on('console',m=>{if(m.text().startsWith('AUTH_DIAG'))console.log(m.text().slice(0,120))})
   await p.goto(site)
+  await p.evaluate(()=>{
+    const api=client()
+    for(const method of ['signUp','signInWithPassword']){
+      const original=api.auth[method].bind(api.auth)
+      api.auth[method]=async(...args)=>{
+        const r=await original(...args)
+        console.log('AUTH_DIAG',method,r.error?.name,r.error?.code,r.error?.status,Boolean(r.data.session))
+        return r
+      }
+    }
+  })
   const localPin=await p.locator('#header-pin').innerText()
   await p.locator('[data-tab="privasi"]').click()
   const form=p.locator('#account-form')
@@ -63,7 +79,9 @@ async function device(browser,email,signup){
   if(signup){
     await form.locator('[name=password]').fill(password)
     await form.locator('[value=signup]').click()
-    await p.waitForFunction(()=>document.getElementById('account-status').textContent.includes('Periksa email untuk konfirmasi'))
+    await p.waitForFunction(()=>!document.getElementById('account-form').dataset.busy)
+    const status=await p.locator('#account-status').textContent()
+    if(!status.includes('Periksa email untuk konfirmasi'))throw Error('Signup: '+status.slice(0,60))
     await confirm(email)
     console.log('PASS local signup and email confirmation')
   }
