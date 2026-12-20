@@ -34,3 +34,7 @@ jobs:
           SQL
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 pingme_test < supabase/migrations/20261220140000_verified_inbox.sql
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 pingme_test < tests/verified-rls.sql
+      - name: Verify bidirectional WebRTC in Chrome
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.55.1
+          node tests/browser.cjs
