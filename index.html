@@ -191,12 +191,8 @@
         </div>
 
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
-          <div class="text-xs font-bold text-amber-400">🔑 12-Word Recovery Seed (Pindah HP)</div>
-          <p id="privacy-recovery-seed" class="text-[11px] font-mono bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-slate-300 select-all"></p>
-          <div class="grid grid-cols-2 gap-1.5 pt-1">
-            <button type="button" onclick="copyText(state.recoverySeed, 'Seed disalin!')" class="bg-slate-800 hover:bg-slate-700 text-[11px] font-bold py-2 rounded-xl cursor-pointer">📋 Salin Seed</button>
-            <button type="button" onclick="openModal('recover-modal')" class="bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold py-2 rounded-xl cursor-pointer">📲 Pindah HP</button>
-          </div>
+          <div class="text-xs font-bold text-amber-400">Pindah HP</div>
+          <p class="text-xs text-slate-300">Pemulihan akun dinonaktifkan sementara karena kepemilikan PIN belum dapat diverifikasi. Simpan data situs di perangkat ini.</p>
         </div>
 
         <button type="button" onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Panel Admin Server & Rekening Iklan</button>
@@ -580,7 +576,6 @@
       myName: 'Pengguna PingMe',
       myBio: 'Online di PingMe...',
       myPhoto: '',
-      recoverySeed: 'langit cahaya pusaka abadi elang nadi lestari perisai jejak sinar embun rajawali',
       adSlots: 1,
       adminAccounts: [],
       adOrders: [],
@@ -609,10 +604,6 @@
     const needsPin = !window.state.myPin || window.state.myPin === '---- ----';
     if (needsPin) window.state.myPin = legacyPin || generatePermanentPin();
     if (!prior.myPin || needsPin) saveState();
-
-    if (!window.state.recoverySeed) {
-      window.state.recoverySeed = 'langit cahaya pusaka abadi elang nadi lestari perisai jejak sinar embun rajawali';
-    }
 
     function saveState() {
       try {
@@ -672,14 +663,62 @@
       if (tabName === 'privasi') {
         document.getElementById('profile-name-input').value = state.myName || '';
         document.getElementById('profile-bio-input').value = state.myBio || '';
-        document.getElementById('privacy-recovery-seed').textContent = state.recoverySeed;
       }
       if (tabName === 'etalase') {
         document.getElementById('my-ad-slots').textContent = (state.adSlots || 1) + ' Slot Aktif';
       }
     }
 
-    const seenIds = new Set(JSON.parse(localStorage.getItem('pingme_seen_ids_v2') || '[]'));
+    // Keep old IDs only during the transition. The cursor is saved with messages.
+    const seenIds = new Set();
+    try {
+      for (const id of JSON.parse(localStorage.getItem('pingme_seen_ids_v2') || '[]')) seenIds.add(String(id));
+    } catch (_) { /* Preserve unreadable legacy storage. */ }
+    let polling = false;
+    let syncFailed = false;
+    const escapeText = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+
+    async function inboxRows(pin, query) {
+      const abort = new AbortController();
+      const timeout = setTimeout(() => abort.abort(), 30000);
+      try {
+        const res = await fetch(SB_URL + '/rest/v1/messages?receiver_pin=eq.' + encodeURIComponent(pin) + '&' + query, {
+          signal: abort.signal, cache: 'no-store',
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
+        });
+        if (!res.ok) throw new Error('Inbox ' + res.status);
+        return await res.json();
+      } finally { clearTimeout(timeout); }
+    }
+
+    // Fetch large attachments on demand. Never insert server markup into the DOM.
+    async function loadAttachment(button, id) {
+      button.disabled = true;
+      try {
+        const pin = state.myPin;
+        const [row] = await inboxRows(pin, 'id=eq.' + id + '&select=extra_html&limit=1');
+        if (pin !== state.myPin || !button.isConnected) return;
+        const match = row?.extra_html?.match(/(?:src|href)="(data:[^"]+)"/i);
+        if (!match) throw new Error();
+        const url = match[1];
+        const kind = /^data:image\//i.test(url) ? 'img' : /^data:video\//i.test(url) ? 'video' : /^data:audio\//i.test(url) ? 'audio' : 'a';
+        const el = document.createElement(kind);
+        el.className = 'max-w-full max-h-48 rounded-xl';
+        el.onclick = e => { e.stopPropagation(); if (kind === 'img') openImageLightbox(url); };
+        if (kind === 'a') {
+          el.download = button.dataset.filename || 'dokumen';
+          el.href = url;
+          el.textContent = 'Unduh dokumen';
+        } else {
+          el.controls = true;
+          el.src = url;
+        }
+        button.replaceWith(el);
+      } catch (_) {
+        button.disabled = false;
+        showToast('Lampiran belum bisa dimuat. Silakan coba lagi.');
+      }
+    }
 
     async function cloudSendRow(receiverPin, text, isPing, extraHtml) {
       if (!receiverPin) return false;
@@ -709,27 +748,32 @@
 
     async function pollCloudIncoming() {
       const myPin = (state.myPin || '').toUpperCase().trim();
-      if (!myPin) return;
+      if (!myPin || polling) return;
+      polling = true;
       try {
-        const res = await fetch(`${SB_URL}/rest/v1/messages?receiver_pin=eq.${encodeURIComponent(myPin)}&order=created_at.asc&limit=50`, {
-          headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }
-        });
-        if (!res.ok) return;
-        const rows = await res.json();
+        const after = state.inbox?.pin === myPin ? state.inbox.lastId : 0;
+        const rows = await inboxRows(myPin, 'id=gt.' + after + '&order=id.asc&limit=50');
+        if (myPin !== state.myPin || !Array.isArray(rows)) return;
+        syncFailed = false;
+        if (!rows.length) return;
+        if (rows.some(row => !Number.isSafeInteger(row.id) || row.id <= after)) throw new Error('Invalid message ID');
         let changed = false;
-
+        let notify = false;
+        const receipts = new Set();
         for (const row of rows) {
-          if (!row.id || seenIds.has(row.id)) continue;
-          seenIds.add(row.id);
-
+          if (seenIds.has(String(row.id))) continue;
+          const age = Date.now() - Date.parse(row.created_at);
+          const recent = age >= -60000 && age < 45000;
           const txt = row.text || '';
           const sPin = (row.sender_pin || '').toUpperCase().trim();
           const sName = row.sender_name || ('PIN ' + sPin);
 
+          if (!/^[A-Z0-9_-]{1,64}$/.test(sPin)) continue;
           if (txt === '__RECEIPT_READ__') {
+            if (!recent) continue;
             const c = state.contacts.find(x => x.pin === sPin);
             if (c) {
-              c.messages.forEach(m => { if (m.mine) m.status = '[R]'; });
+              (c.messages || []).forEach(m => { if (m.mine) m.status = '[R]'; });
               changed = true;
             }
             continue;
@@ -738,7 +782,7 @@
           if (txt === '__CALL_SIGNAL__' && row.extra_html) {
             try {
               const sig = JSON.parse(row.extra_html);
-              if (sig.action === 'invite') {
+              if (recent && sig.action === 'invite') {
                 window._incomingCallerPin = sPin;
                 window._incomingCallMode = sig.mode || 'voice';
                 document.getElementById('incoming-call-label').textContent = `📞 ${sig.callerName || sName} (${sig.mode === 'video' ? 'Video Call' : 'Voice Call'})`;
@@ -759,46 +803,40 @@
 
           if (contact) {
             const nowStr = new Date(row.created_at || Date.now()).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-            let mediaType = '', mediaUrl = '', fileName = '';
-            if (row.extra_html && row.extra_html.includes('src="')) {
-              const m = row.extra_html.match(/src="([^"]+)"/);
-              if (m) {
-                mediaUrl = m[1];
-                mediaType = row.extra_html.includes('<video') ? 'video' : (row.extra_html.includes('<audio') ? 'audio' : 'image');
-              }
-            } else if (row.extra_html && row.extra_html.includes('href="')) {
-              const m = row.extra_html.match(/href="([^"]+)"/);
-              if (m) { mediaUrl = m[1]; mediaType = 'file'; fileName = txt.replace('📄 ', ''); }
-            }
-
+            const hasMedia = /(?:src|href)="data:/i.test(row.extra_html || '');
+            contact.messages ??= [];
             contact.messages.push({
+              cloudId: row.id,
               sender: sName,
               text: txt,
-              mediaType,
-              mediaUrl,
-              fileName,
+              remoteMedia: hasMedia,
+              fileName: hasMedia ? txt.replace('📄 ', '') : '',
               time: nowStr,
               mine: false
             });
 
             if (state.activeChatId === sPin && !state.activeIsGroup) {
-              cloudSendRow(sPin, '__RECEIPT_READ__', false, '');
+              receipts.add(sPin);
             } else {
               contact.unread = (contact.unread || 0) + 1;
             }
             changed = true;
-            playTone('msg');
+            notify ||= recent;
           }
         }
-
+        state.inbox = { pin: myPin, lastId: rows[rows.length - 1].id };
+        saveState();
         if (changed) {
-          localStorage.setItem('pingme_seen_ids_v2', JSON.stringify(Array.from(seenIds).slice(-300)));
-          saveState();
           renderChatList();
           if (state.activeChatId) renderMessages();
           updateAppBadgeCount();
+          if (notify) playTone('msg');
+          for (const pin of receipts) cloudSendRow(pin, '__RECEIPT_READ__', false, '');
         }
-      } catch (_) {}
+      } catch (_) {
+        if (!syncFailed) showToast('Sinkronisasi pesan tertunda. Akan dicoba kembali.');
+        syncFailed = true;
+      } finally { polling = false; }
     }
 
     function updateAppBadgeCount() {
@@ -965,13 +1003,14 @@
       box.innerHTML = (item.messages || []).map((m, idx) => `
         <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
           <div onclick="selectMsgAction(${idx})" class="max-w-[78%] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
-            ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${m.replyText}</div>` : ''}
+            ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${escapeText(m.replyText)}</div>` : ''}
             ${!m.mine && state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${m.sender || 'Anggota'}</div>` : ''}
             ${m.mediaUrl && m.mediaType === 'image' ? `<img src="${m.mediaUrl}" onclick="event.stopPropagation(); openImageLightbox('${m.mediaUrl}')" class="rounded-xl max-h-48 mb-1 cursor-zoom-in" />` : ''}
             ${m.mediaUrl && m.mediaType === 'video' ? `<video src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="rounded-xl max-h-48 mb-1"></video>` : ''}
             ${m.mediaUrl && m.mediaType === 'audio' ? `<audio src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="w-48 h-8 mb-1"></audio>` : ''}
             ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${m.mediaUrl}" download="${m.fileName || 'dokumen'}" onclick="event.stopPropagation()" class="block underline font-bold mb-1">📄 Unduh ${m.fileName || 'Dokumen'}</a>` : ''}
-            <div>${m.text || ''}</div>
+            ${m.remoteMedia && Number.isSafeInteger(m.cloudId) ? `<button type="button" class="text-emerald-300 underline" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();loadAttachment(this,${m.cloudId})">Buka lampiran</button>` : ''}
+            <div>${escapeText(m.text)}</div>
             <div class="text-[9px] opacity-75 text-right mt-1">${m.time || ''} ${m.mine ? (m.status || '[D]') : ''}</div>
           </div>
         </div>
@@ -1241,7 +1280,7 @@
     function renderGroupMemberOptions() {
       const box = document.getElementById('group-member-checkboxes');
       box.innerHTML = state.contacts.length
-        ? state.contacts.map(c => `<label class="flex items-center space-x-2 py-1 cursor-pointer"><input type="checkbox" value="${c.pin}" class="grp-chk accent-emerald-500" /><span>${c.name} (${c.pin})</span></label>`).join('')
+        ? state.contacts.map(c => `<label class="flex items-center space-x-2 py-1 cursor-pointer"><input type="checkbox" value="${c.pin}" class="grp-chk accent-emerald-500" /><span>${escapeText(c.name)} (${c.pin})</span></label>`).join('')
         : '<div class="text-slate-500">Tambahkan kontak PIN dulu untuk dipilih ke grup.</div>';
     }
 
@@ -1407,15 +1446,7 @@
 
     function recoverExistingAccount(e) {
       e.preventDefault();
-      const pin = document.getElementById('recover-pin-input').value.toUpperCase().trim();
-      const seed = document.getElementById('recover-seed-input').value.trim();
-      if (!pin || !seed) return;
-      state.myPin = pin;
-      state.recoverySeed = seed;
-      saveState();
-      renderAll();
-      closeModal('recover-modal');
-      showToast('✅ Akun PIN ' + pin + ' dipulihkan!');
+      showToast('Pemulihan akun belum tersedia.');
     }
 
     function askPingMeAI(e) {
@@ -1473,8 +1504,8 @@
                 ${item.photo ? `<img src="${item.photo}" class="w-full h-full object-cover" />` : (item.isGroup ? '👥' : (item.name || 'P').slice(0, 2).toUpperCase())}
               </div>
               <div class="min-w-0">
-                <div class="text-xs font-extrabold text-white truncate">${item.name}</div>
-                <div class="text-[11px] text-slate-400 truncate mt-0.5">${lastMsg}</div>
+                <div class="text-xs font-extrabold text-white truncate">${escapeText(item.name)}</div>
+                <div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeText(lastMsg)}</div>
               </div>
             </div>
             <div class="flex flex-col items-end space-y-1 ml-2 shrink-0">
@@ -1499,7 +1530,7 @@
     }
 
     function renderChannels() {
-      document.getElementById('channel-list').innerHTML = state.channels.map(c => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between"><div><div class="text-xs font-extrabold text-white">${c.name}</div><div class="text-[11px] text-slate-400">${c.desc}</div></div><span class="text-[10px] font-bold text-emerald-400">${c.subs} Pengikut</span></div>`).join('');
+      document.getElementById('channel-list').innerHTML = state.channels.map(c => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between"><div><div class="text-xs font-extrabold text-white">${escapeText(c.name)}</div><div class="text-[11px] text-slate-400">${c.desc}</div></div><span class="text-[10px] font-bold text-emerald-400">${c.subs} Pengikut</span></div>`).join('');
     }
 
     function renderBots() {
