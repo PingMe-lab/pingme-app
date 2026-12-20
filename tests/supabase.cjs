@@ -157,7 +157,21 @@ async function main(){
     await A.waitForFunction(()=>state.contacts[0].messages.some(m=>m.text==='[Pesan dihapus]'))
     console.log('PASS profile, reply, synced edit and deletion')
     const peer=await B.evaluate(()=>state.myPin)
-    const room=await A.evaluate(peer=>chatOp('create',{text:'Uji bersama',members:[peer]}),peer)
+    await A.locator('[onclick="closeChatRoom()"]').click()
+    await B.locator('[onclick="closeChatRoom()"]').click()
+    await A.locator('[onclick="openNewGroupModal()"]').click()
+    await A.locator('#new-group-name').fill('Uji bersama')
+    await A.locator('.grp-chk').first().check()
+    await A.locator('#new-group-modal button[type=submit]').click()
+    await A.waitForFunction(()=>currentRoom()?.name==='Uji bersama')
+    const room=await A.evaluate(()=>currentRoom().id)
+    await B.locator('#chat-list').getByText('Uji bersama',{exact:true}).click()
+    await B.waitForFunction(id=>currentRoom()?.id===id,room)
+    console.log('PASS create group in UI and automatic member visibility')
+    for(const p of [A,B]){
+      await p.locator('[onclick="closeChatRoom()"]').click()
+      await p.evaluate(()=>openChatRoom(state.contacts[0].pin,false))
+    }
     const rpc=(p,op,data={})=>p.evaluate(({op,data})=>chatOp(op,data),{op,data:{room,...data}})
     await rpc(A,'post',{text:'Pertama'})
     await rpc(B,'post',{text:'Kedua',quote:'Pertama'})
@@ -247,7 +261,22 @@ async function main(){
     await A.waitForFunction(()=>document.getElementById('live-cam-video').videoWidth && photoFacing==='user')
     await A.locator('[onclick="captureAndSendLivePhoto()"]').click()
     await B.waitForFunction(()=>state.contacts[0].messages.some(m=>m.fileName==='kamera.jpg'))
-    console.log('PASS camera switch and photo')
+    await B.evaluate(()=>{
+      const item=currentChat()
+      delete item.repairDone
+      for(const m of item.messages)if(m.fileName==='kamera.jpg'||m.fileName==='uji.bin'){
+        delete m.filePath;delete m.mediaType;delete m.fileName
+      }
+      saveState();closeChatRoom();openChatRoom(item.pin,false)
+    })
+    await B.locator('[data-filename="uji.bin"]').waitFor()
+    await B.locator('[data-filename="kamera.jpg"]').click()
+    await B.waitForFunction(()=>document.querySelector('#chat-messages img')?.naturalWidth)
+    console.log('PASS camera switch and restoring missing camera and file links')
+    await A.evaluate(()=>cloudSendRow(currentChat().pin,'Foto lama',false,'<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" />'))
+    await B.locator('[data-filename="Foto lama"]').click()
+    await B.waitForFunction(()=>document.querySelector('#chat-messages img')?.naturalWidth===1)
+    console.log('PASS legacy inline photo opened')
     await rpc(B,'subscribe',{sealed:'x'.repeat(60)})
     for(const mode of ['voice','video']){
       await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
@@ -265,6 +294,8 @@ async function main(){
         const stats=[...(await pc.getStats()).values()].filter(x=>x.type==='inbound-rtp')
         return stats.some(x=>x.kind==='audio'&&x.packetsReceived>3)&&(mode==='voice'||stats.some(x=>x.kind==='video'&&x.framesDecoded>1))
       },mode)
+      assert.equal(await B.locator('#call-remote-video').isVisible(),mode==='video')
+      assert.equal(await B.locator('#voice-avatar').isVisible(),mode==='voice')
       await B.locator('#call-modal [onclick="rejectOrEndCall()"]').click()
       for(const p of [A,B])await p.waitForFunction(()=>window.peers.at(-1).connectionState==='closed')
       console.log('PASS '+mode+' via authenticated inbox')

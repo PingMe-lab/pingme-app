@@ -80,7 +80,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · UJI 21.2</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -92,6 +92,7 @@
           <button type="button" onclick="openNewGroupModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs px-3 py-2 rounded-xl border border-slate-700 shrink-0 cursor-pointer">+ Grup</button>
         </div>
 
+        <button hidden type="button" id="refresh-rooms" class="text-left text-[11px] text-emerald-300 px-4 py-2" onclick="refreshGroups(true)">↻ Sinkronkan grup</button>
         <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Masuk atau daftar untuk terhubung dengan akun terverifikasi</button>
         <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
       </section>
@@ -484,6 +485,7 @@
       <p id="call-status-text" class="text-xs text-slate-400">Menghubungkan...</p>
     </div>
     <div class="relative w-full max-w-xs mx-auto h-64 bg-slate-900 rounded-3xl border border-slate-800 overflow-hidden flex items-center justify-center">
+      <div id="voice-avatar" hidden class="w-32 h-32 rounded-full bg-emerald-700 text-white text-4xl font-bold flex items-center justify-center overflow-hidden"></div>
       <video id="call-remote-video" autoplay playsinline class="w-full h-full object-cover"></video>
       <video id="call-local-video" autoplay playsinline muted class="w-24 h-32 object-cover rounded-2xl border-2 border-emerald-400 absolute bottom-3 right-3 bg-black"></video>
       <audio id="call-remote-audio" autoplay playsinline></audio>
@@ -898,6 +900,35 @@
     }
 
     // Fetch large attachments on demand. Never insert server markup into the DOM.
+    function storedMetadata(row,sender,receiver){
+      if(!row.extra_html?.startsWith('{'))return;
+      try{
+        const a=JSON.parse(row.extra_html);
+        if(a.attachment===1 && safePath(a.path) && a.path.startsWith(sender+'/'+receiver+'/') &&
+          ['video','image','audio','file'].includes(a.kind) && typeof a.name==='string')
+          return {filePath:a.path,mediaType:a.kind,fileName:a.name.slice(0,255)};
+      }catch(_){}
+    }
+    async function repairMedia(item){
+      if(!account||!item||item.id||item.repairDone===2)return;
+      const pin=state.myPin;
+      const ids=new Map(item.messages.filter(m=>!m.mine&&!m.filePath&&!m.mediaUrl&&!m.remoteMedia&&Number.isSafeInteger(m.cloudId)&&m.text!=='[Pesan dihapus]').map(m=>[m.cloudId,m]));
+      const todo=[...ids.keys()];
+      let changed=false;
+      while(todo.length){
+        const batch=todo.splice(0,60);
+        const rows=await inboxRows(pin,'select=id,sender_pin,extra_html&sender_pin=eq.'+encodeURIComponent(item.pin)+'&id=in.('+batch.join(',')+')&extra_html=like.%7B*');
+        if(state.myPin!==pin)return;
+        for(const row of rows){
+          const m=ids.get(row.id),meta=storedMetadata(row,item.pin,pin);
+          if(m&&meta&&row.sender_pin===item.pin&&m.text!=='[Pesan dihapus]'){
+            Object.assign(m,meta);changed=true;
+          }
+        }
+      }
+      item.repairDone=2;saveState();
+      if(changed&&item===currentChat())renderMessages();
+    }
     async function loadAttachment(button, id) {
       button.disabled = true;
       try {
@@ -907,19 +938,17 @@
         const match = row?.extra_html?.match(/(?:src|href)="(data:[^"]+)"/i);
         if (!match) throw new Error();
         const url = match[1];
-        const kind = /^data:image\//i.test(url) ? 'img' : /^data:video\//i.test(url) ? 'video' : /^data:audio\//i.test(url) ? 'audio' : 'a';
-        const el = document.createElement(kind);
-        el.className = 'max-w-full max-h-48 rounded-xl';
-        el.onclick = e => { e.stopPropagation(); if (kind === 'img') openImageLightbox(url); };
-        if (kind === 'a') {
-          el.download = button.dataset.filename || 'dokumen';
-          el.href = url;
-          el.textContent = 'Unduh dokumen';
-        } else {
-          el.controls = true;
-          el.src = url;
+        if(!/^data:[a-z0-9.+_/-]*;base64,[a-z0-9+/=]+$/i.test(url))throw Error();
+        if(!account&&url.startsWith('data:image/')){
+          const img=document.createElement('img');img.src=url;img.className='max-w-full max-h-48 rounded-xl';
+          img.onclick=e=>{e.stopPropagation();openImageLightbox(url);};
+          button.replaceWith(img);return;
         }
-        button.replaceWith(el);
+        const blob=await (await fetch(url)).blob();
+        const kind=['image','audio','video'].find(t=>blob.type.startsWith(t+'/'))||'file';
+        const src=URL.createObjectURL(blob);
+        setTimeout(()=>URL.revokeObjectURL(src),600000);
+        await openStored(button,null,kind,src);
       } catch (_) {
         button.disabled = false;
         showToast('Lampiran belum bisa dimuat. Silakan coba lagi.');
@@ -1019,15 +1048,7 @@
           if (contact) {
             const nowStr = new Date(row.created_at || Date.now()).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
             let attachment={};
-            if (account && row.extra_html?.startsWith('{"attachment":')) {
-              try {
-                const meta=JSON.parse(row.extra_html);
-                if (meta.attachment===1 && safePath(meta.path) && meta.path.startsWith(sPin+'/'+state.myPin+'/')
-                    && ['video','image','audio','file'].includes(meta.kind) && typeof meta.name==='string') {
-                  attachment={filePath:meta.path,mediaType:meta.kind,fileName:meta.name.slice(0,255)};
-                }
-              } catch (_) {}
-            }
+            if(account)attachment=storedMetadata(row,sPin,state.myPin)||{};
             if(account && row.extra_html?.startsWith('{"quote":'))try{
               const {quote}=JSON.parse(row.extra_html);
               if(typeof quote==='string')attachment.replyText=quote.slice(0,500);
@@ -1368,11 +1389,12 @@
       roomHeader();
       document.getElementById('chat-room-view').classList.remove('hidden');
       renderMessages();
+      if(!isGroup)void repairMedia(item).catch(()=>fileNote('Lampiran lama belum sinkron. Buka ulang obrolan.'));
     }
 
     function closeChatRoom() {
       cancelVoice();cancelReply();
-      state.activeChatId = null;
+      state.activeChatId = null;state.activeIsGroup=false;
       document.getElementById('chat-room-view').classList.add('hidden');
     }
 
@@ -1385,7 +1407,7 @@
 
       box.innerHTML = (item.messages || []).map((m, idx) => `
         <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
-          <div onclick="selectMsgAction(${idx})" class="max-w-[78%] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
+          <div onclick="selectMsgAction(${idx})" class="max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
             ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${escapeText(m.replyText)}</div>` : ''}
             ${!m.mine && state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${escapeText(m.sender || 'Anggota')}</div>` : ''}
             ${m.mediaUrl && m.mediaType === 'image' ? `<img src="${m.mediaUrl}" onclick="event.stopPropagation(); openImageLightbox('${m.mediaUrl}')" class="rounded-xl max-h-48 mb-1 cursor-zoom-in" />` : ''}
@@ -1473,6 +1495,7 @@
     function sendMediaFile(e,type) {
       const file=e.target.files?.[0];
       e.target.value='';
+      if(file&&type==='file'&&/^image\/(jpeg|png|webp|gif|avif)$/i.test(file.type))type='image';
       if (file) return sendAttachment(file,type);
       fileNote('Belum ada berkas yang dipilih.');
     }
@@ -1490,15 +1513,16 @@
       return /^PM-[A-F0-9]{12}\/(?:PM-[A-F0-9]{12}|[a-f0-9-]{36})\/[a-f0-9-]{36}$/.test(path);
     }
     const previewFiles=new Map();
-    async function openStored(button,path,kind){
-      if (!safePath(path)) return;
+    async function openStored(button,path,kind,localSrc){
+      if (!safePath(path)&&!localSrc?.startsWith('blob:')) return;
       const before=button.textContent;
       button.disabled=true;button.textContent='Memuat…';
       try {
-        let src=previewFiles.get(path);
+        let src=localSrc||previewFiles.get(path);
         if (!src) {
           const {data,error}=await client().storage.from(fileBucket).download(path);
           if (error || !data) throw Error();
+          if(kind==='file'&&/^image\/(jpeg|png|webp|gif|avif)$/i.test(data.type))kind='image';
           src=URL.createObjectURL(data);
           if (previewFiles.size>=6) {
             const oldest=previewFiles.keys().next().value;
@@ -1533,7 +1557,7 @@
         button.replaceWith(wrap);
         if(kind==='file'&&!/Android|iPhone|iPad/i.test(navigator.userAgent))link.click();
         if(/Android|iPhone|iPad/i.test(navigator.userAgent)){
-          const url=await client().storage.from(fileBucket).createSignedUrl(path,90,{download:name});
+          const url=path?await client().storage.from(fileBucket).createSignedUrl(path,90,{download:name}).catch(()=>({})):{};
           if(url.data?.signedUrl){
             link.href=url.data.signedUrl;link.target='_blank';link.rel='noopener noreferrer';
             setTimeout(()=>{link.href=src;link.removeAttribute('target');},80000);
@@ -2011,6 +2035,12 @@
       $call('call-mode-badge').textContent = video ? 'Panggilan video' : 'Panggilan suara';
       $call('call-status-text').textContent = 'Menyiapkan perangkat…';
       $call('call-local-video').hidden = !video;
+      $call('call-remote-video').hidden=!video;
+      const avatar=$call('voice-avatar');
+      avatar.hidden=video;
+      avatar.textContent=peerLabel(c.peer).slice(0,2).toUpperCase();
+      const photo=state.contacts.find(x=>x.pin===c.peer)?.photo;
+      if(!video&&photo){const img=new Image();img.src=photo;img.className='w-full h-full object-cover';avatar.replaceChildren(img);}
       $call('call-mute').textContent = 'Matikan mikrofon';
       $call('call-play').hidden = true;
       openModal('call-modal');
@@ -2113,7 +2143,8 @@
     const isAdmin=g=>!!g?.admins?.includes(state.myPin);
     const mayPost=g=>!g?.locked||isAdmin(g);
     async function chatOp(op,data={}){
-      const result=await client().rpc('pingme_chat',{op,data});
+      const request=client().rpc('pingme_chat',{op,data});
+      const result=await (op==='sync'&&request.abortSignal&&typeof AbortSignal.timeout==='function'?request.abortSignal(AbortSignal.timeout(15000)):request);
       if(result.error) throw result.error;
       return result.data;
     }
@@ -2163,13 +2194,25 @@
       item.name=alias.slice(0,80);byId('room-title').textContent=item.name;
       saveState();roomHeader();renderChatList();showToast('Nama kontak diperbarui.');
     }
+    async function refreshGroups(manual=false){
+      const btn=byId('refresh-rooms');
+      if(!account||btn.disabled)return;
+      btn.hidden=false;btn.disabled=true;
+      if(manual){btn.textContent='Memuat grup…';byId('search-chat').value='';renderChatList();}
+      try{
+        await syncRooms();
+        btn.textContent='↻ Sinkronkan grup · '+state.groups.filter(g=>g.shared).length+' grup bersama';
+        if(manual)showToast('Daftar grup diperbarui.');
+      }catch(_){btn.textContent='Grup belum tersinkron · Ketuk untuk mencoba lagi';}
+      finally{btn.disabled=false;}
+    }
     let roomsQueue=Promise.resolve();
     function syncRooms(){
       if(!account)return;
       roomsQueue=roomsQueue.catch(()=>{}).then(async()=>{
         const known=state.groups.filter(g=>g.shared);
         const changes=await chatOp('sync',Object.fromEntries(known.map(g=>[g.id,g.rev])));
-        if(!Array.isArray(changes)) return;
+        if(!Array.isArray(changes))throw Error('Sync unavailable');
         const ids=new Set(changes.map(x=>x.id));
         let changed=known.some(g=>!ids.has(g.id)),active=false;
         state.groups=state.groups.filter(g=>!g.shared||ids.has(g.id));
@@ -2601,7 +2644,9 @@
         status.scrollIntoView({block:'center'});
       }
       if(account){
-        const refresh=()=>syncRooms().catch(()=>{});
+        const refresh=()=>refreshGroups();
+        window.addEventListener('online',refresh);
+        document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
         refresh();setInterval(refresh,4500);
         const pictures=()=>syncPhotos().catch(()=>{});
         pictures();setInterval(pictures,30000);
