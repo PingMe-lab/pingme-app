@@ -20,6 +20,18 @@
     .animate-ping-shake { animation: shake 0.45s ease-in-out 2; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    /* Penyelarasan ukuran tombol navigasi bawah agar tetap besar dan proporsional saat aktif maupun tidak aktif */
+    #bottom-nav button {
+      padding-top: 0.45rem !important;
+      padding-bottom: 0.45rem !important;
+      font-size: 11px !important;
+      line-height: 1.2 !important;
+      gap: 2px !important;
+    }
+    #bottom-nav button span {
+      font-size: 1.15rem !important;
+      line-height: 1.25rem !important;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 h-[100dvh] overflow-hidden flex justify-center select-none font-sans">
@@ -355,13 +367,13 @@
       </section>
     </main>
 
-    <!-- NAVIGASI BAWAH -->
-    <nav class="bg-slate-900 border-t border-slate-800 grid grid-cols-5 p-1.5 shrink-0 z-20">
-      <button onclick="switchTab('chats')" id="nav-chats" class="py-1 rounded-xl text-emerald-400 bg-emerald-500/10 flex flex-col items-center text-[10px] font-bold"><span>💬</span>Obrolan</button>
-      <button onclick="switchTab('market')" id="nav-market" class="py-1 rounded-xl text-slate-400 flex flex-col items-center text-[10px] font-semibold"><span>🏪</span>Etalase</button>
-      <button onclick="switchTab('community')" id="nav-community" class="py-1 rounded-xl text-slate-400 flex flex-col items-center text-[10px] font-semibold"><span>🌐</span>Kanal</button>
-      <button onclick="switchTab('vault')" id="nav-vault" class="py-1 rounded-xl text-slate-400 flex flex-col items-center text-[10px] font-semibold"><span>🔐</span>Brankas</button>
-      <button onclick="switchTab('security')" id="nav-security" class="py-1 rounded-xl text-slate-400 flex flex-col items-center text-[10px] font-semibold"><span>🛡️</span>Privasi</button>
+    <!-- NAVIGASI BAWAH (DIPERBESAR & RAPI) -->
+    <nav id="bottom-nav" class="bg-slate-900/95 backdrop-blur border-t border-slate-800 grid grid-cols-5 gap-1 p-2 shrink-0 z-20">
+      <button onclick="switchTab('chats')" id="nav-chats" class="py-2 rounded-2xl text-emerald-400 bg-emerald-500/15 flex flex-col items-center justify-center text-[11px] font-bold"><span>💬</span>Obrolan</button>
+      <button onclick="switchTab('market')" id="nav-market" class="py-2 rounded-2xl text-slate-400 hover:bg-slate-800/60 flex flex-col items-center justify-center text-[11px] font-semibold"><span>🏪</span>Etalase</button>
+      <button onclick="switchTab('community')" id="nav-community" class="py-2 rounded-2xl text-slate-400 hover:bg-slate-800/60 flex flex-col items-center justify-center text-[11px] font-semibold"><span>🌐</span>Kanal</button>
+      <button onclick="switchTab('vault')" id="nav-vault" class="py-2 rounded-2xl text-slate-400 hover:bg-slate-800/60 flex flex-col items-center justify-center text-[11px] font-semibold"><span>🔐</span>Brankas</button>
+      <button onclick="switchTab('security')" id="nav-security" class="py-2 rounded-2xl text-slate-400 hover:bg-slate-800/60 flex flex-col items-center justify-center text-[11px] font-semibold"><span>🛡️</span>Privasi</button>
     </nav>
 
     <!-- ================= MODAL-MODAL ================= -->
@@ -757,7 +769,7 @@
     </div>
 
     <!-- Toast -->
-    <div id="toast" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 bg-slate-800 border border-emerald-500/40 text-emerald-300 text-xs px-3.5 py-2 rounded-full shadow-xl z-50 whitespace-nowrap"></div>
+    <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 bg-slate-800 border border-emerald-500/40 text-emerald-300 text-xs px-3.5 py-2 rounded-full shadow-xl z-50 whitespace-nowrap"></div>
   </div>
 
   <script src="supabase-sync.js"></script>
