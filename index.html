@@ -339,8 +339,12 @@
             <input type="file" accept="image/*" class="hidden" onchange="scanQrFromImageFile(event)" />
           </label>
         </div>
+        <p id="qr-scan-status" role="status" class="text-xs text-emerald-300 text-center"></p>
         <video id="qr-cam-preview" autoplay muted playsinline class="hidden w-full h-56 rounded-2xl bg-black object-contain"></video>
-        <p id="qr-scan-status" role="status" class="text-[11px] text-slate-400 text-center">Pindai QR PIN teman lewat kamera atau unggah gambar QR.</p>
+        <label class="block text-center py-2 bg-slate-800 rounded-xl font-bold text-xs cursor-pointer">
+          📸 Foto QR dengan kamera HP
+          <input type="file" capture="environment" accept="image/*" class="hidden" onclick="stopQrCameraScan();scanStatus('Ambil foto QR atau tekan Buka Kamera untuk memindai lagi.')" onchange="scanQrFromImageFile(event)" />
+        </label>
       </div>
     </div>
   </div>
@@ -1060,21 +1064,38 @@
       const c = document.createElement('canvas');
       const ctx = c.getContext('2d',{willReadFrequently:true});
       return async (source,w,h) => {
-        const scale = Math.min(1,1440/Math.max(w,h));
-        c.width=Math.round(w*scale); c.height=Math.round(h*scale);
-        ctx.drawImage(source,0,0,c.width,c.height);
+        function draw(x,y,width,height,limit) {
+          const scale=Math.min(1,limit/Math.max(width,height));
+          c.width=Math.max(1,Math.round(width*scale));
+          c.height=Math.max(1,Math.round(height*scale));
+          ctx.drawImage(source,x,y,width,height,0,0,c.width,c.height);
+        }
+        function decode() {
+          const pixels=ctx.getImageData(0,0,c.width,c.height);
+          return window.jsQR(pixels.data,c.width,c.height,{inversionAttempts:'dontInvert'})?.data || '';
+        }
+        draw(0,0,w,h,1440);
         if (native) {
+          let timer;
           try {
-            const [hit]=await native.detect(c);
+            const [hit]=await Promise.race([
+              native.detect(c),
+              new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('DetectorTimeout')),450)})
+            ]);
             if (hit?.rawValue) return hit.rawValue;
           } catch (_) { native=null; }
+          finally { clearTimeout(timer); }
         }
         if (typeof window.jsQR !== 'function') {
           if (!native) throw Error('NoReader');
           return '';
         }
-        const pixels=ctx.getImageData(0,0,c.width,c.height);
-        return window.jsQR(pixels.data,c.width,c.height,{inversionAttempts:'dontInvert'})?.data || '';
+        const result=decode();
+        if (result) return result;
+        // Retry the center at a different scale to suppress screen moiré and nearby text.
+        const side=Math.floor(Math.min(w,h)*0.9);
+        draw((w-side)/2,(h-side)/2,side,side,480);
+        return decode();
       };
     }
 
@@ -1100,16 +1121,38 @@
         video.muted=true;
         video.srcObject=stream;
         video.classList.remove('hidden');
-        await video.play();
+        let playTimer;
+        try {
+          await Promise.race([video.play(),new Promise((_,reject)=>{
+            playTimer=setTimeout(()=>reject(Error('PlayTimeout')),5000);
+          })]);
+        } finally {clearTimeout(playTimer);}
         if (token!==qrGeneration) return;
-        scanStatus('Arahkan ke QR kontak di layar perangkat lain. Pastikan seluruh kotak terlihat.');
+        const started=Date.now();
+        let frames=0, lastFrame=started, lastHint=-1;
+        scanStatus('Letakkan QR kontak di tengah kamera. Sisakan tepi putih.');
+
         async function frame(){
           if (token!==qrGeneration) return;
           try {
             if (video.readyState>=2 && video.videoWidth) {
               const raw=await read(video,video.videoWidth,video.videoHeight);
               if (token!==qrGeneration) return;
-              if (raw && applyScannedQrCode(raw)) return;
+              lastFrame=Date.now();
+              frames++;
+              if (raw) {
+                if (applyScannedQrCode(raw)) return;
+                lastHint=lastFrame+3000;
+              } else if (lastFrame-lastHint>=1200) {
+                lastHint=lastFrame;
+                scanStatus('Memindai ('+frames+') · '+(lastFrame-started<5500
+                  ? 'Posisikan seluruh QR di tengah, termasuk tepi putih.'
+                  : 'Belum terbaca. Ubah jarak HP atau pilih Foto QR di bawah.'));
+              }
+            } else if (Date.now()-lastFrame>5000) {
+              stopQrCameraScan();
+              scanStatus('Gambar kamera belum tersedia. Tekan Buka Kamera atau Foto QR.');
+              return;
             }
           } catch (e) {
             if (token===qrGeneration) {stopQrCameraScan();scanStatus(scanError(e));}

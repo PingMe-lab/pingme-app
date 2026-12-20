@@ -86,7 +86,7 @@ async function main(){
         return testStream
       }
       console.log('QR decoder:',typeof jsQR,'source:',jsQR(ctx.getImageData(0,0,640,480).data,640,480)?.data)
-      window.BarcodeDetector=undefined
+      window.BarcodeDetector=class { detect(){ window.hungDetector=true; return new Promise(()=>{}) } }
     },qr)
     await B.locator('[onclick="openAddPinModal()"]').click()
     await B.locator('#tab-pin-qr').click()
@@ -94,14 +94,16 @@ async function main(){
       console.log(await B.evaluate(()=>[document.querySelector('#qr-scan-status').textContent,document.querySelector('#qr-cam-preview').readyState,document.querySelector('#new-contact-pin').value]))
       throw err
     })
+    assert(await B.evaluate(()=>window.hungDetector))
     assert(await B.evaluate(()=>testStream.getTracks().every(t=>t.readyState==='ended')))
     await B.locator('#form-add-pin-manual button').click()
     await B.evaluate(()=>{
+      window.BarcodeDetector=undefined
       delete navigator.mediaDevices.getUserMedia
       openAddPinModal()
       switchAddPinTab('qr')
     })
-    await B.locator('#panel-add-pin-qr input[type=file]').setInputFiles({
+    await B.locator('#panel-add-pin-qr input[type=file]:not([capture])').setInputFiles({
       name:'pin.png',mimeType:'image/png',buffer:Buffer.from(qr.split(',')[1],'base64')
     })
     await B.waitForFunction(pin=>state.activeChatId===pin,alice)
