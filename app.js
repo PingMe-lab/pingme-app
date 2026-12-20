@@ -1,6 +1,6 @@
 // ============================================================
 // LOGIKA UTAMA APLIKASI PINGME + SUPABASE CLOUD (app.js)
-// Mendukung Pesan Video, Kamera, Voice Note, WebRTC + Relay & Tes Suara
+// Mendukung Pratinjau & Tombol Kirim Video, WebRTC Fast P2P + Low-Latency Audio Relay
 // ============================================================
 
 function createRandomPin() {
@@ -44,6 +44,9 @@ const state = {
   camStream: null,
   camFacingMode: 'environment',
   camSnapshotData: null,
+  // Pending Video Attachment state
+  pendingVideoDataUrl: null,
+  pendingVideoName: null,
   // Call & Video Call state
   callState: {
     active: false,
@@ -64,7 +67,9 @@ const state = {
     micMuted: false,
     camOff: false,
     loudspeaker: true,
-    usingRelay: false
+    usingRelay: false,
+    audioQueue: [],
+    isPlayingChunk: false
   },
   statuses: savedStatuses,
   chats: savedChats,
@@ -777,15 +782,15 @@ function closeChatRoom() {
 }
 
 // ============================================================
-// MESIN SUARA & VIDEO CALL (WEBRTC P2P + AUTO-FALLBACK AUDIO RELAY)
+// MESIN SUARA & VIDEO CALL (FAST WEBRTC + LOW-LATENCY AUDIO RELAY)
 // ============================================================
 const RTC_CONFIG = {
+  iceCandidatePoolSize: 4,
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
-    { urls: 'stun:stun3.l.google.com:19302' },
-    { urls: 'stun:stun4.l.google.com:19302' }
+    { urls: 'stun:stun.cloudflare.com:3478' }
   ]
 };
 
@@ -799,14 +804,14 @@ function playSpeakerTestTone() {
     const gain = ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(523.25, ctx.currentTime);
-    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.15);
+    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.12);
     gain.gain.setValueAtTime(0.3, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + 0.45);
-    toast('🔔 Speaker HP aktif! Jika nada terdengar, keluaran suara siap.');
+    osc.stop(ctx.currentTime + 0.35);
+    toast('🔔 Speaker HP aktif!');
   } catch (e) {
     toast('Gagal memutar nada uji speaker.');
   }
@@ -817,7 +822,7 @@ async function retryCallMicPermission() {
   const stream = await prepareLocalCallMedia(state.callState.mode);
   if (stream) {
     if (banner) banner.classList.add('hidden');
-    toast('✅ Izin Mikrofon/Kamera berhasil diaktifkan!');
+    toast('✅ Izin Mikrofon/Kamera aktif!');
     if (state.callState.pc) {
       stream.getTracks().forEach(t => state.callState.pc.addTrack(t, stream));
     }
@@ -842,7 +847,7 @@ function unlockCallAudioElement() {
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + 0.05);
+    osc.stop(ctx.currentTime + 0.04);
   } catch (e) {}
 }
 
@@ -857,13 +862,13 @@ function startRingTone(isIncoming) {
       const gain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(isIncoming ? 587.33 : 440, ctx.currentTime);
-      gain.gain.setValueAtTime(0.15, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+      gain.gain.setValueAtTime(0.14, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
-      osc.stop(ctx.currentTime + 0.45);
-    }, isIncoming ? 1400 : 2200);
+      osc.stop(ctx.currentTime + 0.4);
+    }, isIncoming ? 1300 : 2000);
   } catch (e) {}
 }
 
@@ -887,6 +892,7 @@ function startCallTimer() {
   }, 1000);
 }
 
+// Low-Latency Audio Relay (potongan cepat 450ms + antrean pemutaran mulus)
 function startAudioRelayFallback() {
   if (state.callState.usingRelay || !state.callState.active) return;
   if (!state.callState.localStream) {
@@ -894,7 +900,7 @@ function startAudioRelayFallback() {
     return;
   }
   state.callState.usingRelay = true;
-  document.getElementById('call-status-badge').textContent = `🟢 Suara Aktif (Cloud Audio Relay)`;
+  document.getElementById('call-status-badge').textContent = `🟢 Suara Aktif (Fast Relay)`;
 
   const audioTracks = state.callState.localStream.getAudioTracks();
   if (!audioTracks.length) return;
@@ -903,16 +909,19 @@ function startAudioRelayFallback() {
   const recordSlice = () => {
     if (!state.callState.active || !state.callState.usingRelay) return;
     if (state.callState.micMuted) {
-      state.callState.relayLoop = setTimeout(recordSlice, 1200);
+      state.callState.relayLoop = setTimeout(recordSlice, 450);
       return;
     }
     try {
-      const rec = new MediaRecorder(audioOnlyStream);
+      const options = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 16000 }
+        : { audioBitsPerSecond: 16000 };
+      const rec = new MediaRecorder(audioOnlyStream, options);
       const chunks = [];
       rec.ondataavailable = ev => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
       rec.onstop = () => {
         if (chunks.length > 0 && state.callState.active && window.PingMeCloud) {
-          const blob = new Blob(chunks, { type: 'audio/webm' });
+          const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
           const reader = new FileReader();
           reader.onloadend = () => {
             window.PingMeCloud.sendCallSignal(state.callState.peerPin, 'audio_chunk', state.callState.mode, { audio: reader.result });
@@ -920,21 +929,44 @@ function startAudioRelayFallback() {
           reader.readAsDataURL(blob);
         }
         if (state.callState.active) {
-          state.callState.relayLoop = setTimeout(recordSlice, 100);
+          state.callState.relayLoop = setTimeout(recordSlice, 20);
         }
       };
       rec.start();
-      setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, 1150);
+      setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, 450);
     } catch (e) {}
   };
   recordSlice();
 }
 
+function processIncomingAudioQueue() {
+  if (state.callState.isPlayingChunk || !state.callState.active) return;
+  if (state.callState.audioQueue.length === 0) return;
+  // Buang antrean lama jika menumpuk > 3 agar tidak telat/delay
+  if (state.callState.audioQueue.length > 3) {
+    state.callState.audioQueue.splice(0, state.callState.audioQueue.length - 2);
+  }
+  const nextDataUrl = state.callState.audioQueue.shift();
+  state.callState.isPlayingChunk = true;
+  const aud = new Audio(nextDataUrl);
+  aud.volume = state.callState.loudspeaker ? 1.0 : 0.45;
+  aud.onended = () => {
+    state.callState.isPlayingChunk = false;
+    processIncomingAudioQueue();
+  };
+  aud.onerror = () => {
+    state.callState.isPlayingChunk = false;
+    processIncomingAudioQueue();
+  };
+  aud.play().catch(() => {
+    state.callState.isPlayingChunk = false;
+  });
+}
+
 function playIncomingAudioChunk(dataUrl) {
   if (!dataUrl || !state.callState.active) return;
-  const aud = new Audio(dataUrl);
-  aud.volume = state.callState.loudspeaker ? 1.0 : 0.45;
-  aud.play().catch(() => {});
+  state.callState.audioQueue.push(dataUrl);
+  processIncomingAudioQueue();
 }
 
 function cleanupWebRTC() {
@@ -943,6 +975,8 @@ function cleanupWebRTC() {
   clearTimeout(state.callState.relayLoop);
   state.callState.usingRelay = false;
   state.callState.connected = false;
+  state.callState.audioQueue = [];
+  state.callState.isPlayingChunk = false;
   document.getElementById('call-perm-banner')?.classList.add('hidden');
 
   if (state.callState.pc) {
@@ -1029,7 +1063,7 @@ async function prepareLocalCallMedia(mode) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user' },
-        audio: true
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
       state.callState.localStream = stream;
       document.getElementById('call-local-video').srcObject = stream;
@@ -1047,7 +1081,7 @@ async function prepareLocalCallMedia(mode) {
     avatarBox.textContent = '📞';
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         video: false
       });
       state.callState.localStream = stream;
@@ -1059,19 +1093,6 @@ async function prepareLocalCallMedia(mode) {
       return null;
     }
   }
-}
-
-function waitForIceGatheringComplete(pc) {
-  return new Promise((resolve) => {
-    if (pc.iceGatheringState === 'complete') return resolve();
-    const timeout = setTimeout(resolve, 1800);
-    pc.onicegatheringstatechange = () => {
-      if (pc.iceGatheringState === 'complete') {
-        clearTimeout(timeout);
-        resolve();
-      }
-    };
-  });
 }
 
 function createPeerConnection(peerPin, mode) {
@@ -1104,7 +1125,7 @@ function createPeerConnection(peerPin, mode) {
         remoteVid.play().catch(() => {});
       }
     }
-    document.getElementById('call-status-badge').textContent = `🟢 Suara P2P Terhubung`;
+    document.getElementById('call-status-badge').textContent = `🟢 Suara Langsung P2P`;
     applyLoudspeakerOutput();
   };
 
@@ -1118,7 +1139,7 @@ function createPeerConnection(peerPin, mode) {
     if (pc.connectionState === 'connected') {
       state.callState.connected = true;
       clearTimeout(state.callState.fallbackTimer);
-      document.getElementById('call-status-badge').textContent = `🟢 Suara P2P Terhubung`;
+      document.getElementById('call-status-badge').textContent = `🟢 Suara Langsung P2P`;
       applyLoudspeakerOutput();
     } else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
       startAudioRelayFallback();
@@ -1145,7 +1166,7 @@ async function startCall(mode) {
 
   document.getElementById('call-status-badge').textContent = 'Memanggil Perangkat Lawan...';
   document.getElementById('call-target-name').textContent = `${c.name} (${c.pin})`;
-  document.getElementById('call-type-label').textContent = `WebRTC ${mode} Call • Audio Enkripsi`;
+  document.getElementById('call-type-label').textContent = `WebRTC ${mode} Call • Audio Real-Time`;
   document.getElementById('call-timer-display').textContent = 'Berdering...';
   document.getElementById('call-controls-outgoing').classList.remove('hidden');
   document.getElementById('call-controls-incoming').classList.add('hidden');
@@ -1158,8 +1179,8 @@ async function startCall(mode) {
   const pc = createPeerConnection(c.pin, mode);
   const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: mode === 'Video' });
   await pc.setLocalDescription(offer);
-  await waitForIceGatheringComplete(pc);
 
+  // Kirim offer langsung tanpa menunggu timeout agar lebih responsif
   if (window.PingMeCloud) {
     window.PingMeCloud.sendCallSignal(c.pin, 'ring', mode, { sdp: pc.localDescription });
   }
@@ -1207,7 +1228,7 @@ window.receiveRemoteCallSignal = async function(senderPin, senderName, payloadJs
         applyLoudspeakerOutput();
         state.callState.fallbackTimer = setTimeout(() => {
           if (!state.callState.connected) startAudioRelayFallback();
-        }, 3000);
+        }, 1800);
         toast(`${displayName} menerima panggilan!`);
       }
     } else if (data.action === 'ice') {
@@ -1262,7 +1283,6 @@ async function acceptIncomingCall() {
 
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
-    await waitForIceGatheringComplete(pc);
 
     if (window.PingMeCloud) {
       window.PingMeCloud.sendCallSignal(peerPin, 'accept', mode, { sdp: pc.localDescription });
@@ -1274,7 +1294,7 @@ async function acceptIncomingCall() {
   startCallTimer();
   state.callState.fallbackTimer = setTimeout(() => {
     if (!state.callState.connected) startAudioRelayFallback();
-  }, 3000);
+  }, 1800);
 }
 
 function rejectIncomingCall() {
@@ -1669,18 +1689,29 @@ function openAttachTool(type) {
     title.textContent = '🖼️ Pilih Gambar dari Galeri';
     body.innerHTML = `<input type="file" id="att-img-file" accept="image/*" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2" /><input type="text" id="att-img-cap" placeholder="Keterangan..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachImage()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Kirim Gambar</button>`;
   } else if (type === 'video') {
+    state.pendingVideoDataUrl = null;
+    state.pendingVideoName = null;
     title.textContent = '🎬 Kirim Pesan Video';
     body.innerHTML = `
-      <label class="block w-full bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold py-2.5 rounded-xl text-center cursor-pointer">
-        📹 Rekam Video Kamera HP
-        <input type="file" id="att-vid-cam" accept="video/*" capture="environment" onchange="handleVideoSelected(event)" class="hidden" />
-      </label>
-      <label class="block w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 rounded-xl text-center cursor-pointer">
-        📁 Pilih Video dari Galeri (Maks 8MB)
-        <input type="file" id="att-vid-file" accept="video/*" onchange="handleVideoSelected(event)" class="hidden" />
-      </label>
-      <input type="text" id="att-vid-cap" placeholder="Keterangan video (opsional)..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" />
-      <div id="att-vid-status" class="text-[11px] text-slate-400 text-center">Pilih atau rekam video untuk mengirim</div>
+      <div id="vid-picker-step" class="space-y-2">
+        <label class="block w-full bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold py-2.5 rounded-xl text-center cursor-pointer">
+          📹 Rekam Video Kamera HP
+          <input type="file" id="att-vid-cam" accept="video/*" capture="environment" onchange="handleVideoSelected(event)" class="hidden" />
+        </label>
+        <label class="block w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 rounded-xl text-center cursor-pointer">
+          📁 Pilih Video dari Galeri (Maks 8MB)
+          <input type="file" id="att-vid-file" accept="video/*" onchange="handleVideoSelected(event)" class="hidden" />
+        </label>
+      </div>
+      <div id="vid-preview-step" class="hidden space-y-2">
+        <video id="att-vid-preview-player" controls playsinline class="w-full max-h-48 rounded-xl bg-black border border-slate-700"></video>
+        <div id="att-vid-info" class="text-[10px] text-emerald-300 font-mono text-center"></div>
+        <input type="text" id="att-vid-cap" placeholder="Tulis keterangan video..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" />
+        <div class="flex gap-2">
+          <button type="button" onclick="resetPendingVideo()" class="flex-1 bg-slate-800 text-slate-300 font-bold py-2 rounded-xl">↺ Ganti Video</button>
+          <button type="button" onclick="confirmSendVideo()" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 rounded-xl">➤ Kirim Video</button>
+        </div>
+      </div>
     `;
   } else if (type === 'doc') {
     title.textContent = '📄 Kirim Dokumen';
@@ -1705,24 +1736,45 @@ function handleVideoSelected(e) {
   const file = e.target.files[0];
   if (!file) return;
   if (file.size > 8 * 1024 * 1024) {
-    return toast('Ukuran video terlalu besar (maksimal 8 MB agar terkirim mulus).');
+    return toast('Ukuran video maksimal 8 MB agar terkirim mulus.');
   }
-  const stEl = document.getElementById('att-vid-status');
-  if (stEl) stEl.textContent = '⏳ Memproses & mengirim video...';
-  const cap = document.getElementById('att-vid-cap')?.value.trim() || file.name || 'Pesan Video Terenkripsi';
-  const fname = `PingMe-Vid-${Date.now()}.mp4`;
-
+  const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
   const reader = new FileReader();
   reader.onload = ev => {
-    const vidDataUrl = ev.target.result;
-    closeModal('attach-tool-modal');
-    pushMessage({
-      text: `🎬 ${cap}`,
-      extraHtml: `<video controls playsinline src="${vidDataUrl}" class="mt-1.5 rounded-xl max-h-56 w-full bg-black"></video><button onclick="downloadChatMedia(this, 'video', '${fname}')" class="mt-1.5 w-full bg-black/30 hover:bg-black/50 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1">⬇ Simpan Video</button>`
-    });
-    toast('Pesan video terkirim!');
+    state.pendingVideoDataUrl = ev.target.result;
+    state.pendingVideoName = file.name || `PingMe-Vid-${Date.now()}.mp4`;
+
+    document.getElementById('vid-picker-step')?.classList.add('hidden');
+    document.getElementById('vid-preview-step')?.classList.remove('hidden');
+    const player = document.getElementById('att-vid-preview-player');
+    if (player) player.src = state.pendingVideoDataUrl;
+    const info = document.getElementById('att-vid-info');
+    if (info) info.textContent = `${state.pendingVideoName} (${sizeMb} MB)`;
   };
   reader.readAsDataURL(file);
+}
+
+function resetPendingVideo() {
+  state.pendingVideoDataUrl = null;
+  state.pendingVideoName = null;
+  document.getElementById('vid-preview-step')?.classList.add('hidden');
+  document.getElementById('vid-picker-step')?.classList.remove('hidden');
+}
+
+function confirmSendVideo() {
+  if (!state.pendingVideoDataUrl) return toast('Pilih video terlebih dahulu!');
+  const cap = document.getElementById('att-vid-cap')?.value.trim() || state.pendingVideoName || 'Pesan Video Terenkripsi';
+  const fname = `PingMe-Vid-${Date.now()}.mp4`;
+  const vidUrl = state.pendingVideoDataUrl;
+
+  state.pendingVideoDataUrl = null;
+  closeModal('attach-tool-modal');
+
+  pushMessage({
+    text: `🎬 ${cap}`,
+    extraHtml: `<video controls playsinline src="${vidUrl}" class="mt-1.5 rounded-xl max-h-56 w-full bg-black"></video><button onclick="downloadChatMedia(this, 'video', '${fname}')" class="mt-1.5 w-full bg-black/30 hover:bg-black/50 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1">⬇ Simpan Video</button>`
+  });
+  toast('Pesan video terkirim!');
 }
 
 function sendAttachImage() {
