@@ -917,7 +917,7 @@
       document.getElementById('reply-preview-bar').classList.add('hidden');
     };
 
-    window.handleSendMessage = function (e) {
+    window.handleSendMessage = async function (e) {
       e.preventDefault();
       const input = document.getElementById('chat-input');
       const text = (input?.value || '').trim();
@@ -929,24 +929,37 @@
       if (!item) return;
 
       const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-      item.messages.push({
+      const msgObj = {
         sender: window.state.myName,
         text,
         replyText: window.state.replyTo || '',
         time: nowStr,
         mine: true,
-        status: navigator.onLine ? '[D]' : '✗ Gagal'
-      });
-
-      if (!window.state.activeIsGroup && window.PingMeCloud && typeof window.PingMeCloud.sendMessage === 'function') {
-        window.PingMeCloud.sendMessage(item.pin, window.state.myName, text).catch(() => {});
-      }
-
+        status: '⏳'
+      };
+      item.messages.push(msgObj);
       input.value = '';
       cancelReply();
       saveState();
       renderMessages();
       renderChatList();
+
+      if (window.PingMeCloud) {
+        try {
+          if (window.state.activeIsGroup && typeof window.PingMeCloud.sendGroupMessage === 'function') {
+            await window.PingMeCloud.sendGroupMessage(item, window.state.myName, text);
+          } else if (typeof window.PingMeCloud.sendMessage === 'function') {
+            await window.PingMeCloud.sendMessage(item.pin, window.state.myName, text, text.includes('PING!!!'));
+          }
+          msgObj.status = '[D]';
+        } catch (_) {
+          msgObj.status = '✗ Gagal';
+          showToast('⚠️ Gagal mengirim ke cloud, periksa koneksi.');
+        }
+        saveState();
+        renderMessages();
+        renderChatList();
+      }
     };
 
     window.sendPingAlert = function () {
@@ -976,31 +989,57 @@
       handleSendMessage(new Event('submit'));
     };
 
-    window.sendMediaMessage = function (e, type) {
+    window.sendMediaMessage = async function (e, type) {
       const file = e.target && e.target.files ? e.target.files[0] : null;
       if (!file || !window.state.activeChatId) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const item = window.state.activeIsGroup
-          ? window.state.groups.find(g => g.id === window.state.activeChatId)
-          : window.state.contacts.find(c => c.pin === window.state.activeChatId);
-        if (!item) return;
+      const item = window.state.activeIsGroup
+        ? window.state.groups.find(g => g.id === window.state.activeChatId)
+        : window.state.contacts.find(c => c.pin === window.state.activeChatId);
+      if (!item) return;
+
+      document.getElementById('attach-drawer').classList.add('hidden');
+      showToast('⏳ Mengunggah ' + file.name + '...');
+
+      const dispatchMedia = async (finalUrl) => {
         const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        const labelText = type === 'image' ? '🖼️ Foto' : (type === 'video' ? '🎬 Video: ' + file.name : '📄 ' + file.name);
         item.messages.push({
           sender: window.state.myName,
-          text: type === 'file' ? '' : file.name,
+          text: labelText,
           mediaType: type,
-          mediaUrl: reader.result,
+          mediaUrl: finalUrl,
           fileName: file.name,
           time: nowStr,
           mine: true,
           status: '[D]'
         });
-        document.getElementById('attach-drawer').classList.add('hidden');
         saveState();
         renderMessages();
         renderChatList();
+
+        if (window.PingMeCloud && typeof window.PingMeCloud.sendMessage === 'function' && !window.state.activeIsGroup) {
+          const extraHtml = type === 'image'
+            ? `<img src="${finalUrl}" class="rounded-xl max-h-48 mb-1" />`
+            : (type === 'video'
+              ? `<video src="${finalUrl}" controls class="rounded-xl max-h-48 mb-1"></video>`
+              : `<a href="${finalUrl}" download="${file.name}" class="underline font-bold">📄 Unduh ${file.name}</a>`);
+          await window.PingMeCloud.sendMessage(item.pin, window.state.myName, labelText, false, extraHtml).catch(() => {});
+        }
+        showToast('✅ ' + file.name + ' terkirim!');
       };
+
+      if (window.PingMeCloud && typeof window.PingMeCloud.uploadMediaFile === 'function' && file.size > 150000) {
+        try {
+          const publicUrl = await window.PingMeCloud.uploadMediaFile(file);
+          if (publicUrl) {
+            await dispatchMedia(publicUrl);
+            return;
+          }
+        } catch (_) {}
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => dispatchMedia(reader.result);
       reader.readAsDataURL(file);
     };
 
@@ -1022,7 +1061,7 @@
       closeModal('live-camera-modal');
     };
 
-    window.captureAndSendLivePhoto = function () {
+    window.captureAndSendLivePhoto = async function () {
       const video = document.getElementById('live-cam-video');
       if (!video || !video.videoWidth) return;
       const c = document.createElement('canvas');
@@ -1041,6 +1080,9 @@
       saveState();
       renderMessages();
       renderChatList();
+      if (window.PingMeCloud && typeof window.PingMeCloud.sendMessage === 'function' && !window.state.activeIsGroup) {
+        await window.PingMeCloud.sendMessage(item.pin, window.state.myName, '📸 Foto Kamera', false, `<img src="${dataUrl}" class="rounded-xl max-h-48 mb-1" />`).catch(() => {});
+      }
     };
 
     window.toggleVoiceNoteRecord = async function () {
@@ -1060,7 +1102,7 @@
           stream.getTracks().forEach(t => t.stop());
           const blob = new Blob(chunks, { type: 'audio/webm' });
           const r = new FileReader();
-          r.onload = () => {
+          r.onload = async () => {
             const item = window.state.activeIsGroup
               ? window.state.groups.find(g => g.id === window.state.activeChatId)
               : window.state.contacts.find(c => c.pin === window.state.activeChatId);
@@ -1069,6 +1111,9 @@
             item.messages.push({ sender: window.state.myName, text: '🎙️ Voice Note', mediaType: 'audio', mediaUrl: r.result, time: nowStr, mine: true, status: '[D]' });
             saveState();
             renderMessages();
+            if (window.PingMeCloud && typeof window.PingMeCloud.sendMessage === 'function' && !window.state.activeIsGroup) {
+              await window.PingMeCloud.sendMessage(item.pin, window.state.myName, '🎙️ Voice Note', false, `<audio src="${r.result}" controls class="w-48 h-8"></audio>`).catch(() => {});
+            }
           };
           r.readAsDataURL(blob);
         };
@@ -1086,6 +1131,9 @@
       document.getElementById('call-mode-badge').textContent = mode === 'video' ? 'VIDEO CALL TERENKRIPSI' : 'VOICE CALL TERENKRIPSI';
       document.getElementById('call-status-text').textContent = 'Memanggil...';
       openModal('call-modal');
+      if (item && window.PingMeCloud && typeof window.PingMeCloud.sendCallSignal === 'function') {
+        window.PingMeCloud.sendCallSignal(item.pin, 'invite', mode).catch(() => {});
+      }
       try {
         window._callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' });
         if (mode === 'video') document.getElementById('call-local-video').srcObject = window._callStream;
@@ -1113,9 +1161,13 @@
       const text = (document.getElementById('status-text-input')?.value || '').trim();
       const file = document.getElementById('status-img-input')?.files?.[0];
       const pushIt = (imgUrl) => {
-        window.state.statuses.unshift({ author: window.state.myName, pin: window.state.myPin, text, img: imgUrl || '', ts: Date.now(), seen: false });
+        const stObj = { author: window.state.myName, pin: window.state.myPin, text, img: imgUrl || '', ts: Date.now(), seen: false };
+        window.state.statuses.unshift(stObj);
         saveState();
         renderStatusBar();
+        if (window.PingMeCloud && typeof window.PingMeCloud.broadcastStatusToContacts === 'function') {
+          window.PingMeCloud.broadcastStatusToContacts(stObj).catch(() => {});
+        }
         closeModal('status-creator-modal');
         document.getElementById('status-text-input').value = '';
         showToast('Status 24 Jam diterbitkan!');
@@ -1297,6 +1349,9 @@
       if (b) window.state.myBio = b;
       saveState();
       renderHeader();
+      if (window.PingMeCloud && typeof window.PingMeCloud.broadcastProfileToContacts === 'function') {
+        window.PingMeCloud.broadcastProfileToContacts().catch(() => {});
+      }
       showToast('Profil disimpan!');
     };
 
@@ -1308,6 +1363,9 @@
         window.state.myPhoto = r.result;
         saveState();
         renderHeader();
+        if (window.PingMeCloud && typeof window.PingMeCloud.broadcastProfileToContacts === 'function') {
+          window.PingMeCloud.broadcastProfileToContacts().catch(() => {});
+        }
         showToast('Foto profil diperbarui!');
       };
       r.readAsDataURL(f);
@@ -1380,6 +1438,9 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       renderAll();
+      if (window.PingMeCloud && typeof window.PingMeCloud.init === 'function') {
+        window.PingMeCloud.init();
+      }
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
