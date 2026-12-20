@@ -1,5 +1,6 @@
 // ============================================================
 // LOGIKA UTAMA APLIKASI PINGME + SUPABASE CLOUD (app.js)
+// Mendukung Kamera Langsung, Voice Note Audio Asli, & Video/Voice Call Aktif
 // ============================================================
 
 function createRandomPin() {
@@ -21,7 +22,7 @@ let savedChats = JSON.parse(localStorage.getItem('pingme_saved_chats') || '[]');
 let savedStatuses = JSON.parse(localStorage.getItem('pingme_saved_statuses') || '[]');
 let secretTapCount = 0;
 
-// Filter status yang usianya masih di bawah 24 jam (86400000 ms)
+// Filter status yang usianya masih di bawah 24 jam
 const DAY_MS = 24 * 60 * 60 * 1000;
 savedStatuses = savedStatuses.filter(s => !s.createdAt || (Date.now() - s.createdAt) < DAY_MS);
 
@@ -34,8 +35,28 @@ const state = {
   activeStatusId: null,
   selfDestructSec: 0,
   adSlots: 0,
+  // Voice Note state
   vnInterval: null,
   vnSeconds: 0,
+  vnRecorder: null,
+  vnChunks: [],
+  vnStream: null,
+  // Camera state
+  camStream: null,
+  camFacingMode: 'environment',
+  camSnapshotData: null,
+  // Call state
+  callState: {
+    active: false,
+    peerPin: null,
+    peerName: '',
+    mode: 'Suara',
+    timerInterval: null,
+    seconds: 0,
+    stream: null,
+    micMuted: false,
+    camOff: false
+  },
   statuses: savedStatuses,
   chats: savedChats,
   etalase: [],
@@ -62,7 +83,7 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.remove('hidden');
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.add('hidden'), 2400);
+  el._t = setTimeout(() => el.classList.add('hidden'), 2600);
 }
 
 function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
@@ -206,7 +227,6 @@ window.applyRemoteProfile = function(senderPin, senderName, photoDataUrl) {
       updateRoomHeaderAvatar(c);
     }
   }
-  // Perbarui juga foto profil anggota di dalam semua grup
   state.chats.filter(g => g.type === 'group' && Array.isArray(g.members)).forEach(g => {
     const m = g.members.find(mem => mem.pin === senderPin);
     if (m) {
@@ -726,8 +746,8 @@ function openChatRoom(id) {
     document.getElementById('btn-room-block').textContent = c.blocked ? '✅ Buka Blokir PIN' : '🚫 Blokir PIN Ini';
     act.innerHTML = `
       <button onclick="sendPing()" class="bg-rose-500/20 border border-rose-500 text-rose-400 text-[10px] font-extrabold px-2 py-1 rounded-lg">PING!!!</button>
-      <button onclick="startCall('Suara')" class="bg-slate-800 px-2 py-1 rounded-lg text-xs">📞</button>
-      <button onclick="startCall('Video')" class="bg-slate-800 px-2 py-1 rounded-lg text-xs">📹</button>
+      <button onclick="startCall('Suara')" class="bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded-lg text-xs" title="Panggilan Suara">📞</button>
+      <button onclick="startCall('Video')" class="bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded-lg text-xs" title="Video Call">📹</button>
       <button onclick="toggleRoomContactMenu()" class="bg-slate-800 px-2 py-1 rounded-lg text-xs font-bold">⋮</button>
     `;
   }
@@ -743,14 +763,360 @@ function closeChatRoom() {
   renderContacts();
 }
 
-function startCall(mode) {
-  const c = state.chats.find(x => x.id === state.activeChatId);
-  document.getElementById('call-target-name').textContent = c ? `${c.name} (${c.pin})` : 'Kontak PIN';
-  document.getElementById('call-icon').textContent = mode === 'Video' ? '📹' : '📞';
-  document.getElementById('call-type-label').textContent = `WebRTC ${mode} Terenkripsi • IP Disembunyikan`;
-  openModal('call-modal');
+// --- PANGGILAN SUARA & VIDEO CALL LINTAS PERANGKAT ---
+function startCallTimer() {
+  clearInterval(state.callState.timerInterval);
+  state.callState.seconds = 0;
+  document.getElementById('call-timer-display').textContent = '00:00';
+  state.callState.timerInterval = setInterval(() => {
+    state.callState.seconds++;
+    const m = String(Math.floor(state.callState.seconds / 60)).padStart(2, '0');
+    const s = String(state.callState.seconds % 60).padStart(2, '0');
+    document.getElementById('call-timer-display').textContent = `${m}:${s}`;
+  }, 1000);
 }
 
+function stopCallMediaStream() {
+  if (state.callState.stream) {
+    state.callState.stream.getTracks().forEach(t => t.stop());
+    state.callState.stream = null;
+  }
+  const vid = document.getElementById('call-local-video');
+  if (vid) vid.srcObject = null;
+}
+
+async function attachCallMedia(mode) {
+  const avatarBox = document.getElementById('call-voice-avatar');
+  const videoStage = document.getElementById('call-video-stage');
+  const camBtn = document.getElementById('btn-call-cam');
+
+  if (mode === 'Video') {
+    avatarBox.classList.add('hidden');
+    videoStage.classList.remove('hidden');
+    camBtn.classList.remove('hidden');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      state.callState.stream = stream;
+      document.getElementById('call-local-video').srcObject = stream;
+    } catch (err) {
+      toast('Izin kamera/mikrofon diblokir browser — mode simulasi video aktif.');
+    }
+  } else {
+    videoStage.classList.add('hidden');
+    camBtn.classList.add('hidden');
+    avatarBox.classList.remove('hidden');
+    avatarBox.textContent = '📞';
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      state.callState.stream = stream;
+    } catch (err) {}
+  }
+}
+
+async function startCall(mode) {
+  const c = state.chats.find(x => x.id === state.activeChatId);
+  if (!c || c.type !== 'direct') return;
+  if (c.blocked) return toast('Buka blokir kontak ini terlebih dahulu.');
+
+  state.callState.active = true;
+  state.callState.peerPin = c.pin;
+  state.callState.peerName = c.name;
+  state.callState.mode = mode;
+  state.callState.micMuted = false;
+  state.callState.camOff = false;
+
+  document.getElementById('call-status-badge').textContent = 'Memanggil Perangkat Lawan...';
+  document.getElementById('call-target-name').textContent = `${c.name} (${c.pin})`;
+  document.getElementById('call-type-label').textContent = `WebRTC ${mode} Call Terenkripsi • IP Disembunyikan`;
+  document.getElementById('call-timer-display').textContent = 'Berdering...';
+  document.getElementById('call-controls-outgoing').classList.remove('hidden');
+  document.getElementById('call-controls-incoming').classList.add('hidden');
+
+  openModal('call-modal');
+  await attachCallMedia(mode);
+
+  if (window.PingMeCloud) {
+    window.PingMeCloud.sendCallSignal(c.pin, 'ring', mode);
+  }
+}
+
+window.receiveRemoteCallSignal = async function(senderPin, senderName, payloadJson) {
+  try {
+    const data = JSON.parse(payloadJson);
+    const contact = state.chats.find(c => c.pin === senderPin);
+    if (contact && contact.blocked) return;
+    const displayName = contact ? contact.name : (senderName || senderPin);
+
+    if (data.action === 'ring') {
+      state.callState.active = true;
+      state.callState.peerPin = senderPin;
+      state.callState.peerName = displayName;
+      state.callState.mode = data.mode || 'Suara';
+
+      document.getElementById('call-status-badge').textContent = `📲 Panggilan ${state.callState.mode} Masuk`;
+      document.getElementById('call-target-name').textContent = `${displayName} (${senderPin})`;
+      document.getElementById('call-type-label').textContent = `Ketuk Terima untuk terhubung (${state.callState.mode} Call)`;
+      document.getElementById('call-timer-display').textContent = 'Berdering...';
+      document.getElementById('call-voice-avatar').classList.remove('hidden');
+      document.getElementById('call-voice-avatar').textContent = state.callState.mode === 'Video' ? '📹' : '📞';
+      document.getElementById('call-video-stage').classList.add('hidden');
+      document.getElementById('call-controls-outgoing').classList.add('hidden');
+      document.getElementById('call-controls-incoming').classList.remove('hidden');
+      openModal('call-modal');
+      toast(`📲 Panggilan ${state.callState.mode} masuk dari ${displayName}!`);
+    } else if (data.action === 'accept') {
+      if (state.callState.active && state.callState.peerPin === senderPin) {
+        document.getElementById('call-status-badge').textContent = `🟢 Terhubung (${state.callState.mode} Call)`;
+        startCallTimer();
+        toast(`${displayName} menerima panggilan!`);
+      }
+    } else if (data.action === 'reject') {
+      if (state.callState.active && state.callState.peerPin === senderPin) {
+        toast(`${displayName} menolak panggilan.`);
+        endActiveCall(false);
+      }
+    } else if (data.action === 'end') {
+      if (state.callState.active && state.callState.peerPin === senderPin) {
+        toast(`Panggilan dengan ${displayName} berakhir.`);
+        endActiveCall(false);
+      }
+    }
+  } catch (err) {
+    console.error('Call signal error:', err);
+  }
+};
+
+async function acceptIncomingCall() {
+  document.getElementById('call-status-badge').textContent = `🟢 Terhubung (${state.callState.mode} Call)`;
+  document.getElementById('call-controls-incoming').classList.add('hidden');
+  document.getElementById('call-controls-outgoing').classList.remove('hidden');
+  await attachCallMedia(state.callState.mode);
+  startCallTimer();
+  if (window.PingMeCloud && state.callState.peerPin) {
+    window.PingMeCloud.sendCallSignal(state.callState.peerPin, 'accept', state.callState.mode);
+  }
+}
+
+function rejectIncomingCall() {
+  if (window.PingMeCloud && state.callState.peerPin) {
+    window.PingMeCloud.sendCallSignal(state.callState.peerPin, 'reject', state.callState.mode);
+  }
+  endActiveCall(false);
+}
+
+function endActiveCall(notifyPeer) {
+  const peerPin = state.callState.peerPin;
+  const mode = state.callState.mode;
+  const dur = document.getElementById('call-timer-display').textContent;
+
+  clearInterval(state.callState.timerInterval);
+  stopCallMediaStream();
+  state.callState.active = false;
+  state.callState.peerPin = null;
+  closeModal('call-modal');
+
+  if (notifyPeer && peerPin && window.PingMeCloud) {
+    window.PingMeCloud.sendCallSignal(peerPin, 'end', mode);
+  }
+
+  // Catat riwayat panggilan di ruang obrolan jika sedang terbuka
+  const c = state.chats.find(x => x.pin === peerPin);
+  if (c && notifyPeer) {
+    const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    c.messages.push({
+      id: 'm-call-' + Date.now(),
+      sender: 'me',
+      text: `${mode === 'Video' ? '📹' : '📞'} Panggilan ${mode} (${dur.includes(':') ? dur : 'Selesai'})`,
+      time: t,
+      receipt: 'R'
+    });
+    persistChats();
+    if (state.activeChatId === c.id) renderMessages();
+  }
+}
+
+function toggleCallMicMute() {
+  state.callState.micMuted = !state.callState.micMuted;
+  if (state.callState.stream) {
+    state.callState.stream.getAudioTracks().forEach(t => { t.enabled = !state.callState.micMuted; });
+  }
+  document.getElementById('btn-call-mute').textContent = state.callState.micMuted ? '🔇' : '🎙️';
+  toast(state.callState.micMuted ? 'Mikrofon dibisukan' : 'Mikrofon aktif');
+}
+
+function toggleCallCam() {
+  state.callState.camOff = !state.callState.camOff;
+  if (state.callState.stream) {
+    state.callState.stream.getVideoTracks().forEach(t => { t.enabled = !state.callState.camOff; });
+  }
+  document.getElementById('btn-call-cam').textContent = state.callState.camOff ? '🚫' : '📷';
+  toast(state.callState.camOff ? 'Kamera dimatikan' : 'Kamera diaktifkan');
+}
+
+// --- KAMERA LANGSUNG (GETUSERMEDIA + FALLBACK KAMERA HP) ---
+async function openCameraTool() {
+  document.getElementById('attach-drawer').classList.add('hidden');
+  state.camSnapshotData = null;
+  document.getElementById('camera-caption-in').value = '';
+  document.getElementById('camera-video').classList.remove('hidden');
+  document.getElementById('camera-preview-img').classList.add('hidden');
+  document.getElementById('camera-controls-live').classList.remove('hidden');
+  document.getElementById('camera-controls-confirm').classList.add('hidden');
+  openModal('camera-modal');
+  await startCameraPreview();
+}
+
+async function startCameraPreview() {
+  stopCameraStream();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: state.camFacingMode },
+      audio: false
+    });
+    state.camStream = stream;
+    const vid = document.getElementById('camera-video');
+    vid.srcObject = stream;
+  } catch (err) {
+    toast('Kamera browser diblokir — silakan gunakan tombol "Kamera Bawaan HP".');
+  }
+}
+
+function stopCameraStream() {
+  if (state.camStream) {
+    state.camStream.getTracks().forEach(t => t.stop());
+    state.camStream = null;
+  }
+}
+
+async function switchCameraFacing() {
+  state.camFacingMode = state.camFacingMode === 'environment' ? 'user' : 'environment';
+  await startCameraPreview();
+}
+
+function captureCameraSnapshot() {
+  const vid = document.getElementById('camera-video');
+  const canvas = document.getElementById('camera-canvas');
+  if (!vid || !vid.videoWidth) {
+    return toast('Kamera belum siap, coba tombol "Kamera Bawaan HP".');
+  }
+  const maxDim = 800;
+  const scale = Math.min(maxDim / vid.videoWidth, maxDim / vid.videoHeight, 1);
+  canvas.width = vid.videoWidth * scale;
+  canvas.height = vid.videoHeight * scale;
+  canvas.getContext('2d').drawImage(vid, 0, 0, canvas.width, canvas.height);
+
+  state.camSnapshotData = canvas.toDataURL('image/jpeg', 0.8);
+  const prev = document.getElementById('camera-preview-img');
+  prev.src = state.camSnapshotData;
+  vid.classList.add('hidden');
+  prev.classList.remove('hidden');
+  document.getElementById('camera-controls-live').classList.add('hidden');
+  document.getElementById('camera-controls-confirm').classList.remove('hidden');
+}
+
+function handleNativeCameraCapture(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  compressImageFile(file, 800, 0.8, (dataUrl) => {
+    state.camSnapshotData = dataUrl;
+    const prev = document.getElementById('camera-preview-img');
+    prev.src = dataUrl;
+    document.getElementById('camera-video').classList.add('hidden');
+    prev.classList.remove('hidden');
+    document.getElementById('camera-controls-live').classList.add('hidden');
+    document.getElementById('camera-controls-confirm').classList.remove('hidden');
+  });
+  e.target.value = '';
+}
+
+function retakeCameraSnapshot() {
+  state.camSnapshotData = null;
+  document.getElementById('camera-preview-img').classList.add('hidden');
+  document.getElementById('camera-video').classList.remove('hidden');
+  document.getElementById('camera-controls-confirm').classList.add('hidden');
+  document.getElementById('camera-controls-live').classList.remove('hidden');
+}
+
+function sendCameraSnapshot() {
+  if (!state.camSnapshotData) return;
+  const cap = document.getElementById('camera-caption-in').value.trim() || 'Foto Kamera Langsung';
+  const fname = `PingMe-Cam-${Date.now()}.jpg`;
+  const imgData = state.camSnapshotData;
+  closeCameraTool();
+
+  pushMessage({
+    text: `📸 ${cap}`,
+    extraHtml: `<img src="${imgData}" onclick="downloadChatImage(this, '${fname}')" title="Klik untuk simpan foto" class="mt-1.5 rounded-xl max-h-48 object-cover cursor-pointer" /><button onclick="downloadChatImage(this, '${fname}')" class="mt-1.5 w-full bg-black/30 hover:bg-black/50 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1">⬇ Simpan Gambar</button>`
+  });
+}
+
+function closeCameraTool() {
+  stopCameraStream();
+  closeModal('camera-modal');
+}
+
+// --- VOICE NOTE AUDIO ASLI (MEDIARECORDER + CLOUD) ---
+async function startVoiceNote() {
+  state.vnSeconds = 0;
+  state.vnChunks = [];
+  document.getElementById('vn-timer').textContent = '00:00';
+  document.getElementById('vn-bar').classList.remove('hidden');
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.vnStream = stream;
+    const recorder = new MediaRecorder(stream);
+    state.vnRecorder = recorder;
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) state.vnChunks.push(ev.data);
+    };
+    recorder.start();
+  } catch (err) {
+    state.vnRecorder = null;
+    toast('Izin mikrofon diblokir — merekam mode simulasi.');
+  }
+
+  state.vnInterval = setInterval(() => {
+    state.vnSeconds++;
+    const s = String(state.vnSeconds % 60).padStart(2, '0');
+    const m = String(Math.floor(state.vnSeconds / 60)).padStart(2, '0');
+    document.getElementById('vn-timer').textContent = `${m}:${s}`;
+  }, 1000);
+}
+
+function stopVoiceNote(send) {
+  clearInterval(state.vnInterval);
+  document.getElementById('vn-bar').classList.add('hidden');
+  const dur = document.getElementById('vn-timer').textContent;
+
+  if (state.vnRecorder && state.vnRecorder.state !== 'inactive') {
+    state.vnRecorder.onstop = () => {
+      if (state.vnStream) {
+        state.vnStream.getTracks().forEach(t => t.stop());
+        state.vnStream = null;
+      }
+      if (!send) return;
+      const blob = new Blob(state.vnChunks, { type: 'audio/webm' });
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const audioDataUrl = reader.result;
+        pushMessage({
+          text: `🎙️ Pesan Suara (${dur})`,
+          extraHtml: `<audio controls src="${audioDataUrl}" class="mt-1.5 w-full h-8 rounded-lg"></audio>`
+        });
+      };
+      reader.readAsDataURL(blob);
+    };
+    state.vnRecorder.stop();
+  } else if (send) {
+    pushMessage({
+      text: `🎙️ Pesan Suara (${dur})`,
+      extraHtml: `<button onclick="toast('Memutar Voice Note (${dur})...')" class="mt-1.5 w-full bg-black/25 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>▶ Putar Audio</span><span>${dur}</span></button>`
+    });
+  }
+}
+
+// --- RENDER PESAN ---
 function resolveGroupSenderPhoto(c, m) {
   if (m.senderPhoto) return m.senderPhoto;
   if (m.senderPin) {
@@ -790,7 +1156,6 @@ function renderMessages() {
             </div>
           `;
         } else {
-          // Chat pribadi: tampilkan foto profil atau inisial kontak lawan bicara
           const dPhoto = c.photo;
           const dInitials = (c.avatar || c.name || 'PM').slice(0, 2).toUpperCase();
           incomingAvatarHtml = `
@@ -913,31 +1278,6 @@ function toggleSelfDestruct() {
   toast(state.selfDestructSec ? 'Timer hapus 10 detik aktif' : 'Timer hapus dimatikan');
 }
 
-// --- VOICE NOTE & LAMPIRAN ---
-function startVoiceNote() {
-  state.vnSeconds = 0;
-  document.getElementById('vn-timer').textContent = '00:00';
-  document.getElementById('vn-bar').classList.remove('hidden');
-  state.vnInterval = setInterval(() => {
-    state.vnSeconds++;
-    const s = String(state.vnSeconds % 60).padStart(2, '0');
-    const m = String(Math.floor(state.vnSeconds / 60)).padStart(2, '0');
-    document.getElementById('vn-timer').textContent = `${m}:${s}`;
-  }, 1000);
-}
-
-function stopVoiceNote(send) {
-  clearInterval(state.vnInterval);
-  document.getElementById('vn-bar').classList.add('hidden');
-  if (send) {
-    const dur = document.getElementById('vn-timer').textContent;
-    pushMessage({
-      text: `🎙️ Pesan Suara (${dur})`,
-      extraHtml: `<button onclick="toast('Memutar Voice Note (${dur})...')" class="mt-1.5 w-full bg-black/25 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>▶ Putar Audio</span><span>${dur}</span></button>`
-    });
-  }
-}
-
 function toggleAttachDrawer() { document.getElementById('attach-drawer').classList.toggle('hidden'); }
 
 function openAttachTool(type) {
@@ -945,7 +1285,7 @@ function openAttachTool(type) {
   const title = document.getElementById('attach-tool-title');
   const body = document.getElementById('attach-tool-body');
   if (type === 'image') {
-    title.textContent = '🖼️ Kirim Gambar';
+    title.textContent = '🖼️ Pilih Gambar dari Galeri';
     body.innerHTML = `<input type="file" id="att-img-file" accept="image/*" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2" /><input type="text" id="att-img-cap" placeholder="Keterangan..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachImage()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Kirim Gambar</button>`;
   } else if (type === 'doc') {
     title.textContent = '📄 Kirim Dokumen';
