@@ -1413,6 +1413,7 @@
         : state.contacts.find(c => c.pin === state.activeChatId);
       if (!item) return;
 
+      if(state.activeIsGroup&&account&&!item.shared)return openGroupManageModal();
       const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
       if(item.shared){
         if(!mayPost(item))return showToast('Hanya admin yang boleh mengirim.');
@@ -1549,6 +1550,7 @@
       const item=group ? state.groups.find(g=>g.id===id) : state.contacts.find(c=>c.pin===id);
       if (!item) return fileNote('Buka obrolan terlebih dahulu.');
       if(!mayPost(item))return fileNote('Hanya admin yang boleh mengirim.');
+      if(group&&account&&!item.shared)return openGroupManageModal();
       const remote=privateFiles && !!account && (!group||item.shared);
       const max=remote?25:6;
       if (!file.size || file.size>max*1024*1024) return fileNote('Pilih berkas yang tidak kosong dan maksimal '+max+' MB.');
@@ -1735,6 +1737,104 @@
       recording.discard=true;
       if(recording.rec?.state==='recording')recording.rec.stop();
     }
+    function cancelReply() {
+      state.replyTo = null;
+      document.getElementById('reply-preview-bar').classList.add('hidden');
+    }
+
+    function toggleAttachDrawer() { document.getElementById('attach-drawer').classList.toggle('hidden'); }
+    function toggleStickerDrawer() {
+      const box = document.getElementById('sticker-drawer');
+      box.classList.toggle('hidden');
+      const stickers = ['🤖 Halo PIN!', '🚨 PING!!!', '👍 Siap Bos!', '🚀 OTW Nih', '🤝 Deal PIN!', '😂 Wkwk', '🔥 Mantap', '☕ Ngopi'];
+      box.innerHTML = stickers.map(s => `<button type="button" onclick="sendSticker('${s}')" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-white cursor-pointer">${s}</button>`).join('');
+    }
+    function sendSticker(s) {
+      document.getElementById('sticker-drawer').classList.add('hidden');
+      document.getElementById('attach-drawer').classList.add('hidden');
+      document.getElementById('chat-input').value = s;
+      sendTextMessage();
+    }
+
+    function openImageLightbox(src) {
+      document.getElementById('lightbox-img').src = src;
+      document.getElementById('lightbox-download-btn').href = src;
+      openModal('image-viewer-modal');
+    }
+
+    let photoGeneration=0,photoFacing='environment';
+    function releasePhoto() {
+      ++photoGeneration;
+      window._liveCamStream?.getTracks().forEach(t=>t.stop());
+      window._liveCamStream=null;
+      document.getElementById('live-cam-video').srcObject=null;
+    }
+    async function openLiveCameraModal(side='environment') {
+      releasePhoto();
+      const generation=photoGeneration;
+      openModal('live-camera-modal');
+      try {
+        const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:side}},audio:false});
+        if (generation!==photoGeneration) {stream.getTracks().forEach(t=>t.stop());return;}
+        window._liveCamStream=stream;
+        const v=document.getElementById('live-cam-video');
+        photoFacing=stream.getVideoTracks()[0].getSettings().facingMode || side;
+        v.srcObject=stream;
+        await v.play();
+        if (photoFacing!==side) showToast('Lensa yang diminta tidak tersedia.');
+      } catch (_) {
+        if (generation===photoGeneration) { closeLiveCameraModal();showToast('Kamera gagal dibuka. Periksa izin kamera.'); }
+      }
+    }
+    function flipPhoto(){return openLiveCameraModal(photoFacing==='user'?'environment':'user');}
+    function closeLiveCameraModal() {releasePhoto();closeModal('live-camera-modal');}
+    window.addEventListener('pagehide',releasePhoto);
+    function captureAndSendLivePhoto() {
+      const v = document.getElementById('live-cam-video');
+      if (!v.videoWidth || v.readyState<2) return showToast('Tunggu gambar kamera muncul.');
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v,0,0);
+      const target=state.activeChatId;
+      closeLiveCameraModal();
+      c.toBlob(blob=>{
+        if (!blob || state.activeChatId!==target) return showToast('Foto belum dikirim. Coba kembali.');
+        sendAttachment(new File([blob],'kamera.jpg',{type:'image/jpeg'}),'image','📸 Foto Kamera');
+      },'image/jpeg',0.85);
+    }
+
+    async function toggleVoiceNote(){
+      if(recording){if(recording.rec?.state==='recording')recording.rec.stop();return;}
+      if(!mayPost(currentChat()))return showToast('Hanya admin yang boleh mengirim.');
+      const id=state.activeChatId,job=recording={},chunks=[];
+      const panel=byId('record-panel'),btn=byId('btn-voice-note');
+      panel.hidden=false;byId('record-clock').textContent='Menyiapkan mikrofon…';
+      function reset(){
+        job.stream?.getTracks().forEach(t=>t.stop());clearInterval(job.tick);
+        recording=null;panel.hidden=true;btn.textContent='🎙️';btn.classList.remove('bg-rose-600');
+      }
+      try{
+        job.stream=await navigator.mediaDevices.getUserMedia({audio:true});
+        if(job.discard||id!==state.activeChatId)return reset();
+        const rec=job.rec=new MediaRecorder(job.stream);
+        rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+        rec.onerror=()=>{job.discard=true;showToast('Rekaman gagal.');};
+        rec.onstop=()=>{
+          reset();
+          if(job.discard||id!==state.activeChatId)return;
+          const type=rec.mimeType.split(';')[0]||'audio/webm';
+          sendAttachment(new File(chunks,type==='audio/mp4'?'suara.m4a':'suara.webm',{type}),'audio','🎙️ Voice Note');
+        };
+        rec.start();btn.textContent='■';btn.classList.add('bg-rose-600');
+        const start=Date.now();
+        function tick(){
+          const t=Math.floor((Date.now()-start)/1000);
+          byId('record-clock').textContent='● Merekam '+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+        }
+        tick();job.tick=setInterval(tick,500);
+      }catch(_){reset();showToast('Periksa izin mikrofon atau dukungan rekaman browser.');}
+    }
+    window.addEventListener('pagehide',cancelVoice);
     let pendingAction;
     async function pushApi(body){
       const headers=await sessionHeaders();
@@ -2039,7 +2139,9 @@
     }
     function roomHeader(){
       const g=currentRoom();
-      const locked=!!(state.activeIsGroup&&g&&!mayPost(g));
+      const legacy=g&&account&&!g.shared;
+      const locked=!!(state.activeIsGroup&&g&&(legacy||!mayPost(g)));
+      byId('closed-label').textContent=legacy?'Pilih Kelola → Buat grup bersama untuk mengobrol.':'Hanya admin yang dapat mengirim pesan';
       byId('composer').hidden=locked;
       byId('closed-label').hidden=!locked;
       byId('rename-contact').hidden=!!state.activeIsGroup;
@@ -2134,6 +2236,8 @@
         for(const peer of g.members){
           const row=document.createElement('div');row.className='flex items-center flex-wrap gap-2 py-2 border-b border-slate-800';
           const person=document.createElement('span');person.className='flex-1';person.textContent=nameOf(g,peer)+' · '+g.numbers[peer]+(peer===g.creator?' · Pemilik':g.admins.includes(peer)?' · Admin':'');
+          const photo=peer===state.myPin?state.myPhoto:state.contacts.find(x=>x.pin===peer)?.photo||memberPics.get(peer)?.photo;
+          if(photo){const img=new Image();img.className='w-8 h-8 rounded-full';img.src=photo;img.onclick=()=>openImageLightbox(photo);row.append(img);}
           row.append(person);
           if(peer!==state.myPin&&g.creator===state.myPin){
             const admin=g.admins.includes(peer);
@@ -2172,14 +2276,19 @@
       const file=e.target.files?.[0];e.target.value='';
       if(file)try{await sharePhoto(await portrait(file));}catch(_){showToast('Foto belum tersimpan. Coba lagi.');}
     }
+    const memberPics=new Map();
     async function syncPhotos(){
       if(!account)return;
       const versions=Object.fromEntries(state.contacts.map(c=>[c.pin,c.photoVersion||'']));
+      const peers=new Set(state.groups.filter(g=>g.shared).flatMap(g=>g.members));
+      for(const pin of memberPics.keys())if(!peers.has(pin))memberPics.delete(pin);
+      for(const pin of peers)versions[pin]??=memberPics.get(pin)?.version||'';
       versions[state.myPin]=state.photoVersion||'';
       const photos=await chatOp('pictures',versions);
       if(!photos||!Object.keys(photos).length)return;
       for(const [pin,v] of Object.entries(photos)){
         const c=state.contacts.find(x=>x.pin===pin);
+        if(peers.has(pin))memberPics.set(pin,v);
         if(c){c.photo=v.photo;c.photoVersion=v.version;}
         if(pin===state.myPin){state.myPhoto=v.photo;state.photoVersion=v.version;}
       }
@@ -2371,7 +2480,7 @@
           <div onclick="openChatRoom('${id}', ${item.isGroup})" class="px-4 py-3 hover:bg-slate-800/60 flex items-center justify-between cursor-pointer transition">
             <div class="flex items-center space-x-3 min-w-0">
               <div class="w-11 h-11 rounded-2xl ${item.isGroup ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'} font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden">
-                ${item.photo ? `<img src="${item.photo}" class="w-full h-full object-cover" />` : (item.isGroup ? '👥' : (item.name || 'P').slice(0, 2).toUpperCase())}
+                ${item.photo ? `<img src="${item.photo}" class="w-full h-full object-cover" />` : (item.isGroup ? '👥' : escapeText((item.name || 'P').slice(0, 2).toUpperCase()))}
               </div>
               <div class="min-w-0">
                 <div class="text-xs font-extrabold text-white truncate">${escapeText(item.name)}</div>

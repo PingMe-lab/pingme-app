@@ -185,6 +185,11 @@ async function main(){
     await A.locator('#record-panel').getByText('Batal').click()
     await A.locator('#record-panel').waitFor({state:'hidden'})
     console.log('PASS visible voice timer and cancellation')
+    await A.locator('#btn-voice-note').click()
+    await A.waitForFunction(()=>document.querySelector('#record-clock').innerText.includes('00:01'))
+    await A.locator('#record-panel').getByText(/Kirim/).click()
+    await B.waitForFunction(()=>currentChat().messages.some(m=>m.mediaType==='audio'&&m.filePath))
+    console.log('PASS private voice note received')
     const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
     const movie=await A.evaluate(async()=>{
       const c=document.createElement('canvas'),ctx=c.getContext('2d')
@@ -218,6 +223,16 @@ async function main(){
       if(key==='video'||key==='image'){
         await B.locator('[data-filename="'+name+'"]').last().click()
         await B.waitForFunction(k=>k==='image'?[...document.querySelectorAll('#chat-messages img')].some(x=>x.naturalWidth):document.querySelector('#chat-messages video')?.readyState>=1,key)
+      } else if(key==='file'){
+        await B.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Android Chrome'}))
+        await B.locator('[data-filename="'+name+'"]').last().click()
+        const link=B.locator('#chat-messages a[href*="/object/sign/"]').filter({hasText:name}).last()
+        await link.waitFor()
+        const fileResponse=await fetch(await link.getAttribute('href'))
+        assert(fileResponse.ok && fileResponse.headers.get('content-disposition')?.includes('attachment'))
+        assert(Buffer.from(await fileResponse.arrayBuffer()).equals(buffer))
+        await B.evaluate(()=>delete navigator.userAgent)
+        console.log('PASS Android download path, header and bytes')
       } else {
         const down=B.waitForEvent('download')
         await B.locator('[data-filename="'+name+'"]').last().click()
@@ -233,8 +248,16 @@ async function main(){
     await A.locator('[onclick="captureAndSendLivePhoto()"]').click()
     await B.waitForFunction(()=>state.contacts[0].messages.some(m=>m.fileName==='kamera.jpg'))
     console.log('PASS camera switch and photo')
+    await rpc(B,'subscribe',{sealed:'x'.repeat(60)})
     for(const mode of ['voice','video']){
       await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
+      await B.locator('#incoming-call-banner button').first().waitFor()
+      if(mode==='voice'){
+        const call=await A.evaluate(()=>call.id)
+        assert.equal(await rpc(A,'ring',{peer,call}),'x'.repeat(60))
+        assert.equal(await rpc(A,'ring',{peer,call}),null)
+        console.log('PASS call notification eligibility and duplicate suppression')
+      }
       await B.locator('#incoming-call-banner button').first().click()
       for(const p of [A,B])await p.waitForFunction(async mode=>{
         const pc=window.peers.at(-1)
