@@ -1793,6 +1793,18 @@
       } catch (_) { return base; }
       finally {clearTimeout(timer);}
     }
+    async function displayCallRoute(c){
+      try {
+        const stats=await c.pc.getStats();
+        if (call!==c || c.pc.connectionState!=='connected') return;
+        const rows=[...stats.values()];
+        const id=rows.find(x=>x.type==='transport' && x.selectedCandidatePairId)?.selectedCandidatePairId;
+        const pair=stats.get(id) || rows.find(x=>x.type==='candidate-pair' && x.nominated && x.state==='succeeded');
+        if (!pair) return;
+        const types=[pair.localCandidateId,pair.remoteCandidateId].map(key=>stats.get(key)?.candidateType);
+        if (types.every(Boolean)) $call('call-status-text').textContent=types.includes('relay')?'Terhubung lewat Turnix':'Terhubung langsung';
+      } catch (_) { /* Route details are optional on older browsers. */ }
+    }
     async function connectCall(c) {
       const video = c.mode === 'video';
       $call('incoming-call-banner').classList.add('hidden');
@@ -1826,6 +1838,7 @@
             clearTimeout(c.timer); clearTimeout(c.disconnect);
             c.phase = 'connected';
             $call('call-status-text').textContent = 'Terhubung';
+            void displayCallRoute(c);
           } else if (pc.connectionState === 'disconnected') {
             $call('call-status-text').textContent = 'Menyambung kembali…';
             clearTimeout(c.disconnect);
