@@ -7,6 +7,8 @@
   <meta name="theme-color" content="#0f172a" />
   <link rel="manifest" href="manifest.json" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
@@ -16,67 +18,59 @@
 </head>
 <body class="bg-slate-950 text-slate-100 flex justify-center min-h-[100dvh] overflow-hidden">
 
-  <!-- KONTAINER UTAMA APLIKASI -->
   <div id="app-shell" class="w-full max-w-md bg-slate-900/95 border-x border-slate-800 flex flex-col h-[100dvh] relative shadow-2xl">
 
-    <!-- BANNER PANGGILAN MENGAMBANG -->
-    <div id="floating-call-banner" class="hidden bg-emerald-600 text-white px-4 py-2.5 flex items-center justify-between z-50 animate-pulse shadow-lg">
-      <div class="text-xs font-extrabold" id="floating-call-text">📞 Panggilan Masuk...</div>
+    <!-- BANNER PANGGILAN MASUK -->
+    <div id="incoming-call-banner" class="hidden bg-emerald-600 text-white px-4 py-2.5 flex items-center justify-between z-50 shadow-lg">
+      <div class="text-xs font-extrabold" id="incoming-call-label">📞 Panggilan Masuk...</div>
       <div class="flex space-x-2">
         <button type="button" onclick="acceptIncomingCall()" class="bg-white text-emerald-700 font-black text-[11px] px-2.5 py-1 rounded-lg cursor-pointer">✓ Terima</button>
-        <button type="button" onclick="endActiveCall()" class="bg-rose-600 text-white font-black text-[11px] px-2.5 py-1 rounded-lg cursor-pointer">✕ Tolak</button>
+        <button type="button" onclick="rejectOrEndCall()" class="bg-rose-600 text-white font-black text-[11px] px-2.5 py-1 rounded-lg cursor-pointer">✕ Tolak</button>
       </div>
     </div>
 
     <!-- HEADER UTAMA -->
     <header class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
-      <div class="flex items-center space-x-3">
-        <div id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 font-black flex items-center justify-center text-sm shadow overflow-hidden">
-          PM
-        </div>
-        <div>
+      <div class="flex items-center space-x-3 min-w-0">
+        <div id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 font-black flex items-center justify-center text-sm shadow overflow-hidden shrink-0">PM</div>
+        <div class="min-w-0">
           <div class="flex items-center space-x-1.5">
-            <h1 id="header-name" class="font-extrabold text-sm text-white leading-tight">CEO Fresh</h1>
-            <span id="cloud-status-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">CLOUD AKTIF</span>
+            <h1 id="header-name" class="font-extrabold text-sm text-white truncate">CEO Fresh</h1>
+            <span id="cloud-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">ONLINE</span>
           </div>
           <div class="flex items-center space-x-1.5 mt-0.5">
-            <span class="text-[11px] font-mono text-emerald-400 font-bold">PIN: <span id="header-pin">H7FQ-W6MM</span></span>
-            <button type="button" onclick="copyMyPin()" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded font-semibold cursor-pointer">Salin</button>
+            <span class="text-[11px] font-mono text-emerald-400 font-bold">PIN: <span id="header-pin">---- ----</span></span>
+            <button type="button" onclick="copyText(state.myPin, 'PIN disalin!')" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded font-semibold cursor-pointer">Salin</button>
           </div>
         </div>
       </div>
-      <div class="flex items-center space-x-1.5">
+      <div class="flex items-center space-x-1.5 shrink-0">
         <button type="button" onclick="openModal('ai-modal')" class="px-2.5 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 text-xs font-bold flex items-center space-x-1 cursor-pointer">
           <span>🤖</span><span>AI</span>
         </button>
-        <button type="button" onclick="openQRModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
-          QR
-        </button>
+        <button type="button" onclick="openQRModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer">QR</button>
       </div>
     </header>
 
-    <!-- AREA KONTEN TAB UTAMA -->
+    <!-- KONTEN UTAMA -->
     <main class="flex-1 min-h-0 flex flex-col overflow-hidden relative">
 
       <!-- TAB 1: OBROLAN -->
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
-        <!-- STATUS 24 JAM -->
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
             <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM</span>
-            <button type="button" onclick="openStatusCreator()" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
+            <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
         </div>
 
-        <!-- PENCARIAN & TOMBOL +PIN / +GRUP -->
         <div class="px-3 py-2.5 border-b border-slate-800/80 flex items-center space-x-2 shrink-0 bg-slate-950/40">
           <input id="search-chat" type="text" oninput="renderChatList()" placeholder="Cari nama, PIN, atau grup..." class="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
           <button type="button" onclick="openAddPinModal()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-xl shrink-0 shadow cursor-pointer">+ PIN</button>
           <button type="button" onclick="openNewGroupModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs px-3 py-2 rounded-xl border border-slate-700 shrink-0 cursor-pointer">+ Grup</button>
         </div>
 
-        <!-- DAFTAR KONTAK & GRUP -->
         <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
       </section>
 
@@ -89,10 +83,10 @@
           </div>
           <div class="flex space-x-1.5">
             <button type="button" onclick="openAdRentModal()" class="bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold px-2.5 py-1.5 rounded-xl cursor-pointer">📢 Sewa Space</button>
-            <button type="button" onclick="openNewProductModal()" class="bg-emerald-500 text-slate-950 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl cursor-pointer">+ Jual</button>
+            <button type="button" onclick="openModal('new-product-modal')" class="bg-emerald-500 text-slate-950 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl cursor-pointer">+ Jual</button>
           </div>
         </div>
-        <div id="ad-quota-banner" class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-300 flex items-center justify-between">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-300 flex items-center justify-between">
           <span>Kuota Tayang Produk Anda:</span>
           <span id="my-ad-slots" class="font-extrabold text-emerald-400">1 Slot Aktif</span>
         </div>
@@ -110,7 +104,6 @@
         </div>
         <div id="channel-list" class="space-y-2.5"></div>
 
-        <!-- BOT OTOMATIS PIN -->
         <div class="bg-slate-900 border border-indigo-500/30 rounded-2xl p-3.5 space-y-2.5">
           <div class="flex items-center justify-between">
             <div>
@@ -123,7 +116,7 @@
         </div>
       </section>
 
-      <!-- TAB 4: BRANKAS AES-256 -->
+      <!-- TAB 4: BRANKAS -->
       <section id="tab-brankas" class="hidden flex-1 min-h-0 flex-col overflow-y-auto p-4 space-y-3">
         <div class="bg-slate-900 border border-emerald-500/30 rounded-2xl p-4 space-y-3">
           <div class="flex items-center space-x-2">
@@ -142,7 +135,7 @@
         <div id="vault-list" class="space-y-2"></div>
       </section>
 
-      <!-- TAB 5: PRIVASI, NADA NOTIFIKASI & ADMIN -->
+      <!-- TAB 5: PRIVASI -->
       <section id="tab-privasi" class="hidden flex-1 min-h-0 flex-col overflow-y-auto p-4 space-y-3 pb-6">
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
           <h2 class="text-sm font-extrabold text-white">🛡️ Profil & Identitas PIN Permanen</h2>
@@ -155,59 +148,53 @@
           <button type="button" onclick="saveMyProfile()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">💾 Simpan Profil</button>
         </div>
 
-        <!-- PENGATURAN SUARA & NOTIFIKASI -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
           <div class="flex items-center justify-between">
             <h3 class="text-xs font-extrabold text-white">🔔 Pengaturan Suara & Notifikasi</h3>
-            <button type="button" onclick="requestSystemNotificationPermission()" class="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer">Aktifkan Notifikasi</button>
+            <button type="button" onclick="requestNotifPerm()" class="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer">Aktifkan Notifikasi</button>
           </div>
           <div class="grid grid-cols-1 gap-2 text-xs">
             <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
               <span class="text-slate-300">Nada Pesan & PING</span>
               <div class="flex items-center space-x-1">
-                <select id="tone-msg-select" onchange="saveNotificationTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
+                <select id="tone-msg-select" onchange="saveTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
                   <option value="crystal">Ting Kristal</option>
                   <option value="beep">Beep Modern</option>
-                  <option value="chime">Chime Lembut</option>
                   <option value="silent">Hening</option>
                 </select>
-                <button type="button" onclick="previewTone('msg')" class="bg-slate-800 px-2 py-1 rounded-lg text-[10px] cursor-pointer">▶</button>
+                <button type="button" onclick="playTone('msg')" class="bg-slate-800 px-2 py-1 rounded-lg text-[10px] cursor-pointer">▶</button>
               </div>
             </div>
             <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
               <span class="text-slate-300">Nada Voice Call</span>
               <div class="flex items-center space-x-1">
-                <select id="tone-voice-select" onchange="saveNotificationTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
+                <select id="tone-voice-select" onchange="saveTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
                   <option value="classic">Klasik Retro</option>
-                  <option value="digital">Melodi Digital</option>
                   <option value="pulse">Pulse Lembut</option>
                   <option value="silent">Hening</option>
                 </select>
-                <button type="button" onclick="previewTone('voice')" class="bg-slate-800 px-2 py-1 rounded-lg text-[10px] cursor-pointer">▶</button>
+                <button type="button" onclick="playTone('voice')" class="bg-slate-800 px-2 py-1 rounded-lg text-[10px] cursor-pointer">▶</button>
               </div>
             </div>
             <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
               <span class="text-slate-300">Nada Video Call</span>
               <div class="flex items-center space-x-1">
-                <select id="tone-video-select" onchange="saveNotificationTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
+                <select id="tone-video-select" onchange="saveTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
                   <option value="harmony">Harmoni Kristal</option>
                   <option value="classic">Klasik Retro</option>
-                  <option value="pulse">Pulse Cepat</option>
                   <option value="silent">Hening</option>
                 </select>
-                <button type="button" onclick="previewTone('video')" class="bg-slate-800 px-2 py-1 rounded-lg text-[10px] cursor-pointer">▶</button>
+                <button type="button" onclick="playTone('video')" class="bg-slate-800 px-2 py-1 rounded-lg text-[10px] cursor-pointer">▶</button>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 12-WORD SEED & PINDAH HP -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
           <div class="text-xs font-bold text-amber-400">🔑 12-Word Recovery Seed (Pindah HP)</div>
-          <p id="privacy-recovery-seed" class="text-[11px] font-mono bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-slate-300 select-all">langit cahaya pusaka abadi elang nadi lestari perisai jejak sinar embun rajawali</p>
-          <div class="grid grid-cols-3 gap-1.5 pt-1">
-            <button type="button" onclick="copyRecoverySeed()" class="bg-slate-800 hover:bg-slate-700 text-[11px] font-bold py-2 rounded-xl cursor-pointer">📋 Salin</button>
-            <button type="button" onclick="syncAccountNowToCloud()" class="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold py-2 rounded-xl cursor-pointer">☁️ Cadangkan</button>
+          <p id="privacy-recovery-seed" class="text-[11px] font-mono bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-slate-300 select-all"></p>
+          <div class="grid grid-cols-2 gap-1.5 pt-1">
+            <button type="button" onclick="copyText(state.recoverySeed, 'Seed disalin!')" class="bg-slate-800 hover:bg-slate-700 text-[11px] font-bold py-2 rounded-xl cursor-pointer">📋 Salin Seed</button>
             <button type="button" onclick="openModal('recover-modal')" class="bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold py-2 rounded-xl cursor-pointer">📲 Pindah HP</button>
           </div>
         </div>
@@ -234,46 +221,41 @@
           </div>
         </div>
 
-        <!-- PESAN DI RUANG OBROLAN -->
         <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
 
-        <!-- BILAH BALAS PESAN -->
         <div id="reply-preview-bar" class="hidden px-3 py-1.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-[11px]">
           <span id="reply-preview-text" class="text-slate-300 truncate">Membalas pesan...</span>
           <button type="button" onclick="cancelReply()" class="text-rose-400 font-bold ml-2 cursor-pointer">✕</button>
         </div>
 
-        <!-- LACI LAMPIRAN + -->
         <div id="attach-drawer" class="hidden px-3 py-2 bg-slate-900 border-t border-slate-800 grid grid-cols-5 gap-1.5 text-center text-[10px]">
           <button type="button" onclick="openLiveCameraModal()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
             <span class="text-sm">📸</span><span>Kamera</span>
           </button>
           <label class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
             <span class="text-sm">🖼️</span><span>Galeri</span>
-            <input type="file" accept="image/*" class="hidden" onchange="sendMediaMessage(event, 'image')" />
+            <input type="file" accept="image/*" class="hidden" onchange="sendMediaFile(event, 'image')" />
           </label>
           <label class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
             <span class="text-sm">🎬</span><span>Video</span>
-            <input type="file" accept="video/*" class="hidden" onchange="sendMediaMessage(event, 'video')" />
+            <input type="file" accept="video/*" class="hidden" onchange="sendMediaFile(event, 'video')" />
           </label>
           <label class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
             <span class="text-sm">📄</span><span>File</span>
-            <input type="file" class="hidden" onchange="sendMediaMessage(event, 'file')" />
+            <input type="file" class="hidden" onchange="sendMediaFile(event, 'file')" />
           </label>
           <button type="button" onclick="toggleStickerDrawer()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
             <span class="text-sm">😊</span><span>Stiker</span>
           </button>
         </div>
 
-        <!-- LACI STIKER -->
         <div id="sticker-drawer" class="hidden px-3 py-2 bg-slate-900 border-t border-slate-800 grid grid-cols-4 gap-2 max-h-36 overflow-y-auto"></div>
 
-        <!-- INPUT PESAN + VOICE NOTE -->
-        <form id="chat-send-form" onsubmit="handleSendMessage(event)" class="p-2 bg-slate-900 border-t border-slate-800 flex items-center space-x-1.5 shrink-0">
+        <form onsubmit="sendTextMessage(event)" class="p-2 bg-slate-900 border-t border-slate-800 flex items-center space-x-1.5 shrink-0">
           <button type="button" onclick="toggleAttachDrawer()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-base flex items-center justify-center shrink-0 cursor-pointer">+</button>
-          <button id="btn-voice-note" type="button" onclick="toggleVoiceNoteRecord()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center justify-center shrink-0 cursor-pointer">🎙️</button>
+          <button id="btn-voice-note" type="button" onclick="toggleVoiceNote()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center justify-center shrink-0 cursor-pointer">🎙️</button>
           <input id="chat-input" type="text" autocomplete="off" placeholder="Ketik pesan..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 min-w-0" />
-          <button id="btn-send-chat" type="submit" onclick="handleSendMessage(event)" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shrink-0 cursor-pointer">➤</button>
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shrink-0 cursor-pointer">➤</button>
         </form>
       </div>
 
@@ -305,7 +287,7 @@
 
   </div>
 
-  <!-- MODAL 1: TAMBAH KONTAK PIN (+ PIN) -->
+  <!-- MODAL TAMBAH KONTAK PIN -->
   <div id="add-pin-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-4">
       <div class="flex items-center justify-between">
@@ -327,13 +309,34 @@
         </div>
         <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">✓ Simpan Kontak PIN</button>
       </form>
-      <div id="panel-add-pin-qr" class="hidden">
-        <div id="qr-scanner-box"></div>
+      <div id="panel-add-pin-qr" class="hidden space-y-2.5">
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="startQrCameraScan()" class="py-2 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs cursor-pointer">📷 Buka Kamera</button>
+          <label class="py-2 rounded-xl bg-slate-800 text-white font-bold text-xs text-center cursor-pointer">
+            🖼️ Pilih Gambar QR
+            <input type="file" accept="image/*" class="hidden" onchange="scanQrFromImageFile(event)" />
+          </label>
+        </div>
+        <video id="qr-cam-preview" autoplay playsinline class="hidden w-full h-48 rounded-2xl bg-black object-cover"></video>
+        <p id="qr-scan-status" class="text-[11px] text-slate-400 text-center">Pindai QR PIN teman lewat kamera atau unggah gambar QR.</p>
       </div>
     </div>
   </div>
 
-  <!-- MODAL 2: BUAT GRUP BARU (+ GRUP) -->
+  <!-- MODAL QR PIN SAYA -->
+  <div id="qr-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-xs p-5 text-center space-y-3">
+      <h3 class="text-sm font-extrabold text-white">Identitas QR PIN Anda</h3>
+      <div id="qr-canvas-box" class="bg-white p-4 rounded-2xl flex items-center justify-center mx-auto w-fit"></div>
+      <div id="qr-pin-text" class="font-mono text-sm font-black text-emerald-400"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="downloadMyQrPng()" class="bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">⬇ Simpan QR</button>
+        <button type="button" onclick="closeModal('qr-modal')" class="bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl cursor-pointer">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL BUAT GRUP -->
   <div id="new-group-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -341,53 +344,34 @@
         <button type="button" onclick="closeModal('new-group-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
       <form onsubmit="createNewGroup(event)" class="space-y-3">
-        <div>
-          <label class="block text-[11px] text-slate-400 mb-1">Nama Grup *</label>
-          <input id="new-group-name" type="text" required placeholder="Contoh: Tim Bisnis PingMe" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-        </div>
+        <input id="new-group-name" type="text" required placeholder="Nama Grup *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
         <div>
           <label class="block text-[11px] text-slate-400 mb-1">Logo Grup (Opsional)</label>
           <input id="new-group-logo" type="file" accept="image/*" class="text-xs text-slate-300" />
         </div>
-        <div>
-          <label class="block text-[11px] text-slate-400 mb-1">Pilih Anggota dari Kontak PIN</label>
-          <div id="group-member-checkboxes" class="max-h-32 overflow-y-auto space-y-1 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs"></div>
-        </div>
-        <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">🚀 Buat Grup Sekarang</button>
+        <div id="group-member-checkboxes" class="max-h-32 overflow-y-auto space-y-1 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs"></div>
+        <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">🚀 Buat Grup Sekarang</button>
       </form>
     </div>
   </div>
 
-  <!-- MODAL 3: KELOLA GRUP -->
+  <!-- MODAL KELOLA GRUP -->
   <div id="group-manage-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-extrabold text-white">👥 Kelola Anggota & Logo Grup</h3>
         <button type="button" onclick="closeModal('group-manage-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
-      <div class="space-y-2 text-xs">
-        <label class="block text-[11px] text-slate-400">Ganti Logo Grup</label>
-        <input type="file" accept="image/*" onchange="updateGroupLogo(event)" class="text-xs text-slate-300" />
-        <div class="flex space-x-1.5 pt-1">
-          <input id="add-member-pin-input" type="text" placeholder="Tambah PIN Anggota..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
-          <button type="button" onclick="addMemberToActiveGroup()" class="bg-emerald-500 text-slate-950 font-extrabold px-3 py-2 rounded-xl cursor-pointer">+ Tambah</button>
-        </div>
-        <div id="active-group-members-list" class="max-h-36 overflow-y-auto space-y-1.5 bg-slate-950 p-2.5 rounded-xl border border-slate-800"></div>
+      <input type="file" accept="image/*" onchange="updateGroupLogo(event)" class="text-xs text-slate-300" />
+      <div class="flex space-x-1.5">
+        <input id="add-member-pin-input" type="text" placeholder="Tambah PIN Anggota..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+        <button type="button" onclick="addMemberToActiveGroup()" class="bg-emerald-500 text-slate-950 font-extrabold px-3 py-2 rounded-xl text-xs cursor-pointer">+ Tambah</button>
       </div>
+      <div id="active-group-members-list" class="max-h-36 overflow-y-auto space-y-1 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs"></div>
     </div>
   </div>
 
-  <!-- MODAL 4: QR PIN SAYA -->
-  <div id="qr-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-xs p-5 text-center space-y-3">
-      <h3 class="text-sm font-extrabold text-white">Identitas QR PIN Anda</h3>
-      <div id="qr-code-display" class="bg-white p-4 rounded-2xl"></div>
-      <p class="text-[11px] text-slate-400">Tunjukkan QR ini agar orang lain dapat mengundang PIN Anda tanpa nomor HP.</p>
-      <button type="button" onclick="closeModal('qr-modal')" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs py-2.5 rounded-xl cursor-pointer">Tutup</button>
-    </div>
-  </div>
-
-  <!-- MODAL 5: BUAT STATUS 24 JAM -->
+  <!-- MODAL STATUS -->
   <div id="status-creator-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -395,27 +379,20 @@
         <button type="button" onclick="closeModal('status-creator-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
       <form onsubmit="publishStatus(event)" class="space-y-3">
-        <textarea id="status-text-input" rows="3" required placeholder="Tulis kabar atau update hari ini..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white"></textarea>
-        <div>
-          <label class="block text-[11px] text-slate-400 mb-1">Foto Status (Opsional)</label>
-          <input id="status-img-input" type="file" accept="image/*" class="text-xs text-slate-300" />
-        </div>
-        <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">📤 Bagikan Status</button>
+        <textarea id="status-text-input" rows="3" required placeholder="Tulis kabar hari ini..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white"></textarea>
+        <input id="status-img-input" type="file" accept="image/*" class="text-xs text-slate-300" />
+        <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">📤 Bagikan Status</button>
       </form>
     </div>
   </div>
 
-  <!-- MODAL 6: VIEWER STATUS -->
   <div id="status-viewer-modal" class="hidden fixed inset-0 bg-black/95 z-50 flex-col justify-between p-5">
     <div class="flex items-center justify-between">
-      <div>
-        <div id="viewer-status-author" class="text-sm font-extrabold text-white">Nama</div>
-        <div id="viewer-status-time" class="text-[11px] text-slate-400">Aktif 24 Jam</div>
-      </div>
+      <div id="viewer-status-author" class="text-sm font-extrabold text-white">Nama</div>
       <button type="button" onclick="closeModal('status-viewer-modal')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">✕ Tutup</button>
     </div>
     <div class="my-auto text-center space-y-3">
-      <img id="viewer-status-img" src="" alt="" class="hidden max-h-80 mx-auto rounded-2xl object-contain" />
+      <img id="viewer-status-img" src="" class="hidden max-h-80 mx-auto rounded-2xl object-contain" />
       <p id="viewer-status-text" class="text-base font-bold text-white px-4"></p>
     </div>
     <form onsubmit="replyToCurrentStatus(event)" class="flex space-x-2">
@@ -424,7 +401,7 @@
     </form>
   </div>
 
-  <!-- MODAL 7: IMAGE LIGHTBOX VIEWER -->
+  <!-- LIGHTBOX GAMBAR -->
   <div id="image-viewer-modal" class="hidden fixed inset-0 bg-black/95 z-[60] flex-col justify-between p-4">
     <div class="flex items-center justify-between">
       <span class="text-xs font-bold text-slate-300">Pratinjau Gambar</span>
@@ -436,17 +413,17 @@
     <img id="lightbox-img" src="" class="max-h-[82vh] max-w-full mx-auto my-auto rounded-xl object-contain" />
   </div>
 
-  <!-- MODAL 8: KAMERA LANGSUNG -->
+  <!-- KAMERA LANGSUNG -->
   <div id="live-camera-modal" class="hidden fixed inset-0 bg-black/95 z-50 flex-col justify-between p-4">
     <div class="flex items-center justify-between">
-      <span class="text-xs font-extrabold text-white">📸 Kamera Langsung PingMe</span>
+      <span class="text-xs font-extrabold text-white">📸 Kamera Langsung</span>
       <button type="button" onclick="closeLiveCameraModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">✕ Tutup</button>
     </div>
     <video id="live-cam-video" autoplay playsinline class="w-full max-h-[65vh] rounded-2xl bg-black object-cover my-auto"></video>
     <button type="button" onclick="captureAndSendLivePhoto()" class="w-full bg-emerald-500 text-slate-950 font-black text-sm py-3 rounded-2xl cursor-pointer">📸 Jepret & Kirim Foto</button>
   </div>
 
-  <!-- MODAL 9: VOICE & VIDEO CALL -->
+  <!-- CALL & VIDEO CALL -->
   <div id="call-modal" class="hidden fixed inset-0 bg-slate-950/95 z-50 flex-col justify-between p-6 text-center">
     <div class="space-y-1 pt-4">
       <div id="call-mode-badge" class="text-[11px] font-bold text-emerald-400 uppercase tracking-widest">VOICE CALL TERENKRIPSI</div>
@@ -459,12 +436,12 @@
       <audio id="call-remote-audio" autoplay playsinline></audio>
     </div>
     <div class="flex items-center justify-center space-x-3 pb-4">
-      <button id="btn-loudspeaker" type="button" onclick="toggleLoudspeaker()" class="px-3.5 py-2.5 rounded-2xl bg-slate-800 text-white text-xs font-bold cursor-pointer">🔊 Loudspeaker</button>
-      <button type="button" onclick="endActiveCall()" class="px-5 py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-black cursor-pointer">📵 Akhiri</button>
+      <button type="button" onclick="toggleLoudspeaker()" class="px-3.5 py-2.5 rounded-2xl bg-slate-800 text-white text-xs font-bold cursor-pointer">🔊 Loudspeaker</button>
+      <button type="button" onclick="rejectOrEndCall()" class="px-5 py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-black cursor-pointer">📵 Akhiri</button>
     </div>
   </div>
 
-  <!-- MODAL 10: ASISTEN AI PINGME -->
+  <!-- AI PINGME -->
   <div id="ai-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-indigo-500/40 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -472,9 +449,7 @@
         <button type="button" onclick="closeModal('ai-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
       <div id="ai-chat-box" class="h-52 overflow-y-auto bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2 text-xs">
-        <div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl">
-          Halo! Saya Asisten AI PingMe. Ada yang bisa saya bantu seputar PIN, Etalase, atau ide bisnis Anda?
-        </div>
+        <div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl">Halo! Saya Asisten AI PingMe. Ada yang bisa saya bantu?</div>
       </div>
       <form onsubmit="askPingMeAI(event)" class="flex space-x-2">
         <input id="ai-prompt-input" type="text" required placeholder="Tanya sesuatu ke AI..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
@@ -483,7 +458,7 @@
     </div>
   </div>
 
-  <!-- MODAL 11: TAMBAH PRODUK ETALASE -->
+  <!-- TAMBAH PRODUK ETALASE -->
   <div id="new-product-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -500,7 +475,7 @@
     </div>
   </div>
 
-  <!-- MODAL 12: SEWA SPACE IKLAN -->
+  <!-- SEWA SPACE IKLAN -->
   <div id="ad-rent-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3 max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between">
@@ -512,7 +487,7 @@
     </div>
   </div>
 
-  <!-- MODAL 13: ADMIN SERVER -->
+  <!-- ADMIN SERVER -->
   <div id="admin-server-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3 max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between">
@@ -524,7 +499,7 @@
     </div>
   </div>
 
-  <!-- MODAL 14: BUAT KANAL & BOT -->
+  <!-- BUAT KANAL & BOT -->
   <div id="new-channel-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -553,7 +528,7 @@
     </div>
   </div>
 
-  <!-- MODAL 15: PINDAH HP / PULIHKAN AKUN -->
+  <!-- PINDAH HP -->
   <div id="recover-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -562,23 +537,42 @@
       </div>
       <form onsubmit="recoverExistingAccount(event)" class="space-y-2.5">
         <input id="recover-pin-input" type="text" required placeholder="Masukkan PIN Lama (mis: QTXK-FSKN)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
-        <textarea id="recover-seed-input" rows="2" required placeholder="Masukkan 12-Word Recovery Seed Anda..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
-        <button type="submit" class="w-full bg-amber-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">🔑 Pulihkan Akun & Data</button>
+        <textarea id="recover-seed-input" rows="2" required placeholder="Masukkan 12-Word Recovery Seed..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
+        <button type="submit" class="w-full bg-amber-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">🔑 Pulihkan Akun</button>
       </form>
     </div>
   </div>
 
-  <!-- TOAST NOTIFIKASI -->
+  <!-- TOAST -->
   <div id="toast-box" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[70] bg-emerald-500 text-slate-950 font-extrabold text-xs px-4 py-2 rounded-full shadow-lg"></div>
 
-  <!-- SKRIP INTI TERPADU -->
+  <!-- MESIN UTAMA TUNGGAL & MANDIRI (TANPA BENTROK SKRIP EKSTERNAL) -->
   <script>
-    window.state = JSON.parse(localStorage.getItem('pingme_state_v1') || 'null') || {
-      myPin: 'H7FQ-W6MM',
-      myName: 'CEO Fresh',
+    const SB_URL = 'https://mrpplokhcoyphapawtmd.supabase.co';
+    const SB_KEY = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd';
+
+    function generatePermanentPin() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let p1 = '', p2 = '';
+      for (let i = 0; i < 4; i++) {
+        p1 += chars[Math.floor(Math.random() * chars.length)];
+        p2 += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return p1 + '-' + p2;
+    }
+
+    const savedRaw = localStorage.getItem('pingme_state_v1') || localStorage.getItem('pingme_state');
+    const savedParsed = savedRaw ? JSON.parse(savedRaw) : null;
+
+    window.state = savedParsed || {
+      myPin: generatePermanentPin(),
+      myName: 'Pengguna PingMe',
       myBio: 'Online di PingMe...',
       myPhoto: '',
+      recoverySeed: 'langit cahaya pusaka abadi elang nadi lestari perisai jejak sinar embun rajawali',
       adSlots: 1,
+      adminAccounts: [],
+      adOrders: [],
       contacts: [],
       groups: [],
       statuses: [],
@@ -588,47 +582,59 @@
       vault: [],
       tones: { msg: 'crystal', voice: 'classic', video: 'harmony' },
       activeChatId: null,
+      activeIsGroup: false,
       replyTo: null
     };
 
-    window.saveState = function () {
+    if (!window.state.myPin || window.state.myPin.includes('-')) {
+      if (!window.state.myPin || window.state.myPin === '---- ----') window.state.myPin = generatePermanentPin();
+    }
+    if (!window.state.recoverySeed) {
+      window.state.recoverySeed = 'langit cahaya pusaka abadi elang nadi lestari perisai jejak sinar embun rajawali';
+    }
+
+    function saveState() {
       try {
         localStorage.setItem('pingme_state_v1', JSON.stringify(window.state));
-        localStorage.setItem('pingme_permanent_identity', JSON.stringify({
-          pin: window.state.myPin,
-          name: window.state.myName,
-          bio: window.state.myBio,
-          photo: window.state.myPhoto
-        }));
       } catch (_) {}
-    };
+    }
 
-    window.showToast = function (msg) {
+    function showToast(msg) {
       const t = document.getElementById('toast-box');
       if (!t) return;
       t.textContent = msg;
       t.classList.remove('hidden');
       clearTimeout(window._toastTimer);
       window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
-    };
+    }
 
-    window.openModal = function (id) {
+    function copyText(txt, label) {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast(label || 'Disalin!');
+    }
+
+    function openModal(id) {
       const el = document.getElementById(id);
       if (!el) return;
       if (id === 'new-group-modal') renderGroupMemberOptions();
       el.classList.remove('hidden');
       el.style.display = 'flex';
-    };
+    }
 
-    window.closeModal = function (id) {
-      if (id === 'add-pin-modal' && window.PingMeQR) window.PingMeQR.stopCameraScan();
+    function closeModal(id) {
+      if (id === 'add-pin-modal') stopQrCameraScan();
       const el = document.getElementById(id);
       if (!el) return;
       el.classList.add('hidden');
       el.style.display = 'none';
-    };
+    }
 
-    window.switchTab = function (tabName) {
+    function switchTab(tabName) {
       ['chats', 'etalase', 'kanal', 'brankas', 'privasi'].forEach(t => {
         const sec = document.getElementById('tab-' + t);
         if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); }
@@ -641,77 +647,800 @@
           : 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer';
       });
       if (tabName === 'privasi') {
-        document.getElementById('profile-name-input').value = window.state.myName || '';
-        document.getElementById('profile-bio-input').value = window.state.myBio || '';
+        document.getElementById('profile-name-input').value = state.myName || '';
+        document.getElementById('profile-bio-input').value = state.myBio || '';
+        document.getElementById('privacy-recovery-seed').textContent = state.recoverySeed;
       }
       if (tabName === 'etalase') {
-        document.getElementById('my-ad-slots').textContent = (window.state.adSlots || 1) + ' Slot Aktif';
+        document.getElementById('my-ad-slots').textContent = (state.adSlots || 1) + ' Slot Aktif';
       }
-    };
+    }
 
-    window.copyMyPin = function () {
-      const ta = document.createElement('textarea');
-      ta.value = window.state.myPin;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-      showToast('PIN ' + window.state.myPin + ' disalin!');
-    };
+    // --- CLOUD SUPABASE DIRECT ENGINE ---
+    const seenIds = new Set(JSON.parse(localStorage.getItem('pingme_seen_ids_v2') || '[]'));
 
-    window.renderHeader = function () {
-      document.getElementById('header-name').textContent = window.state.myName || 'CEO Fresh';
-      document.getElementById('header-pin').textContent = window.state.myPin || 'H7FQ-W6MM';
-      const hAv = document.getElementById('header-avatar');
-      if (window.state.myPhoto) {
-        hAv.innerHTML = `<img src="${window.state.myPhoto}" class="w-full h-full object-cover" />`;
+    async function cloudSendRow(receiverPin, text, isPing, extraHtml) {
+      if (!receiverPin) return false;
+      try {
+        const res = await fetch(`${SB_URL}/rest/v1/messages`, {
+          method: 'POST',
+          headers: {
+            'apikey': SB_KEY,
+            'Authorization': 'Bearer ' + SB_KEY,
+            'Content-Type': 'application/json',
+            'Prefer': 'return=minimal'
+          },
+          body: JSON.stringify({
+            sender_pin: state.myPin.toUpperCase().trim(),
+            sender_name: state.myName || 'Pengguna PIN',
+            receiver_pin: receiverPin.toUpperCase().trim(),
+            text: text || '',
+            is_ping: !!isPing,
+            extra_html: extraHtml || null
+          })
+        });
+        return res.ok;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    async function pollCloudIncoming() {
+      const myPin = (state.myPin || '').toUpperCase().trim();
+      if (!myPin) return;
+      try {
+        const res = await fetch(`${SB_URL}/rest/v1/messages?receiver_pin=eq.${encodeURIComponent(myPin)}&order=created_at.asc&limit=50`, {
+          headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }
+        });
+        if (!res.ok) return;
+        const rows = await res.json();
+        let changed = false;
+
+        for (const row of rows) {
+          if (!row.id || seenIds.has(row.id)) continue;
+          seenIds.add(row.id);
+
+          const txt = row.text || '';
+          const sPin = (row.sender_pin || '').toUpperCase().trim();
+          const sName = row.sender_name || ('PIN ' + sPin);
+
+          if (txt === '__RECEIPT_READ__') {
+            const c = state.contacts.find(x => x.pin === sPin);
+            if (c) {
+              c.messages.forEach(m => { if (m.mine) m.status = '[R]'; });
+              changed = true;
+            }
+            continue;
+          }
+
+          if (txt === '__CALL_SIGNAL__' && row.extra_html) {
+            try {
+              const sig = JSON.parse(row.extra_html);
+              if (sig.action === 'invite') {
+                window._incomingCallerPin = sPin;
+                window._incomingCallMode = sig.mode || 'voice';
+                document.getElementById('incoming-call-label').textContent = `📞 ${sig.callerName || sName} (${sig.mode === 'video' ? 'Video Call' : 'Voice Call'})`;
+                document.getElementById('incoming-call-banner').classList.remove('hidden');
+                playTone(sig.mode === 'video' ? 'video' : 'voice');
+              }
+            } catch (_) {}
+            continue;
+          }
+
+          if (txt.startsWith('__')) continue;
+
+          let contact = state.contacts.find(c => c.pin === sPin);
+          if (!contact && sPin) {
+            contact = { pin: sPin, name: sName, photo: '', unread: 0, messages: [] };
+            state.contacts.unshift(contact);
+          }
+
+          if (contact) {
+            const nowStr = new Date(row.created_at || Date.now()).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            let mediaType = '', mediaUrl = '', fileName = '';
+            if (row.extra_html && row.extra_html.includes('src="')) {
+              const m = row.extra_html.match(/src="([^"]+)"/);
+              if (m) {
+                mediaUrl = m[1];
+                mediaType = row.extra_html.includes('<video') ? 'video' : (row.extra_html.includes('<audio') ? 'audio' : 'image');
+              }
+            } else if (row.extra_html && row.extra_html.includes('href="')) {
+              const m = row.extra_html.match(/href="([^"]+)"/);
+              if (m) { mediaUrl = m[1]; mediaType = 'file'; fileName = txt.replace('📄 ', ''); }
+            }
+
+            contact.messages.push({
+              sender: sName,
+              text: txt,
+              mediaType,
+              mediaUrl,
+              fileName,
+              time: nowStr,
+              mine: false
+            });
+
+            if (state.activeChatId === sPin && !state.activeIsGroup) {
+              cloudSendRow(sPin, '__RECEIPT_READ__', false, '');
+            } else {
+              contact.unread = (contact.unread || 0) + 1;
+            }
+            changed = true;
+            playTone('msg');
+          }
+        }
+
+        if (changed) {
+          localStorage.setItem('pingme_seen_ids_v2', JSON.stringify(Array.from(seenIds).slice(-300)));
+          saveState();
+          renderChatList();
+          if (state.activeChatId) renderMessages();
+          updateAppBadgeCount();
+        }
+      } catch (_) {}
+    }
+
+    function updateAppBadgeCount() {
+      const total = (state.contacts || []).reduce((acc, c) => acc + (c.unread || 0), 0);
+      if ('setAppBadge' in navigator) {
+        if (total > 0) navigator.setAppBadge(total).catch(() => {});
+        else navigator.clearAppBadge().catch(() => {});
+      }
+      document.title = total > 0 ? `(${total}) PingMe` : 'PingMe — Pesan Privat Berbasis PIN';
+    }
+
+    // --- QR CODE & SCANNER ---
+    function openQRModal() {
+      const box = document.getElementById('qr-canvas-box');
+      box.innerHTML = '';
+      document.getElementById('qr-pin-text').textContent = state.myPin;
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(box, { text: 'PINGME:' + state.myPin, width: 180, height: 180, colorDark: '#020617', colorLight: '#ffffff' });
       } else {
-        hAv.textContent = (window.state.myName || 'PM').slice(0, 2).toUpperCase();
+        box.textContent = state.myPin;
       }
-    };
+      openModal('qr-modal');
+    }
 
-    window.renderStatusBar = function () {
-      const bar = document.getElementById('status-bar');
-      if (!bar) return;
-      const now = Date.now();
-      window.state.statuses = (window.state.statuses || []).filter(s => now - (s.ts || now) < 86400000);
-      let html = `
-        <button type="button" onclick="openStatusCreator()" class="flex flex-col items-center space-y-1 shrink-0 cursor-pointer">
-          <div class="w-12 h-12 rounded-full bg-slate-800 border-2 border-dashed border-emerald-400 flex items-center justify-center text-emerald-400 font-bold text-lg">+</div>
-          <span class="text-[10px] text-slate-300 font-semibold">Status Saya</span>
-        </button>
-      `;
-      window.state.statuses.forEach((st, idx) => {
-        const ring = st.seen ? 'border-slate-600 opacity-75' : 'border-emerald-400 ring-2 ring-emerald-400/40';
-        html += `
-          <button type="button" onclick="viewStatus(${idx})" class="flex flex-col items-center space-y-1 shrink-0 cursor-pointer">
-            <div class="w-12 h-12 rounded-full bg-slate-800 border-2 ${ring} flex items-center justify-center text-xs font-extrabold text-white overflow-hidden">
-              ${st.img ? `<img src="${st.img}" class="w-full h-full object-cover" />` : (st.author || 'U').slice(0, 2).toUpperCase()}
+    function downloadMyQrPng() {
+      const canvas = document.querySelector('#qr-canvas-box canvas');
+      if (!canvas) return;
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = 'QR-PIN-' + state.myPin + '.png';
+      a.click();
+    }
+
+    function openAddPinModal() {
+      switchAddPinTab('manual');
+      openModal('add-pin-modal');
+    }
+
+    function switchAddPinTab(mode) {
+      const isQr = mode === 'qr';
+      document.getElementById('form-add-pin-manual').classList.toggle('hidden', isQr);
+      document.getElementById('panel-add-pin-qr').classList.toggle('hidden', !isQr);
+      document.getElementById('tab-pin-manual').className = !isQr ? 'py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer' : 'py-1.5 rounded-lg text-xs font-bold text-slate-400 cursor-pointer';
+      document.getElementById('tab-pin-qr').className = isQr ? 'py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer' : 'py-1.5 rounded-lg text-xs font-bold text-slate-400 cursor-pointer';
+      if (!isQr) stopQrCameraScan();
+    }
+
+    function applyScannedQrCode(rawText) {
+      const cleanPin = String(rawText || '').replace(/^PINGME:/i, '').trim().toUpperCase();
+      if (!cleanPin) return;
+      stopQrCameraScan();
+      switchAddPinTab('manual');
+      document.getElementById('new-contact-pin').value = cleanPin;
+      document.getElementById('new-contact-name').value = 'Teman ' + cleanPin.slice(0, 4);
+      document.getElementById('new-contact-name').focus();
+      showToast('✅ QR PIN terbaca: ' + cleanPin);
+    }
+
+    async function startQrCameraScan() {
+      const video = document.getElementById('qr-cam-preview');
+      const statusEl = document.getElementById('qr-scan-status');
+      try {
+        window._qrCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = window._qrCamStream;
+        video.classList.remove('hidden');
+        statusEl.textContent = 'Arahkan kamera ke kode QR PIN...';
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        window._qrScanTimer = setInterval(() => {
+          if (!video.videoWidth || typeof jsQR === 'undefined') return;
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = jsQR(imgData.data, imgData.width, imgData.height);
+          if (code && code.data) applyScannedQrCode(code.data);
+        }, 350);
+      } catch (_) {
+        statusEl.textContent = 'Kamera tidak tersedia, gunakan tombol Pilih Gambar QR.';
+      }
+    }
+
+    function stopQrCameraScan() {
+      clearInterval(window._qrScanTimer);
+      if (window._qrCamStream) {
+        window._qrCamStream.getTracks().forEach(t => t.stop());
+        window._qrCamStream = null;
+      }
+      const video = document.getElementById('qr-cam-preview');
+      if (video) video.classList.add('hidden');
+    }
+
+    function scanQrFromImageFile(e) {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      const img = new Image();
+      const r = new FileReader();
+      r.onload = () => {
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = img.width;
+          c.height = img.height;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          const imgData = ctx.getImageData(0, 0, c.width, c.height);
+          if (typeof jsQR !== 'undefined') {
+            const code = jsQR(imgData.data, imgData.width, imgData.height);
+            if (code && code.data) { applyScannedQrCode(code.data); return; }
+          }
+          showToast('⚠️ Kode QR tidak terdeteksi pada gambar.');
+        };
+        img.src = r.result;
+      };
+      r.readAsDataURL(file);
+    }
+
+    // --- KONTAK & OBROLAN ---
+    function addNewContact(e) {
+      e.preventDefault();
+      const pin = document.getElementById('new-contact-pin').value.toUpperCase().trim();
+      const name = document.getElementById('new-contact-name').value.trim() || ('PIN ' + pin);
+      if (!pin) return;
+      const ex = state.contacts.find(c => c.pin === pin);
+      if (ex) ex.name = name;
+      else state.contacts.unshift({ pin, name, photo: '', unread: 0, messages: [] });
+      saveState();
+      renderChatList();
+      closeModal('add-pin-modal');
+      document.getElementById('new-contact-pin').value = '';
+      document.getElementById('new-contact-name').value = '';
+      showToast('✅ Kontak ' + name + ' (' + pin + ') tersimpan!');
+    }
+
+    function openChatRoom(id, isGroup) {
+      state.activeChatId = id;
+      state.activeIsGroup = !!isGroup;
+      const item = isGroup ? state.groups.find(g => g.id === id) : state.contacts.find(c => c.pin === id);
+      if (!item) return;
+      if (!isGroup && item.unread > 0) cloudSendRow(item.pin, '__RECEIPT_READ__', false, '');
+      item.unread = 0;
+      saveState();
+      renderChatList();
+      updateAppBadgeCount();
+
+      document.getElementById('room-title').textContent = item.name;
+      document.getElementById('room-subtitle').textContent = isGroup ? (item.members?.length || 1) + ' Anggota' : 'PIN: ' + item.pin;
+      const rAv = document.getElementById('room-avatar');
+      rAv.innerHTML = item.photo ? `<img src="${item.photo}" class="w-full h-full object-cover" />` : (isGroup ? '👥' : item.name.slice(0, 2).toUpperCase());
+      document.getElementById('btn-manage-group').classList.toggle('hidden', !isGroup);
+      document.getElementById('chat-room-view').classList.remove('hidden');
+      renderMessages();
+    }
+
+    function closeChatRoom() {
+      state.activeChatId = null;
+      document.getElementById('chat-room-view').classList.add('hidden');
+    }
+
+    function renderMessages() {
+      const box = document.getElementById('chat-messages');
+      const item = state.activeIsGroup
+        ? state.groups.find(g => g.id === state.activeChatId)
+        : state.contacts.find(c => c.pin === state.activeChatId);
+      if (!box || !item) return;
+
+      box.innerHTML = (item.messages || []).map((m, idx) => `
+        <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
+          <div onclick="selectMsgAction(${idx})" class="max-w-[78%] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
+            ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${m.replyText}</div>` : ''}
+            ${!m.mine && state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${m.sender || 'Anggota'}</div>` : ''}
+            ${m.mediaUrl && m.mediaType === 'image' ? `<img src="${m.mediaUrl}" onclick="event.stopPropagation(); openImageLightbox('${m.mediaUrl}')" class="rounded-xl max-h-48 mb-1 cursor-zoom-in" />` : ''}
+            ${m.mediaUrl && m.mediaType === 'video' ? `<video src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="rounded-xl max-h-48 mb-1"></video>` : ''}
+            ${m.mediaUrl && m.mediaType === 'audio' ? `<audio src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="w-48 h-8 mb-1"></audio>` : ''}
+            ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${m.mediaUrl}" download="${m.fileName || 'dokumen'}" onclick="event.stopPropagation()" class="block underline font-bold mb-1">📄 Unduh ${m.fileName || 'Dokumen'}</a>` : ''}
+            <div>${m.text || ''}</div>
+            <div class="text-[9px] opacity-75 text-right mt-1">${m.time || ''} ${m.mine ? (m.status || '[D]') : ''}</div>
+          </div>
+        </div>
+      `).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendTextMessage(e) {
+      if (e) e.preventDefault();
+      const input = document.getElementById('chat-input');
+      const text = (input?.value || '').trim();
+      if (!text || !state.activeChatId) return;
+
+      const item = state.activeIsGroup
+        ? state.groups.find(g => g.id === state.activeChatId)
+        : state.contacts.find(c => c.pin === state.activeChatId);
+      if (!item) return;
+
+      const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      const msgObj = { sender: state.myName, text, replyText: state.replyTo || '', time: nowStr, mine: true, status: '⏳' };
+      item.messages.push(msgObj);
+      input.value = '';
+      cancelReply();
+      saveState();
+      renderMessages();
+      renderChatList();
+
+      let ok = false;
+      if (state.activeIsGroup) {
+        const targets = (item.members || []).filter(p => p && p !== state.myPin);
+        for (const tPin of targets) {
+          if (await cloudSendRow(tPin, `[GRUP:${item.name}] ${text}`, false, '')) ok = true;
+        }
+        if (!targets.length) ok = true;
+      } else {
+        ok = await cloudSendRow(item.pin, text, text.includes('PING!!!'), '');
+      }
+
+      msgObj.status = ok ? '[D]' : '✗ Gagal';
+      if (!ok) showToast('⚠️ Gagal mengirim pesan ke server.');
+      saveState();
+      renderMessages();
+      renderChatList();
+    }
+
+    function sendPingAlert() {
+      document.getElementById('chat-input').value = '🚨 PING!!!';
+      sendTextMessage();
+    }
+
+    function sendMediaFile(e, type) {
+      const file = e.target?.files?.[0];
+      if (!file || !state.activeChatId) return;
+      const item = state.activeIsGroup
+        ? state.groups.find(g => g.id === state.activeChatId)
+        : state.contacts.find(c => c.pin === state.activeChatId);
+      if (!item) return;
+
+      document.getElementById('attach-drawer').classList.add('hidden');
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const url = reader.result;
+        const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        const label = type === 'image' ? '🖼️ Foto' : (type === 'video' ? '🎬 Video: ' + file.name : '📄 ' + file.name);
+        const msgObj = { sender: state.myName, text: label, mediaType: type, mediaUrl: url, fileName: file.name, time: nowStr, mine: true, status: '⏳' };
+        item.messages.push(msgObj);
+        saveState();
+        renderMessages();
+
+        const extraHtml = type === 'image'
+          ? `<img src="${url}" />`
+          : (type === 'video' ? `<video src="${url}" controls></video>` : `<a href="${url}" download="${file.name}">${file.name}</a>`);
+        const ok = !state.activeIsGroup ? await cloudSendRow(item.pin, label, false, extraHtml) : true;
+        msgObj.status = ok ? '[D]' : '✗ Gagal';
+        saveState();
+        renderMessages();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // --- ADMIN SERVER & REKENING ---
+    function openAdminServerModal() {
+      renderAdminUI();
+      openModal('admin-server-modal');
+    }
+
+    function renderAdminUI() {
+      const box = document.getElementById('admin-server-content');
+      const accs = state.adminAccounts || [];
+      box.innerHTML = `
+        <form onsubmit="addAdminBankAccount(event)" class="space-y-2 bg-slate-950 p-3 rounded-2xl border border-slate-800">
+          <div class="font-bold text-white">Tambah Rekening Pembayaran Iklan</div>
+          <input id="adm-bank-name" type="text" required placeholder="Bank / E-Wallet (mis: BCA / DANA)" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+          <input id="adm-bank-num" type="text" required placeholder="Nomor Rekening *" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+          <input id="adm-bank-owner" type="text" required placeholder="Atas Nama *" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+          <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2 rounded-xl cursor-pointer">+ Simpan Rekening</button>
+        </form>
+        <div class="space-y-1.5">
+          <div class="font-bold text-slate-300">Daftar Rekening Aktif (${accs.length})</div>
+          ${accs.length ? accs.map((a, i) => `
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between">
+              <div><div class="font-bold text-emerald-400">${a.bank} — ${a.number}</div><div class="text-[11px] text-slate-400">a.n. ${a.owner}</div></div>
+              <button type="button" onclick="deleteAdminBankAccount(${i})" class="text-rose-400 font-bold cursor-pointer">🗑️</button>
             </div>
-            <span class="text-[10px] text-slate-200 font-semibold max-w-[56px] truncate">${st.author || 'Teman'}</span>
-          </button>
-        `;
+          `).join('') : '<div class="text-slate-500 text-[11px]">Belum ada rekening tersimpan.</div>'}
+        </div>
+      `;
+    }
+
+    function addAdminBankAccount(e) {
+      e.preventDefault();
+      if (!Array.isArray(state.adminAccounts)) state.adminAccounts = [];
+      state.adminAccounts.push({
+        bank: document.getElementById('adm-bank-name').value.trim(),
+        number: document.getElementById('adm-bank-num').value.trim(),
+        owner: document.getElementById('adm-bank-owner').value.trim()
+      });
+      saveState();
+      renderAdminUI();
+      showToast('Rekening disimpan!');
+    }
+
+    function deleteAdminBankAccount(i) {
+      state.adminAccounts.splice(i, 1);
+      saveState();
+      renderAdminUI();
+    }
+
+    function openAdRentModal() {
+      const accs = state.adminAccounts || [];
+      document.getElementById('ad-rent-content').innerHTML = `
+        <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 space-y-1.5">
+          <div class="font-bold text-amber-400">Transfer Biaya Sewa Slot (Rp 50.000 / 30 Hari):</div>
+          ${accs.length ? accs.map(a => `<div class="font-mono text-white">• ${a.bank}: ${a.number} (a.n. ${a.owner})</div>`).join('') : '<div class="text-slate-400">Hubungi Admin PIN untuk nomor rekening tujuan.</div>'}
+        </div>
+        <button type="button" onclick="activateDemoSlot()" class="w-full bg-amber-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">✓ Konfirmasi Pembayaran & Tambah +1 Slot</button>
+      `;
+      openModal('ad-rent-modal');
+    }
+
+    function activateDemoSlot() {
+      state.adSlots = (state.adSlots || 1) + 1;
+      saveState();
+      document.getElementById('my-ad-slots').textContent = state.adSlots + ' Slot Aktif';
+      closeModal('ad-rent-modal');
+      showToast('Kuota Etalase bertambah menjadi ' + state.adSlots + ' Slot!');
+    }
+
+    // --- FITUR PENDUKUNG LAINNYA ---
+    function selectMsgAction(idx) {
+      const item = state.activeIsGroup ? state.groups.find(g => g.id === state.activeChatId) : state.contacts.find(c => c.pin === state.activeChatId);
+      if (!item || !item.messages[idx]) return;
+      state.replyTo = item.messages[idx].text || item.messages[idx].fileName || 'Media';
+      document.getElementById('reply-preview-text').textContent = '↩ Membalas: ' + state.replyTo;
+      document.getElementById('reply-preview-bar').classList.remove('hidden');
+      document.getElementById('chat-input').focus();
+    }
+
+    function cancelReply() {
+      state.replyTo = null;
+      document.getElementById('reply-preview-bar').classList.add('hidden');
+    }
+
+    function toggleAttachDrawer() { document.getElementById('attach-drawer').classList.toggle('hidden'); }
+    function toggleStickerDrawer() {
+      const box = document.getElementById('sticker-drawer');
+      box.classList.toggle('hidden');
+      const stickers = ['🤖 Halo PIN!', '🚨 PING!!!', '👍 Siap Bos!', '🚀 OTW Nih', '🤝 Deal PIN!', '😂 Wkwk', '🔥 Mantap', '☕ Ngopi'];
+      box.innerHTML = stickers.map(s => `<button type="button" onclick="sendSticker('${s}')" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-white cursor-pointer">${s}</button>`).join('');
+    }
+    function sendSticker(s) {
+      document.getElementById('sticker-drawer').classList.add('hidden');
+      document.getElementById('attach-drawer').classList.add('hidden');
+      document.getElementById('chat-input').value = s;
+      sendTextMessage();
+    }
+
+    function openImageLightbox(src) {
+      document.getElementById('lightbox-img').src = src;
+      document.getElementById('lightbox-download-btn').href = src;
+      openModal('image-viewer-modal');
+    }
+
+    async function openLiveCameraModal() {
+      openModal('live-camera-modal');
+      try {
+        window._liveCamStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        document.getElementById('live-cam-video').srcObject = window._liveCamStream;
+      } catch (_) { showToast('Izin kamera belum aktif.'); }
+    }
+
+    function closeLiveCameraModal() {
+      if (window._liveCamStream) { window._liveCamStream.getTracks().forEach(t => t.stop()); window._liveCamStream = null; }
+      closeModal('live-camera-modal');
+    }
+
+    async function captureAndSendLivePhoto() {
+      const v = document.getElementById('live-cam-video');
+      if (!v || !v.videoWidth) return;
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0);
+      const dataUrl = c.toDataURL('image/jpeg', 0.85);
+      closeLiveCameraModal();
+      const item = state.activeIsGroup ? state.groups.find(g => g.id === state.activeChatId) : state.contacts.find(c => c.pin === state.activeChatId);
+      if (!item) return;
+      const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      item.messages.push({ sender: state.myName, text: '📸 Foto Kamera', mediaType: 'image', mediaUrl: dataUrl, time: nowStr, mine: true, status: '[D]' });
+      saveState();
+      renderMessages();
+      if (!state.activeIsGroup) await cloudSendRow(item.pin, '📸 Foto Kamera', false, `<img src="${dataUrl}" />`);
+    }
+
+    async function toggleVoiceNote() {
+      const btn = document.getElementById('btn-voice-note');
+      if (window._vnRec && window._vnRec.state === 'recording') { window._vnRec.stop(); btn.classList.remove('bg-rose-600'); return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const chunks = [];
+        const rec = new MediaRecorder(stream);
+        window._vnRec = rec;
+        rec.ondataavailable = e => chunks.push(e.data);
+        rec.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          const r = new FileReader();
+          r.onload = async () => {
+            const item = state.activeIsGroup ? state.groups.find(g => g.id === state.activeChatId) : state.contacts.find(c => c.pin === state.activeChatId);
+            if (!item) return;
+            const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            item.messages.push({ sender: state.myName, text: '🎙️ Voice Note', mediaType: 'audio', mediaUrl: r.result, time: nowStr, mine: true, status: '[D]' });
+            saveState();
+            renderMessages();
+            if (!state.activeIsGroup) await cloudSendRow(item.pin, '🎙️ Voice Note', false, `<audio src="${r.result}" controls></audio>`);
+          };
+          r.readAsDataURL(new Blob(chunks, { type: 'audio/webm' }));
+        };
+        rec.start();
+        btn.classList.add('bg-rose-600');
+        showToast('🎙️ Merekam... Tekan lagi untuk kirim.');
+      } catch (_) { showToast('Izin mikrofon diperlukan.'); }
+    }
+
+    async function startCall(mode) {
+      const item = state.contacts.find(c => c.pin === state.activeChatId);
+      document.getElementById('call-peer-name').textContent = item ? item.name : 'Kontak PIN';
+      document.getElementById('call-mode-badge').textContent = mode === 'video' ? 'VIDEO CALL TERENKRIPSI' : 'VOICE CALL TERENKRIPSI';
+      openModal('call-modal');
+      if (item) await cloudSendRow(item.pin, '__CALL_SIGNAL__', false, JSON.stringify({ action: 'invite', mode, callerName: state.myName }));
+      try {
+        window._callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' });
+        if (mode === 'video') document.getElementById('call-local-video').srcObject = window._callStream;
+      } catch (_) {}
+    }
+
+    function acceptIncomingCall() {
+      document.getElementById('incoming-call-banner').classList.add('hidden');
+      startCall(window._incomingCallMode || 'voice');
+    }
+
+    function rejectOrEndCall() {
+      if (window._callStream) { window._callStream.getTracks().forEach(t => t.stop()); window._callStream = null; }
+      document.getElementById('incoming-call-banner').classList.add('hidden');
+      closeModal('call-modal');
+    }
+
+    function toggleLoudspeaker() { showToast('🔊 Loudspeaker Aktif (Volume Maksimal)'); }
+
+    function openNewGroupModal() { openModal('new-group-modal'); }
+    function renderGroupMemberOptions() {
+      const box = document.getElementById('group-member-checkboxes');
+      box.innerHTML = state.contacts.length
+        ? state.contacts.map(c => `<label class="flex items-center space-x-2 py-1 cursor-pointer"><input type="checkbox" value="${c.pin}" class="grp-chk accent-emerald-500" /><span>${c.name} (${c.pin})</span></label>`).join('')
+        : '<div class="text-slate-500">Tambahkan kontak PIN dulu untuk dipilih ke grup.</div>';
+    }
+
+    function createNewGroup(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-group-name').value.trim();
+      const members = Array.from(document.querySelectorAll('.grp-chk:checked')).map(x => x.value);
+      const file = document.getElementById('new-group-logo')?.files?.[0];
+      const done = (photo) => {
+        state.groups.unshift({ id: 'GRP-' + Math.random().toString(36).slice(2, 7).toUpperCase(), name, photo: photo || '', members: [state.myPin, ...members], unread: 0, messages: [{ sender: 'Sistem', text: 'Grup "' + name + '" dibuat.', time: 'Baru saja', mine: false }] });
+        saveState();
+        renderChatList();
+        closeModal('new-group-modal');
+        showToast('Grup "' + name + '" dibuat!');
+      };
+      if (file) { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(file); } else done('');
+    }
+
+    function openGroupManageModal() {
+      const grp = state.groups.find(g => g.id === state.activeChatId);
+      if (!grp) return;
+      document.getElementById('active-group-members-list').innerHTML = (grp.members || []).map(m => `<div class="font-mono text-slate-300">• ${m}</div>`).join('');
+      openModal('group-manage-modal');
+    }
+
+    function addMemberToActiveGroup() {
+      const grp = state.groups.find(g => g.id === state.activeChatId);
+      const pin = document.getElementById('add-member-pin-input').value.toUpperCase().trim();
+      if (!grp || !pin) return;
+      if (!grp.members.includes(pin)) grp.members.push(pin);
+      saveState();
+      openGroupManageModal();
+      document.getElementById('add-member-pin-input').value = '';
+    }
+
+    function updateGroupLogo(e) {
+      const grp = state.groups.find(g => g.id === state.activeChatId);
+      const f = e.target?.files?.[0];
+      if (!grp || !f) return;
+      const r = new FileReader();
+      r.onload = () => { grp.photo = r.result; saveState(); renderChatList(); openChatRoom(grp.id, true); };
+      r.readAsDataURL(f);
+    }
+
+    function publishStatus(e) {
+      e.preventDefault();
+      const text = document.getElementById('status-text-input').value.trim();
+      const file = document.getElementById('status-img-input')?.files?.[0];
+      const done = (img) => {
+        state.statuses.unshift({ author: state.myName, pin: state.myPin, text, img: img || '', ts: Date.now(), seen: false });
+        saveState();
+        renderStatusBar();
+        closeModal('status-creator-modal');
+        document.getElementById('status-text-input').value = '';
+        showToast('Status 24 Jam diterbitkan!');
+      };
+      if (file) { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(file); } else done('');
+    }
+
+    function viewStatus(idx) {
+      const st = state.statuses[idx];
+      if (!st) return;
+      st.seen = true;
+      saveState();
+      renderStatusBar();
+      document.getElementById('viewer-status-author').textContent = st.author;
+      document.getElementById('viewer-status-text').textContent = st.text;
+      const img = document.getElementById('viewer-status-img');
+      if (st.img) { img.src = st.img; img.classList.remove('hidden'); } else img.classList.add('hidden');
+      openModal('status-viewer-modal');
+    }
+
+    function replyToCurrentStatus(e) {
+      e.preventDefault();
+      document.getElementById('status-reply-input').value = '';
+      closeModal('status-viewer-modal');
+      showToast('Balasan status terkirim!');
+    }
+
+    function publishProduct(e) {
+      e.preventDefault();
+      const title = document.getElementById('prod-title').value.trim();
+      const price = document.getElementById('prod-price').value.trim();
+      const desc = document.getElementById('prod-desc').value.trim();
+      const file = document.getElementById('prod-img')?.files?.[0];
+      const done = (img) => {
+        state.etalase.unshift({ title, price, desc, img: img || '', sellerName: state.myName, sellerPin: state.myPin });
+        saveState();
+        renderEtalase();
+        closeModal('new-product-modal');
+        showToast('Produk tayang di Etalase!');
+      };
+      if (file) { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(file); } else done('');
+    }
+
+    function createChannel(e) {
+      e.preventDefault();
+      state.channels.unshift({ id: 'ch-' + Date.now(), name: document.getElementById('chan-name').value.trim(), desc: document.getElementById('chan-desc').value.trim(), subs: 1 });
+      saveState();
+      renderChannels();
+      closeModal('new-channel-modal');
+    }
+
+    function createBotRule(e) {
+      e.preventDefault();
+      state.bots.unshift({ keyword: document.getElementById('bot-keyword').value.trim().toLowerCase(), reply: document.getElementById('bot-reply').value.trim() });
+      saveState();
+      renderBots();
+      closeModal('new-bot-modal');
+    }
+
+    function deleteBotRule(i) { state.bots.splice(i, 1); saveState(); renderBots(); }
+
+    function addVaultItem(e) {
+      e.preventDefault();
+      state.vault.unshift({ title: document.getElementById('vault-title').value.trim(), secret: document.getElementById('vault-secret').value.trim() });
+      saveState();
+      renderVault();
+      document.getElementById('vault-title').value = '';
+      document.getElementById('vault-secret').value = '';
+      showToast('Catatan tersimpan di Brankas!');
+    }
+
+    function deleteVault(i) { state.vault.splice(i, 1); saveState(); renderVault(); }
+
+    function saveMyProfile() {
+      const n = document.getElementById('profile-name-input').value.trim();
+      const b = document.getElementById('profile-bio-input').value.trim();
+      if (n) state.myName = n;
+      if (b) state.myBio = b;
+      saveState();
+      renderHeader();
+      showToast('Profil disimpan!');
+    }
+
+    function updateMyProfilePhoto(e) {
+      const f = e.target?.files?.[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => { state.myPhoto = r.result; saveState(); renderHeader(); showToast('Foto profil diperbarui!'); };
+      r.readAsDataURL(f);
+    }
+
+    function saveTones() {
+      state.tones = { msg: document.getElementById('tone-msg-select').value, voice: document.getElementById('tone-voice-select').value, video: document.getElementById('tone-video-select').value };
+      saveState();
+    }
+
+    function playTone(type) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        osc.frequency.value = type === 'msg' ? 880 : (type === 'voice' ? 520 : 660);
+        osc.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 250);
+      } catch (_) {}
+    }
+
+    function requestNotifPerm() {
+      if ('Notification' in window) Notification.requestPermission().then(p => showToast('Notifikasi: ' + p));
+    }
+
+    function recoverExistingAccount(e) {
+      e.preventDefault();
+      const pin = document.getElementById('recover-pin-input').value.toUpperCase().trim();
+      const seed = document.getElementById('recover-seed-input').value.trim();
+      if (!pin || !seed) return;
+      state.myPin = pin;
+      state.recoverySeed = seed;
+      saveState();
+      renderAll();
+      closeModal('recover-modal');
+      showToast('✅ Akun PIN ' + pin + ' dipulihkan!');
+    }
+
+    function askPingMeAI(e) {
+      e.preventDefault();
+      const inp = document.getElementById('ai-prompt-input');
+      const q = inp.value.trim();
+      if (!q) return;
+      const box = document.getElementById('ai-chat-box');
+      box.innerHTML += `<div class="bg-slate-800 text-white p-2.5 rounded-xl ml-6">${q}</div>`;
+      inp.value = '';
+      setTimeout(() => {
+        box.innerHTML += `<div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl mr-6">Halo ${state.myName}! PIN Anda adalah <b>${state.myPin}</b>. Semua pesan, lampiran, dan fitur Anda kini berjalan di mode stabil mandiri.</div>`;
+        box.scrollTop = box.scrollHeight;
+      }, 250);
+    }
+
+    function renderHeader() {
+      document.getElementById('header-name').textContent = state.myName;
+      document.getElementById('header-pin').textContent = state.myPin;
+      const hAv = document.getElementById('header-avatar');
+      hAv.innerHTML = state.myPhoto ? `<img src="${state.myPhoto}" class="w-full h-full object-cover" />` : (state.myName || 'PM').slice(0, 2).toUpperCase();
+    }
+
+    function renderStatusBar() {
+      const bar = document.getElementById('status-bar');
+      let html = `<button type="button" onclick="openModal('status-creator-modal')" class="flex flex-col items-center space-y-1 shrink-0 cursor-pointer"><div class="w-12 h-12 rounded-full bg-slate-800 border-2 border-dashed border-emerald-400 flex items-center justify-center text-emerald-400 font-bold text-lg">+</div><span class="text-[10px] text-slate-300 font-semibold">Status Saya</span></button>`;
+      (state.statuses || []).forEach((st, idx) => {
+        const ring = st.seen ? 'border-slate-600 opacity-75' : 'border-emerald-400 ring-2 ring-emerald-400/40';
+        html += `<button type="button" onclick="viewStatus(${idx})" class="flex flex-col items-center space-y-1 shrink-0 cursor-pointer"><div class="w-12 h-12 rounded-full bg-slate-800 border-2 ${ring} flex items-center justify-center text-xs font-extrabold text-white overflow-hidden">${st.img ? `<img src="${st.img}" class="w-full h-full object-cover" />` : (st.author || 'U').slice(0, 2).toUpperCase()}</div><span class="text-[10px] text-slate-200 font-semibold max-w-[56px] truncate">${st.author}</span></button>`;
       });
       bar.innerHTML = html;
-    };
+    }
 
-    window.renderChatList = function () {
+    function renderChatList() {
       const list = document.getElementById('chat-list');
-      if (!list) return;
       const q = (document.getElementById('search-chat')?.value || '').toLowerCase().trim();
       const items = [
-        ...(window.state.groups || []).map(g => ({ ...g, isGroup: true })),
-        ...(window.state.contacts || []).map(c => ({ ...c, isGroup: false }))
+        ...(state.groups || []).map(g => ({ ...g, isGroup: true })),
+        ...(state.contacts || []).map(c => ({ ...c, isGroup: false }))
       ].filter(item => !q || (item.name || '').toLowerCase().includes(q) || (item.pin || '').toLowerCase().includes(q));
 
       if (!items.length) {
-        list.innerHTML = `
-          <div class="text-center py-12 px-5 space-y-2">
-            <div class="text-2xl">💬</div>
-            <p class="text-xs font-bold text-slate-300">Belum ada kontak atau grup</p>
-            <p class="text-[11px] text-slate-500">Tekan <span class="text-emerald-400 font-bold">+ PIN</span> untuk menambahkan teman atau <span class="text-slate-300 font-bold">+ Grup</span> untuk membuat grup.</p>
-          </div>
-        `;
+        list.innerHTML = `<div class="text-center py-12 px-5 space-y-2"><div class="text-2xl">💬</div><p class="text-xs font-bold text-slate-300">Belum ada kontak atau grup</p><p class="text-[11px] text-slate-500">Tekan <span class="text-emerald-400 font-bold">+ PIN</span> untuk menambahkan teman atau <span class="text-slate-300 font-bold">+ Grup</span> untuk membuat grup.</p></div>`;
         return;
       }
 
@@ -737,588 +1466,33 @@
           </div>
         `;
       }).join('');
-    };
+    }
 
-    window.addNewContact = function (e) {
-      e.preventDefault();
-      const pinEl = document.getElementById('new-contact-pin');
-      const nameEl = document.getElementById('new-contact-name');
-      const pin = (pinEl?.value || '').toUpperCase().trim();
-      const name = (nameEl?.value || '').trim() || ('PIN ' + pin);
-      if (!pin) return;
-
-      if (!Array.isArray(window.state.contacts)) window.state.contacts = [];
-      const exists = window.state.contacts.find(c => c.pin === pin);
-      if (exists) {
-        exists.name = name;
-      } else {
-        window.state.contacts.unshift({ pin, name, photo: '', unread: 0, messages: [] });
-      }
-      saveState();
-      renderChatList();
-      closeModal('add-pin-modal');
-      if (pinEl) pinEl.value = '';
-      if (nameEl) nameEl.value = '';
-      showToast('✅ Kontak ' + name + ' (' + pin + ') tersimpan!');
-    };
-
-    window.renderGroupMemberOptions = function () {
-      const box = document.getElementById('group-member-checkboxes');
-      if (!box) return;
-      if (!window.state.contacts.length) {
-        box.innerHTML = '<div class="text-slate-500 text-[11px]">Tambahkan kontak PIN terlebih dahulu agar bisa dipilih ke grup.</div>';
-        return;
-      }
-      box.innerHTML = window.state.contacts.map(c => `
-        <label class="flex items-center space-x-2 py-1 cursor-pointer">
-          <input type="checkbox" value="${c.pin}" class="grp-member-chk accent-emerald-500" />
-          <span class="text-slate-200 font-semibold">${c.name}</span>
-          <span class="text-[10px] font-mono text-slate-500">(${c.pin})</span>
-        </label>
-      `).join('');
-    };
-
-    window.createNewGroup = function (e) {
-      e.preventDefault();
-      const name = document.getElementById('new-group-name').value.trim();
-      if (!name) return;
-      const members = Array.from(document.querySelectorAll('.grp-member-chk:checked')).map(el => el.value);
-      const logoFile = document.getElementById('new-group-logo')?.files?.[0];
-      const finishCreate = (photoUrl) => {
-        const grp = {
-          id: 'GRP-' + Math.random().toString(36).slice(2, 7).toUpperCase(),
-          name,
-          photo: photoUrl || '',
-          members: [window.state.myPin, ...members],
-          unread: 0,
-          messages: [{ sender: 'Sistem', text: 'Grup "' + name + '" dibuat.', time: 'Baru saja', mine: false }]
-        };
-        window.state.groups.unshift(grp);
-        saveState();
-        renderChatList();
-        closeModal('new-group-modal');
-        document.getElementById('new-group-name').value = '';
-        showToast('Grup "' + name + '" berhasil dibuat!');
-      };
-      if (logoFile) {
-        const r = new FileReader();
-        r.onload = () => finishCreate(r.result);
-        r.readAsDataURL(logoFile);
-      } else {
-        finishCreate('');
-      }
-    };
-
-    window.openChatRoom = function (id, isGroup) {
-      window.state.activeChatId = id;
-      window.state.activeIsGroup = !!isGroup;
-      const item = isGroup
-        ? window.state.groups.find(g => g.id === id)
-        : window.state.contacts.find(c => c.pin === id);
-      if (!item) return;
-      item.unread = 0;
-      saveState();
-      renderChatList();
-
-      document.getElementById('room-title').textContent = item.name;
-      document.getElementById('room-subtitle').textContent = isGroup ? (item.members?.length || 1) + ' Anggota' : 'PIN: ' + item.pin;
-      const rAv = document.getElementById('room-avatar');
-      rAv.innerHTML = item.photo ? `<img src="${item.photo}" class="w-full h-full object-cover" />` : (isGroup ? '👥' : item.name.slice(0, 2).toUpperCase());
-      const btnManage = document.getElementById('btn-manage-group');
-      if (btnManage) btnManage.classList.toggle('hidden', !isGroup);
-
-      document.getElementById('chat-room-view').classList.remove('hidden');
-      renderMessages();
-    };
-
-    window.closeChatRoom = function () {
-      window.state.activeChatId = null;
-      document.getElementById('chat-room-view').classList.add('hidden');
-    };
-
-    window.openGroupManageModal = function () {
-      const grp = window.state.groups.find(g => g.id === window.state.activeChatId);
-      if (!grp) return;
-      const list = document.getElementById('active-group-members-list');
-      list.innerHTML = (grp.members || []).map(m => `<div class="font-mono text-slate-300">• ${m}</div>`).join('');
-      openModal('group-manage-modal');
-    };
-
-    window.addMemberToActiveGroup = function () {
-      const grp = window.state.groups.find(g => g.id === window.state.activeChatId);
-      const pin = (document.getElementById('add-member-pin-input')?.value || '').toUpperCase().trim();
-      if (!grp || !pin) return;
-      if (!grp.members.includes(pin)) grp.members.push(pin);
-      saveState();
-      openGroupManageModal();
-      document.getElementById('add-member-pin-input').value = '';
-      showToast('Anggota ' + pin + ' ditambahkan ke grup!');
-    };
-
-    window.updateGroupLogo = function (e) {
-      const grp = window.state.groups.find(g => g.id === window.state.activeChatId);
-      const f = e.target?.files?.[0];
-      if (!grp || !f) return;
-      const r = new FileReader();
-      r.onload = () => {
-        grp.photo = r.result;
-        saveState();
-        renderChatList();
-        openChatRoom(grp.id, true);
-        showToast('Logo grup diperbarui!');
-      };
-      r.readAsDataURL(f);
-    };
-
-    window.openImageLightbox = function (src) {
-      document.getElementById('lightbox-img').src = src;
-      document.getElementById('lightbox-download-btn').href = src;
-      openModal('image-viewer-modal');
-    };
-
-    window.renderMessages = function () {
-      const box = document.getElementById('chat-messages');
-      if (!box) return;
-      const item = window.state.activeIsGroup
-        ? window.state.groups.find(g => g.id === window.state.activeChatId)
-        : window.state.contacts.find(c => c.pin === window.state.activeChatId);
-      if (!item) return;
-
-      box.innerHTML = (item.messages || []).map((m, idx) => `
-        <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
-          <div onclick="selectMsgAction(${idx})" class="max-w-[78%] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
-            ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${m.replyText}</div>` : ''}
-            ${!m.mine && window.state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${m.sender || 'Anggota'}</div>` : ''}
-            ${m.mediaUrl && m.mediaType === 'image' ? `<img src="${m.mediaUrl}" onclick="event.stopPropagation(); openImageLightbox('${m.mediaUrl}')" class="rounded-xl max-h-48 mb-1 cursor-zoom-in" />` : ''}
-            ${m.mediaUrl && m.mediaType === 'video' ? `<video src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="rounded-xl max-h-48 mb-1"></video>` : ''}
-            ${m.mediaUrl && m.mediaType === 'audio' ? `<audio src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="w-48 h-8 mb-1"></audio>` : ''}
-            ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${m.mediaUrl}" download="${m.fileName || 'dokumen'}" onclick="event.stopPropagation()" class="block underline font-bold mb-1">📄 Unduh ${m.fileName || 'Dokumen'}</a>` : ''}
-            <div>${m.text || ''}</div>
-            <div class="text-[9px] opacity-75 text-right mt-1">${m.time || ''} ${m.mine ? (m.status || '[D]') : ''}</div>
-          </div>
-        </div>
-      `).join('');
-      box.scrollTop = box.scrollHeight;
-    };
-
-    window.selectMsgAction = function (idx) {
-      const item = window.state.activeIsGroup
-        ? window.state.groups.find(g => g.id === window.state.activeChatId)
-        : window.state.contacts.find(c => c.pin === window.state.activeChatId);
-      if (!item || !item.messages[idx]) return;
-      window.state.replyTo = item.messages[idx].text || item.messages[idx].fileName || 'Media';
-      document.getElementById('reply-preview-text').textContent = '↩ Membalas: ' + window.state.replyTo;
-      document.getElementById('reply-preview-bar').classList.remove('hidden');
-      document.getElementById('chat-input').focus();
-    };
-
-    window.cancelReply = function () {
-      window.state.replyTo = null;
-      document.getElementById('reply-preview-bar').classList.add('hidden');
-    };
-
-    window.sendPingAlert = function () {
-      const input = document.getElementById('chat-input');
-      if (input) input.value = '🚨 PING!!!';
-      window.directCloudSendMessage();
-    };
-
-    window.toggleAttachDrawer = function () {
-      document.getElementById('attach-drawer').classList.toggle('hidden');
-    };
-
-    window.toggleStickerDrawer = function () {
-      const box = document.getElementById('sticker-drawer');
-      box.classList.toggle('hidden');
-      const stickers = ['🤖 Halo PIN!', '🚨 PING!!!', '👍 Siap Bos!', '🚀 OTW Nih', '🤝 Deal PIN!', '😂 Wkwk', '🔥 Mantap', '☕ Ngopi'];
-      box.innerHTML = stickers.map(s => `
-        <button type="button" onclick="sendSticker('${s}')" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-white cursor-pointer">${s}</button>
-      `).join('');
-    };
-
-    window.sendSticker = function (st) {
-      document.getElementById('sticker-drawer').classList.add('hidden');
-      document.getElementById('attach-drawer').classList.add('hidden');
-      const input = document.getElementById('chat-input');
-      if (input) input.value = st;
-      window.directCloudSendMessage();
-    };
-
-    window.openLiveCameraModal = async function () {
-      openModal('live-camera-modal');
-      try {
-        window._liveCamStream = await navigator.mediaDevices.getUserMedia({ video: true });
-        document.getElementById('live-cam-video').srcObject = window._liveCamStream;
-      } catch (_) {
-        showToast('Izin kamera belum aktif.');
-      }
-    };
-
-    window.closeLiveCameraModal = function () {
-      if (window._liveCamStream) {
-        window._liveCamStream.getTracks().forEach(t => t.stop());
-        window._liveCamStream = null;
-      }
-      closeModal('live-camera-modal');
-    };
-
-    window.captureAndSendLivePhoto = async function () {
-      const video = document.getElementById('live-cam-video');
-      if (!video || !video.videoWidth) return;
-      const c = document.createElement('canvas');
-      c.width = video.videoWidth;
-      c.height = video.videoHeight;
-      c.getContext('2d').drawImage(video, 0, 0);
-      const dataUrl = c.toDataURL('image/jpeg', 0.85);
-      closeLiveCameraModal();
-
-      const item = window.state.activeIsGroup
-        ? window.state.groups.find(g => g.id === window.state.activeChatId)
-        : window.state.contacts.find(c => c.pin === window.state.activeChatId);
-      if (!item) return;
-      const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-      item.messages.push({ sender: window.state.myName, text: '📸 Foto Kamera', mediaType: 'image', mediaUrl: dataUrl, time: nowStr, mine: true, status: '[D]' });
-      saveState();
-      renderMessages();
-      renderChatList();
-      if (!window.state.activeIsGroup) {
-        await window.cloudPostRow(item.pin, '📸 Foto Kamera', false, `<img src="${dataUrl}" class="rounded-xl max-h-48 mb-1" />`);
-      }
-    };
-
-    window.toggleVoiceNoteRecord = async function () {
-      const btn = document.getElementById('btn-voice-note');
-      if (window._vnRecorder && window._vnRecorder.state === 'recording') {
-        window._vnRecorder.stop();
-        btn.classList.remove('bg-rose-600');
-        return;
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const chunks = [];
-        const rec = new MediaRecorder(stream);
-        window._vnRecorder = rec;
-        rec.ondataavailable = e => chunks.push(e.data);
-        rec.onstop = () => {
-          stream.getTracks().forEach(t => t.stop());
-          const blob = new Blob(chunks, { type: 'audio/webm' });
-          const r = new FileReader();
-          r.onload = async () => {
-            const item = window.state.activeIsGroup
-              ? window.state.groups.find(g => g.id === window.state.activeChatId)
-              : window.state.contacts.find(c => c.pin === window.state.activeChatId);
-            if (!item) return;
-            const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-            item.messages.push({ sender: window.state.myName, text: '🎙️ Voice Note', mediaType: 'audio', mediaUrl: r.result, time: nowStr, mine: true, status: '[D]' });
-            saveState();
-            renderMessages();
-            if (!window.state.activeIsGroup) {
-              await window.cloudPostRow(item.pin, '🎙️ Voice Note', false, `<audio src="${r.result}" controls class="w-48 h-8"></audio>`);
-            }
-          };
-          r.readAsDataURL(blob);
-        };
-        rec.start();
-        btn.classList.add('bg-rose-600');
-        showToast('🎙️ Merekam suara... Tekan lagi untuk kirim.');
-      } catch (_) {
-        showToast('Izin mikrofon diperlukan untuk Voice Note.');
-      }
-    };
-
-    window.startCall = async function (mode) {
-      const item = window.state.contacts.find(c => c.pin === window.state.activeChatId);
-      document.getElementById('call-peer-name').textContent = item ? item.name : 'Kontak PIN';
-      document.getElementById('call-mode-badge').textContent = mode === 'video' ? 'VIDEO CALL TERENKRIPSI' : 'VOICE CALL TERENKRIPSI';
-      document.getElementById('call-status-text').textContent = 'Memanggil...';
-      openModal('call-modal');
-      if (item) {
-        await window.cloudPostRow(item.pin, '__CALL_SIGNAL__', false, JSON.stringify({ action: 'invite', mode, callerName: window.state.myName }));
-      }
-      try {
-        window._callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' });
-        if (mode === 'video') document.getElementById('call-local-video').srcObject = window._callStream;
-      } catch (_) {}
-    };
-
-    window.endActiveCall = function () {
-      if (window._callStream) {
-        window._callStream.getTracks().forEach(t => t.stop());
-        window._callStream = null;
-      }
-      closeModal('call-modal');
-      closeModal('floating-call-banner');
-    };
-
-    window.toggleLoudspeaker = function () {
-      const audio = document.getElementById('call-remote-audio');
-      if (audio) audio.volume = 1.0;
-      showToast('🔊 Loudspeaker Aktif (Volume Maksimal)');
-    };
-
-    window.openStatusCreator = function () { openModal('status-creator-modal'); };
-    window.publishStatus = function (e) {
-      e.preventDefault();
-      const text = (document.getElementById('status-text-input')?.value || '').trim();
-      const file = document.getElementById('status-img-input')?.files?.[0];
-      const pushIt = (imgUrl) => {
-        const stObj = { author: window.state.myName, pin: window.state.myPin, text, img: imgUrl || '', ts: Date.now(), seen: false };
-        window.state.statuses.unshift(stObj);
-        saveState();
-        renderStatusBar();
-        closeModal('status-creator-modal');
-        document.getElementById('status-text-input').value = '';
-        showToast('Status 24 Jam diterbitkan!');
-      };
-      if (file) {
-        const r = new FileReader();
-        r.onload = () => pushIt(r.result);
-        r.readAsDataURL(file);
-      } else { pushIt(''); }
-    };
-
-    window.viewStatus = function (idx) {
-      const st = window.state.statuses[idx];
-      if (!st) return;
-      st.seen = true;
-      window._currentStatusIdx = idx;
-      saveState();
-      renderStatusBar();
-      document.getElementById('viewer-status-author').textContent = st.author;
-      document.getElementById('viewer-status-text').textContent = st.text;
-      const img = document.getElementById('viewer-status-img');
-      if (st.img) { img.src = st.img; img.classList.remove('hidden'); } else { img.classList.add('hidden'); }
-      openModal('status-viewer-modal');
-    };
-
-    window.replyToCurrentStatus = function (e) {
-      e.preventDefault();
-      const txt = (document.getElementById('status-reply-input')?.value || '').trim();
-      if (!txt) return;
-      document.getElementById('status-reply-input').value = '';
-      closeModal('status-viewer-modal');
-      showToast('Balasan status terkirim!');
-    };
-
-    window.openNewProductModal = function () { openModal('new-product-modal'); };
-    window.publishProduct = function (e) {
-      e.preventDefault();
-      const title = document.getElementById('prod-title').value.trim();
-      const price = document.getElementById('prod-price').value.trim();
-      const desc = document.getElementById('prod-desc').value.trim();
-      const file = document.getElementById('prod-img').files?.[0];
-      const saveProd = (imgUrl) => {
-        window.state.etalase.unshift({ title, price, desc, img: imgUrl || '', sellerName: window.state.myName, sellerPin: window.state.myPin });
-        saveState();
-        renderEtalase();
-        closeModal('new-product-modal');
-        showToast('Produk tayang di Etalase!');
-      };
-      if (file) {
-        const r = new FileReader();
-        r.onload = () => saveProd(r.result);
-        r.readAsDataURL(file);
-      } else { saveProd(''); }
-    };
-
-    window.renderEtalase = function () {
+    function renderEtalase() {
       const box = document.getElementById('etalase-list');
-      if (!box) return;
-      if (!window.state.etalase.length) {
-        box.innerHTML = '<div class="text-center text-xs text-slate-500 py-8">Belum ada produk tayang. Sewa Space Iklan atau tekan <span class="text-emerald-400 font-bold">+ Jual</span> untuk memajang produk Anda.</div>';
-        return;
-      }
-      box.innerHTML = window.state.etalase.map(p => `
+      box.innerHTML = state.etalase.length ? state.etalase.map(p => `
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2">
           ${p.img ? `<img src="${p.img}" class="w-full h-36 object-cover rounded-xl" />` : ''}
-          <div class="flex items-center justify-between">
-            <h4 class="text-xs font-extrabold text-white">${p.title}</h4>
-            <span class="text-xs font-black text-emerald-400">${p.price}</span>
-          </div>
+          <div class="flex items-center justify-between"><h4 class="text-xs font-extrabold text-white">${p.title}</h4><span class="text-xs font-black text-emerald-400">${p.price}</span></div>
           <p class="text-[11px] text-slate-400">${p.desc || ''}</p>
           <div class="text-[10px] font-mono text-slate-500">Penjual: ${p.sellerName} (${p.sellerPin})</div>
         </div>
-      `).join('');
-    };
+      `).join('') : '<div class="text-center text-xs text-slate-500 py-8">Belum ada produk tayang. Tekan <b>+ Jual</b> untuk memajang produk Anda.</div>';
+    }
 
-    window.openAdRentModal = function () {
-      openModal('ad-rent-modal');
-      if (window.AdminServer && typeof window.AdminServer.renderAdRentUI === 'function') {
-        window.AdminServer.renderAdRentUI();
-      }
-    };
+    function renderChannels() {
+      document.getElementById('channel-list').innerHTML = state.channels.map(c => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between"><div><div class="text-xs font-extrabold text-white">${c.name}</div><div class="text-[11px] text-slate-400">${c.desc}</div></div><span class="text-[10px] font-bold text-emerald-400">${c.subs} Pengikut</span></div>`).join('');
+    }
 
-    window.openAdminServerModal = function () {
-      openModal('admin-server-modal');
-      if (window.AdminServer && typeof window.AdminServer.renderAdminUI === 'function') {
-        window.AdminServer.renderAdminUI();
-      }
-    };
+    function renderBots() {
+      document.getElementById('bot-list').innerHTML = state.bots.map((b, i) => `<div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between"><div><span class="font-mono text-indigo-300 font-bold">"${b.keyword}"</span> → <span class="text-slate-300">${b.reply}</span></div><button type="button" onclick="deleteBotRule(${i})" class="text-rose-400 font-bold cursor-pointer">✕</button></div>`).join('');
+    }
 
-    window.renderChannels = function () {
-      const box = document.getElementById('channel-list');
-      if (!box) return;
-      box.innerHTML = (window.state.channels || []).map(c => `
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between">
-          <div>
-            <div class="text-xs font-extrabold text-white">${c.name}</div>
-            <div class="text-[11px] text-slate-400">${c.desc}</div>
-          </div>
-          <span class="text-[10px] font-bold text-emerald-400">${c.subs} Pengikut</span>
-        </div>
-      `).join('');
-    };
+    function renderVault() {
+      document.getElementById('vault-list').innerHTML = state.vault.map((v, i) => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between"><div><div class="text-xs font-bold text-white">${v.title}</div><div class="text-[11px] font-mono text-emerald-400">${v.secret}</div></div><button type="button" onclick="deleteVault(${i})" class="text-rose-400 text-xs font-bold cursor-pointer">🗑️</button></div>`).join('');
+    }
 
-    window.createChannel = function (e) {
-      e.preventDefault();
-      const name = document.getElementById('chan-name').value.trim();
-      const desc = document.getElementById('chan-desc').value.trim();
-      window.state.channels.unshift({ id: 'ch-' + Date.now(), name, desc, subs: 1 });
-      saveState();
-      renderChannels();
-      closeModal('new-channel-modal');
-      showToast('Kanal dibuat!');
-    };
-
-    window.renderBots = function () {
-      const box = document.getElementById('bot-list');
-      if (!box) return;
-      box.innerHTML = (window.state.bots || []).map((b, i) => `
-        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between">
-          <div><span class="font-mono text-indigo-300 font-bold">"${b.keyword}"</span> → <span class="text-slate-300">${b.reply}</span></div>
-          <button type="button" onclick="deleteBotRule(${i})" class="text-rose-400 font-bold cursor-pointer">✕</button>
-        </div>
-      `).join('');
-    };
-
-    window.createBotRule = function (e) {
-      e.preventDefault();
-      const keyword = document.getElementById('bot-keyword').value.trim().toLowerCase();
-      const reply = document.getElementById('bot-reply').value.trim();
-      window.state.bots.unshift({ keyword, reply });
-      saveState();
-      renderBots();
-      closeModal('new-bot-modal');
-      showToast('Aturan Bot disimpan!');
-    };
-
-    window.deleteBotRule = function (idx) {
-      window.state.bots.splice(idx, 1);
-      saveState();
-      renderBots();
-    };
-
-    window.renderVault = function () {
-      const box = document.getElementById('vault-list');
-      if (!box) return;
-      box.innerHTML = (window.state.vault || []).map((v, i) => `
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between">
-          <div>
-            <div class="text-xs font-bold text-white">${v.title}</div>
-            <div class="text-[11px] font-mono text-emerald-400">${v.secret}</div>
-          </div>
-          <button type="button" onclick="deleteVault(${i})" class="text-rose-400 text-xs font-bold cursor-pointer">🗑️</button>
-        </div>
-      `).join('');
-    };
-
-    window.addVaultItem = function (e) {
-      e.preventDefault();
-      const title = document.getElementById('vault-title').value.trim();
-      const secret = document.getElementById('vault-secret').value.trim();
-      window.state.vault.unshift({ title, secret });
-      saveState();
-      renderVault();
-      document.getElementById('vault-title').value = '';
-      document.getElementById('vault-secret').value = '';
-      showToast('Catatan tersimpan di Brankas!');
-    };
-
-    window.deleteVault = function (idx) {
-      window.state.vault.splice(idx, 1);
-      saveState();
-      renderVault();
-    };
-
-    window.saveMyProfile = function () {
-      const n = document.getElementById('profile-name-input').value.trim();
-      const b = document.getElementById('profile-bio-input').value.trim();
-      if (n) window.state.myName = n;
-      if (b) window.state.myBio = b;
-      saveState();
-      renderHeader();
-      showToast('Profil disimpan!');
-    };
-
-    window.updateMyProfilePhoto = function (e) {
-      const f = e.target?.files?.[0];
-      if (!f) return;
-      const r = new FileReader();
-      r.onload = () => {
-        window.state.myPhoto = r.result;
-        saveState();
-        renderHeader();
-        showToast('Foto profil diperbarui!');
-      };
-      r.readAsDataURL(f);
-    };
-
-    window.saveNotificationTones = function () {
-      window.state.tones = {
-        msg: document.getElementById('tone-msg-select').value,
-        voice: document.getElementById('tone-voice-select').value,
-        video: document.getElementById('tone-video-select').value
-      };
-      saveState();
-      showToast('Pengaturan suara notifikasi disimpan!');
-    };
-
-    window.previewTone = function (type) {
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.frequency.value = type === 'msg' ? 880 : (type === 'voice' ? 520 : 660);
-        gain.gain.value = 0.2;
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        setTimeout(() => { osc.stop(); ctx.close(); }, 300);
-      } catch (_) {}
-    };
-
-    window.requestSystemNotificationPermission = function () {
-      if ('Notification' in window) {
-        Notification.requestPermission().then(p => showToast('Status Notifikasi: ' + p));
-      }
-    };
-
-    window.copyRecoverySeed = function () {
-      const txt = document.getElementById('privacy-recovery-seed')?.textContent || '';
-      const ta = document.createElement('textarea');
-      ta.value = txt;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-      showToast('12-Word Seed disalin!');
-    };
-
-    window.askPingMeAI = function (e) {
-      e.preventDefault();
-      const inp = document.getElementById('ai-prompt-input');
-      const q = (inp?.value || '').trim();
-      if (!q) return;
-      const box = document.getElementById('ai-chat-box');
-      box.innerHTML += `<div class="bg-slate-800 text-white p-2.5 rounded-xl ml-6">${q}</div>`;
-      inp.value = '';
-      setTimeout(() => {
-        box.innerHTML += `<div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl mr-6">Halo ${window.state.myName}! Untuk PIN Anda (${window.state.myPin}), gunakan <b>+ PIN</b> untuk menambah kontak lewat input manual atau Scan QR, dan tab <b>Etalase</b> untuk promosi produk.</div>`;
-        box.scrollTop = box.scrollHeight;
-      }, 250);
-    };
-
-    window.renderAll = function () {
+    function renderAll() {
       renderHeader();
       renderStatusBar();
       renderChatList();
@@ -1326,227 +1500,15 @@
       renderChannels();
       renderBots();
       renderVault();
-    };
-  </script>
+      updateAppBadgeCount();
+    }
 
-  <!-- MODUL EKSTERNAL PENDUKUNG -->
-  <script src="admin-server.js"></script>
-  <script src="pingme-ai.js"></script>
-  <script src="identity-lock.js"></script>
-  <script src="qr-pin.js"></script>
-  <script src="etalase-sync.js"></script>
-  <script src="doc-transfer.js"></script>
-
-  <!-- MESIN RELAY SUPABASE CLOUD MANDIRI (ANTI-BENTROK) -->
-  <script>
-    (function () {
-      const SB_URL = 'https://mrpplokhcoyphapawtmd.supabase.co';
-      const SB_KEY = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd';
-      const seenCloudIds = new Set(JSON.parse(localStorage.getItem('pingme_seen_ids') || '[]'));
-
-      window.cloudPostRow = async function (receiverPin, text, isPing, extraHtml) {
-        if (!receiverPin) return false;
-        try {
-          const res = await fetch(`${SB_URL}/rest/v1/messages`, {
-            method: 'POST',
-            headers: {
-              'apikey': SB_KEY,
-              'Authorization': 'Bearer ' + SB_KEY,
-              'Content-Type': 'application/json',
-              'Prefer': 'return=minimal'
-            },
-            body: JSON.stringify({
-              sender_pin: (window.state.myPin || '').toUpperCase().trim(),
-              sender_name: window.state.myName || 'Pengguna PIN',
-              receiver_pin: receiverPin.toUpperCase().trim(),
-              text: text || '',
-              is_ping: !!isPing,
-              extra_html: extraHtml || null
-            })
-          });
-          return res.ok;
-        } catch (err) {
-          return false;
-        }
-      };
-
-      window.directCloudSendMessage = async function (e) {
-        if (e && typeof e.preventDefault === 'function') e.preventDefault();
-        if (window._isSendingNow) return;
-        const input = document.getElementById('chat-input');
-        const text = (input?.value || '').trim();
-        if (!text || !window.state.activeChatId) return;
-
-        window._isSendingNow = true;
-        const item = window.state.activeIsGroup
-          ? window.state.groups.find(g => g.id === window.state.activeChatId)
-          : window.state.contacts.find(c => c.pin === window.state.activeChatId);
-
-        if (!item) {
-          window._isSendingNow = false;
-          return;
-        }
-
-        const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-        const msgObj = {
-          sender: window.state.myName,
-          text,
-          replyText: window.state.replyTo || '',
-          time: nowStr,
-          mine: true,
-          status: '⏳'
-        };
-
-        item.messages.push(msgObj);
-        input.value = '';
-        cancelReply();
-        saveState();
-        renderMessages();
-        renderChatList();
-
-        let ok = false;
-        if (window.state.activeIsGroup) {
-          const targets = (item.members || []).filter(p => p && p !== window.state.myPin);
-          for (const targetPin of targets) {
-            const sent = await window.cloudPostRow(targetPin, `[GRUP:${item.name}] ${text}`, false, '');
-            if (sent) ok = true;
-          }
-          if (!targets.length) ok = true;
-        } else {
-          ok = await window.cloudPostRow(item.pin, text, text.includes('PING!!!'), '');
-        }
-
-        msgObj.status = ok ? '[D]' : '✗ Gagal';
-        if (!ok) showToast('⚠️ Gagal terkirim ke server. Periksa internet Anda.');
-        saveState();
-        renderMessages();
-        renderChatList();
-        window._isSendingNow = false;
-      };
-
-      window.handleSendMessage = window.directCloudSendMessage;
-
-      window.sendMediaMessage = function (e, type) {
-        const file = e.target && e.target.files ? e.target.files[0] : null;
-        if (!file || !window.state.activeChatId) return;
-        const item = window.state.activeIsGroup
-          ? window.state.groups.find(g => g.id === window.state.activeChatId)
-          : window.state.contacts.find(c => c.pin === window.state.activeChatId);
-        if (!item) return;
-
-        document.getElementById('attach-drawer').classList.add('hidden');
-        showToast('⏳ Mengirim ' + file.name + '...');
-
-        const reader = new FileReader();
-        reader.onload = async () => {
-          const dataUrl = reader.result;
-          const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-          const labelText = type === 'image' ? '🖼️ Foto' : (type === 'video' ? '🎬 Video: ' + file.name : '📄 ' + file.name);
-          const msgObj = {
-            sender: window.state.myName,
-            text: labelText,
-            mediaType: type,
-            mediaUrl: dataUrl,
-            fileName: file.name,
-            time: nowStr,
-            mine: true,
-            status: '⏳'
-          };
-          item.messages.push(msgObj);
-          saveState();
-          renderMessages();
-          renderChatList();
-
-          const extraHtml = type === 'image'
-            ? `<img src="${dataUrl}" class="rounded-xl max-h-48 mb-1" />`
-            : (type === 'video'
-              ? `<video src="${dataUrl}" controls class="rounded-xl max-h-48 mb-1"></video>`
-              : `<a href="${dataUrl}" download="${file.name}" class="underline font-bold">📄 Unduh ${file.name}</a>`);
-
-          const ok = !window.state.activeIsGroup
-            ? await window.cloudPostRow(item.pin, labelText, false, extraHtml)
-            : true;
-          msgObj.status = ok ? '[D]' : '✗ Gagal';
-          saveState();
-          renderMessages();
-          showToast(ok ? '✅ ' + file.name + ' terkirim!' : '⚠️ Gagal mengirim file.');
-        };
-        reader.readAsDataURL(file);
-      };
-
-      async function pollCloudMessages() {
-        const myPin = (window.state.myPin || '').toUpperCase().trim();
-        if (!myPin) return;
-        try {
-          const res = await fetch(`${SB_URL}/rest/v1/messages?receiver_pin=eq.${encodeURIComponent(myPin)}&order=created_at.asc&limit=50`, {
-            headers: {
-              'apikey': SB_KEY,
-              'Authorization': 'Bearer ' + SB_KEY
-            }
-          });
-          if (!res.ok) return;
-          const rows = await res.json();
-          let updated = false;
-
-          for (const row of rows) {
-            if (!row.id || seenCloudIds.has(row.id)) continue;
-            seenCloudIds.add(row.id);
-
-            const txt = row.text || '';
-            if (txt.startsWith('__')) continue;
-
-            const sPin = (row.sender_pin || '').toUpperCase().trim();
-            const sName = row.sender_name || ('PIN ' + sPin);
-            let contact = window.state.contacts.find(c => c.pin === sPin);
-            if (!contact && sPin) {
-              contact = { pin: sPin, name: sName, photo: '', unread: 0, messages: [] };
-              window.state.contacts.unshift(contact);
-            }
-            if (contact) {
-              const nowStr = new Date(row.created_at || Date.now()).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-              let mediaType = '';
-              let mediaUrl = '';
-              if (row.extra_html && row.extra_html.includes('src="')) {
-                const m = row.extra_html.match(/src="([^"]+)"/);
-                if (m) {
-                  mediaUrl = m[1];
-                  mediaType = row.extra_html.includes('<video') ? 'video' : (row.extra_html.includes('<audio') ? 'audio' : 'image');
-                }
-              }
-              contact.messages.push({
-                sender: sName,
-                text: txt,
-                mediaType,
-                mediaUrl,
-                time: nowStr,
-                mine: false
-              });
-              if (window.state.activeChatId !== sPin) {
-                contact.unread = (contact.unread || 0) + 1;
-              }
-              updated = true;
-            }
-          }
-
-          if (updated) {
-            localStorage.setItem('pingme_seen_ids', JSON.stringify(Array.from(seenCloudIds).slice(-300)));
-            saveState();
-            renderChatList();
-            if (window.state.activeChatId) renderMessages();
-            showToast('💬 Pesan baru masuk!');
-          }
-        } catch (_) {}
-      }
-
-      window.addEventListener('DOMContentLoaded', () => {
-        renderAll();
-        pollCloudMessages();
-        setInterval(pollCloudMessages, 2500);
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
-        }
-      });
-    })();
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAll();
+      pollCloudIncoming();
+      setInterval(pollCloudIncoming, 2200);
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
   </script>
 </body>
 </html>
