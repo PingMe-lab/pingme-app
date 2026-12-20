@@ -72,3 +72,12 @@ jobs:
           export LOCAL_ANON="$(supabase status -o env 2>/dev/null | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')"
           test -n "$LOCAL_ANON"
           node tests/supabase.cjs
+  auth-readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check public PingMe email settings without registering users
+        run: node tests/auth-settings.cjs
