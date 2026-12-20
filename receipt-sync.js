@@ -1,16 +1,26 @@
 // ============================================================
-// MODUL TANDA TERIMA PESAN NYATA: [⏳] -> [✓] -> [D] -> [R] atau [✗] MERAH
+// MODUL TANDA TERIMA PESAN NYATA + ANTI-DUPLIKAT (receipt-sync.js)
 // ============================================================
 (function () {
   if (!window.state || !window.PingMeCloud) return;
 
-  // 1. Timpa pushMessage & matikan timer R palsu dari app.js
+  // Set penyimpan ID pesan yang sudah diproses agar 1 pesan tidak pernah masuk/tampil berkali-kali
+  const processedMsgIds = new Set();
+  let isSendingLock = false;
+
+  // 1. Timpa pushMessage dengan pengunci anti-ganda (anti double-submit)
   window.pushMessage = async function (msgObj) {
+    if (isSendingLock) return;
     const c = window.state.chats.find(x => x.id === window.state.activeChatId);
     if (!c || c.blocked) return;
 
+    isSendingLock = true;
+    setTimeout(() => { isSendingLock = false; }, 450);
+
     const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     const clientMsgId = 'm_' + window.state.activePin + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    processedMsgIds.add(clientMsgId);
+
     const msg = {
       id: clientMsgId,
       sender: 'me',
@@ -25,7 +35,6 @@
 
     if (c.type === 'direct') {
       const ok = await sendTrackedCloudMessage(c.pin, window.state.myName, msg);
-      // Jika sudah sempat dibalas D atau R saat menunggu respons, pertahankan; jika belum, set ✓ atau X
       if (msg.receipt === '⏳') {
         msg.receipt = ok ? '✓' : 'X';
       }
@@ -82,34 +91,34 @@
     );
   }
 
-  // 2. Pastikan pengiriman pesan di dalam ruang obrolan selalu memakai pushMessage versi receipt-sync
-  function bindReceiptFormHandler() {
-    const form = document.getElementById('chat-input-form');
-    if (form && !form._receiptBound) {
-      form._receiptBound = true;
-      form.onsubmit = function (e) {
-        e.preventDefault();
-        const inp = document.getElementById('msg-input');
-        if (!inp || !inp.value.trim()) return;
-        const txt = inp.value.trim();
-        inp.value = '';
-        if (window.activeReplyQuote) {
-          const q = window.activeReplyQuote;
-          if (window.cancelReplyMessage) window.cancelReplyMessage();
-          window.pushMessage({
-            text: txt,
-            extraHtml: `<div class="mt-1 p-1.5 rounded-lg bg-black/25 border-l-2 border-emerald-300 text-[10px] text-slate-200"><strong>↩ ${q.author}:</strong> ${q.text}</div>`
-          });
-        } else {
-          window.pushMessage({ text: txt });
-        }
-      };
+  // 2. Pastikan form chat tidak memasang event listener ganda
+  window.sendTextMessage = function (e) {
+    if (e) e.preventDefault();
+    const inp = document.getElementById('msg-input');
+    if (!inp || !inp.value.trim()) return;
+    const txt = inp.value.trim();
+    inp.value = '';
+    if (window.activeReplyQuote) {
+      const q = window.activeReplyQuote;
+      if (window.cancelReplyMessage) window.cancelReplyMessage();
+      window.pushMessage({
+        text: txt,
+        extraHtml: `<div class="mt-1 p-1.5 rounded-lg bg-black/25 border-l-2 border-emerald-300 text-[10px] text-slate-200"><strong>↩ ${q.author}:</strong> ${q.text}</div>`
+      });
+    } else {
+      window.pushMessage({ text: txt });
     }
-  }
+  };
 
-  // 3. Tangkap pesan masuk & bedakan ketat antara [D] (sekadar masuk) dan [R] (benar-benar dibuka & aktif dibaca)
+  // 3. Tangkap pesan masuk dengan filter deduplikasi ketat (cegah pesan yang sama muncul berkali-kali)
   const origReceiveCloud = window.receiveCloudMessage;
   window.receiveCloudMessage = function (row) {
+    if (row && row.id) {
+      const rowKey = 'row_' + row.id;
+      if (processedMsgIds.has(rowKey)) return;
+      processedMsgIds.add(rowKey);
+    }
+
     if (row.text === '__RECEIPT_ACK__') {
       try {
         const ack = JSON.parse(row.extra_html || '{}');
@@ -140,9 +149,19 @@
 
     let remoteMid = null;
     const match = (row.extra_html || '').match(/data-mid="([^"]+)"/);
-    if (match) remoteMid = match[1];
+    if (match) {
+      remoteMid = match[1];
+      if (processedMsgIds.has(remoteMid)) return;
+      processedMsgIds.add(remoteMid);
+    }
 
-    if (origReceiveCloud) origReceiveCloud(row);
+    // Bersihkan tag metadata tersembunyi sebelum diteruskan ke tampilan
+    const cleanRow = {
+      ...row,
+      extra_html: (row.extra_html || '').replace(/<span data-mid="[^"]+" class="hidden"><\/span>/g, '')
+    };
+
+    if (origReceiveCloud) origReceiveCloud(cleanRow);
 
     const c = window.state.chats.find(x => x.pin === row.sender_pin);
     if (c && remoteMid) {
@@ -165,7 +184,7 @@
     }
   };
 
-  // 4. Kirim sinyal [R] HANYA saat pengguna benar-benar membuka ruang obrolan & layar fokus
+  // 4. Kirim sinyal [R] hanya saat pengguna membuka ruang obrolan & layar fokus
   function markActiveChatAsReadOnServer() {
     const roomView = document.getElementById('chat-room-view');
     const isRoomVisible = roomView && !roomView.classList.contains('hidden');
@@ -190,7 +209,6 @@
   const origOpenChatRoom = window.openChatRoom;
   window.openChatRoom = function (id) {
     if (origOpenChatRoom) origOpenChatRoom(id);
-    bindReceiptFormHandler();
     setTimeout(markActiveChatAsReadOnServer, 200);
   };
 
@@ -199,7 +217,7 @@
     if (!document.hidden) markActiveChatAsReadOnServer();
   });
 
-  // 5. Warnai tanda [X] merah terang, [D] putih/abu, dan [R] biru cyan terang
+  // 5. Pewarnaan tanda [X] merah, [D] putih/abu, dan [R] biru cyan
   const origRenderMessages = window.renderMessages;
   window.renderMessages = function () {
     if (origRenderMessages) origRenderMessages();
@@ -224,7 +242,4 @@
       }
     });
   };
-
-  window.addEventListener('DOMContentLoaded', bindReceiptFormHandler);
-  bindReceiptFormHandler();
 })();
