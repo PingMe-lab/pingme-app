@@ -309,29 +309,44 @@
       </div>
     </div>
 
-    <!-- MODAL PANGGILAN SUARA & VIDEO CALL AKTIF -->
+    <!-- MODAL PANGGILAN SUARA & VIDEO CALL AKTIF (WEBRTC AUDIO/VIDEO + LOUDSPEAKER) -->
     <div id="call-modal" class="hidden absolute inset-0 bg-slate-950/95 z-50 flex flex-col justify-between p-5 text-center">
-      <div class="pt-4 space-y-1">
+      <!-- Pemutar Audio Lawan Bicara (Selalu aktif saat Voice Call & Video Call) -->
+      <audio id="call-remote-audio" autoplay playsinline></audio>
+
+      <div class="pt-3 space-y-1">
         <span id="call-status-badge" class="inline-block px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold uppercase tracking-wider">Menghubungkan...</span>
         <h3 id="call-target-name" class="text-base font-bold text-white pt-1">Memanggil...</h3>
         <p id="call-type-label" class="text-xs text-slate-400">WebRTC Terenkripsi • IP Disembunyikan</p>
-        <div id="call-timer-display" class="font-mono text-sm font-bold text-emerald-400 pt-1">00:00</div>
+        <div id="call-timer-display" class="font-mono text-sm font-bold text-emerald-400 pt-0.5">00:00</div>
       </div>
 
       <!-- Area Video Call / Avatar Suara -->
       <div class="my-auto flex items-center justify-center">
         <div id="call-voice-avatar" class="w-24 h-24 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-4xl animate-pulse shadow-xl">📞</div>
         <div id="call-video-stage" class="hidden w-full max-w-xs rounded-2xl overflow-hidden bg-black border border-slate-700 relative aspect-[3/4] max-h-[320px]">
-          <video id="call-local-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
-          <div class="absolute bottom-2 left-2 bg-slate-950/80 px-2 py-0.5 rounded text-[10px] text-emerald-300 font-semibold">Kamera Anda Aktif</div>
+          <!-- Video Lawan Bicara -->
+          <video id="call-remote-video" autoplay playsinline class="w-full h-full object-cover"></video>
+          <!-- Video Kamera Sendiri (Picture-in-Picture) -->
+          <video id="call-local-video" autoplay playsinline muted class="w-24 h-32 object-cover rounded-xl border-2 border-emerald-400 absolute bottom-2 right-2 bg-slate-900 shadow-lg"></video>
+          <div class="absolute top-2 left-2 bg-slate-950/80 px-2 py-0.5 rounded text-[10px] text-emerald-300 font-semibold">WebRTC Video Aktif</div>
         </div>
       </div>
 
-      <!-- Kontrol Panggilan Keluar / Aktif vs Panggilan Masuk -->
-      <div id="call-controls-outgoing" class="flex items-center justify-center gap-3 pb-4">
-        <button type="button" id="btn-call-mute" onclick="toggleCallMicMute()" class="w-12 h-12 rounded-full bg-slate-800 hover:bg-slate-700 text-white text-base flex items-center justify-center" title="Bisukan Mikrofon">🎙️</button>
-        <button type="button" id="btn-call-cam" onclick="toggleCallCam()" class="hidden w-12 h-12 rounded-full bg-slate-800 hover:bg-slate-700 text-white text-base flex items-center justify-center" title="Matikan/Nyalakan Kamera">📷</button>
-        <button type="button" onclick="endActiveCall(true)" class="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs px-6 py-3.5 rounded-full shadow-lg">✕ Akhiri</button>
+      <!-- Kontrol Panggilan Keluar / Aktif (Dengan Loudspeaker) -->
+      <div id="call-controls-outgoing" class="flex flex-col items-center gap-2.5 pb-3">
+        <div class="flex items-center justify-center gap-2.5">
+          <button type="button" id="btn-call-mute" onclick="toggleCallMicMute()" class="px-3 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5" title="Bisukan Mikrofon">
+            <span>🎙️</span><span>Mic</span>
+          </button>
+          <button type="button" id="btn-call-speaker" onclick="toggleCallLoudspeaker()" class="px-3.5 py-2.5 rounded-2xl bg-emerald-500/20 border border-emerald-500 text-emerald-300 text-xs font-bold flex items-center gap-1.5 shadow" title="Mode Loudspeaker">
+            <span>🔊</span><span>Loudspeaker</span>
+          </button>
+          <button type="button" id="btn-call-cam" onclick="toggleCallCam()" class="hidden px-3 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5" title="Matikan/Nyalakan Kamera">
+            <span>📷</span><span>Kamera</span>
+          </button>
+        </div>
+        <button type="button" onclick="endActiveCall(true)" class="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs px-8 py-3 rounded-full shadow-lg">✕ Akhiri Panggilan</button>
       </div>
 
       <div id="call-controls-incoming" class="hidden flex items-center justify-center gap-4 pb-4">
