@@ -25,7 +25,6 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex justify-center selection:bg-emerald-500 selection:text-slate-950">
 
-  <!-- ELEMEN AUDIO & VIDEO TERSEMBUNYI UNTUK PANGGILAN -->
   <audio id="call-remote-audio" autoplay playsinline class="hidden"></audio>
 
   <div id="app-shell" class="w-full max-w-md bg-slate-900 border-x border-slate-800 min-h-screen flex flex-col justify-between relative shadow-2xl overflow-hidden">
@@ -53,7 +52,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
               <h1 id="header-name" onclick="handleSecretOwnerTap()" class="text-xs font-bold text-white truncate cursor-pointer select-none">Pengguna PingMe</h1>
-              <span id="cloud-status-pill" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">CLOUD</span>
+              <span id="cloud-status-pill" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">1-HP LOCK</span>
             </div>
             <button onclick="copyActivePin()" class="text-[11px] font-mono font-bold text-emerald-400 hover:underline">PIN: <span id="header-pin">----</span> 📋</button>
           </div>
@@ -228,15 +227,28 @@
         <div id="vault-list" class="space-y-2"></div>
       </section>
 
-      <!-- TAB 5: PRIVASI, PENGATURAN SUARA, BACKUP & IDENTITAS -->
+      <!-- TAB 5: PRIVASI, PENGATURAN SUARA, BACKUP CLOUD & IDENTITAS -->
       <section id="tab-security" class="hidden p-3.5 space-y-3">
+        <!-- CLOUD SYNC & PINDAH PERANGKAT -->
+        <div class="bg-slate-950 border border-emerald-500/40 rounded-2xl p-3.5 space-y-2.5 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-emerald-400 uppercase">☁️ Cloud Identitas (1 HP = 1 PIN)</span>
+            <button type="button" onclick="syncAccountNowToCloud()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] px-2.5 py-1.5 rounded-xl shrink-0">☁️ Cadangkan Cloud</button>
+          </div>
+          <p class="text-[10px] text-slate-400 leading-relaxed">PIN Anda terikat permanen ke perangkat ini (sama di semua browser) dan seluruh kontak/grup dicadangkan ke Cloud agar mudah dipulihkan saat ganti HP.</p>
+          <div class="bg-slate-900 p-2.5 rounded-xl space-y-1">
+            <div class="flex justify-between items-center"><span class="font-bold text-slate-300 text-[11px]">12-Word Recovery Seed (Kunci Pindah HP)</span><button onclick="toggleSeed()" id="seed-btn" class="text-emerald-400 font-semibold text-[11px]">Tampilkan</button></div>
+            <div id="seed-box" class="blur-sm select-all p-2 rounded-lg bg-slate-950 font-mono text-[11px] text-emerald-300 leading-relaxed">----</div>
+            <button type="button" onclick="copyRecoverySeed()" class="w-full mt-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold py-1.5 rounded-lg">📋 Salin Recovery Seed (Untuk Pindah HP Baru)</button>
+          </div>
+        </div>
+
         <!-- PENGATURAN SUARA & NOTIFIKASI LATAR BELAKANG -->
         <div class="bg-slate-950 border border-indigo-500/30 rounded-2xl p-3.5 space-y-2.5 text-xs">
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-indigo-300 uppercase">🔔 Suara & Notifikasi Sistem</span>
             <button type="button" id="btn-enable-notif" onclick="requestSystemNotificationPermission()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[10px] px-2.5 py-1.5 rounded-xl shrink-0">Aktifkan Notifikasi</button>
           </div>
-          <p class="text-[10px] text-slate-400 leading-relaxed">Atur nada dering terpisah untuk Pesan Teks, Panggilan Suara, dan Video Call serta aktifkan notifikasi sistem latar belakang.</p>
           <div class="space-y-2 pt-1">
             <div class="flex items-center justify-between gap-2 bg-slate-900 p-2 rounded-xl border border-slate-800">
               <span class="text-[11px] font-semibold text-slate-200">💬 Nada Pesan Teks</span>
@@ -277,38 +289,31 @@
           </div>
         </div>
 
-        <!-- BACKUP & PULIHKAN KONTAK PIN -->
-        <div class="bg-slate-950 border border-emerald-500/30 rounded-2xl p-3.5 space-y-2.5 text-xs">
+        <!-- BACKUP FILE OFFLINE -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 text-xs">
           <div class="flex items-center justify-between">
-            <span class="font-bold text-emerald-400 uppercase">💾 Backup & Pulihkan Kontak PIN</span>
+            <span class="font-bold text-slate-300 uppercase">💾 File Cadangan Offline (.JSON)</span>
             <span id="backup-count-badge" class="text-[10px] bg-slate-900 text-slate-300 px-2 py-0.5 rounded-lg">0 Kontak</span>
           </div>
-          <p class="text-[11px] text-slate-400 leading-relaxed">Unduh file cadangan kontak & grup Anda agar tidak perlu menambahkan PIN satu per satu saat berganti perangkat.</p>
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick="exportContactsBackup()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 rounded-xl">⬇ Unduh Backup</button>
-            <label class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold py-2 rounded-xl text-center cursor-pointer">
-              ⬆ Pulihkan File
+            <button type="button" onclick="exportContactsBackup()" class="bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold py-2 rounded-xl">⬇ Unduh File</button>
+            <label class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 rounded-xl text-center cursor-pointer">
+              ⬆ Muat File
               <input type="file" id="import-backup-file" accept=".json" onchange="importContactsBackup(event)" class="hidden" />
             </label>
           </div>
-          <button type="button" onclick="copyContactsBackupCode()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[11px] py-1.5 rounded-xl">📋 Salin Teks Kode Cadangan</button>
         </div>
 
         <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 text-xs">
           <h2 class="font-bold text-emerald-400 uppercase">🛡️ Identitas & Burner PIN</h2>
           <div class="flex items-center justify-between bg-slate-900 p-2.5 rounded-xl">
-            <div><div class="text-[10px] text-slate-400">PIN Utama Permanen</div><div id="sec-main-pin" class="font-mono font-bold text-white">----</div></div>
+            <div><div class="text-[10px] text-slate-400">PIN Utama Permanen (Terkunci ke HP Ini)</div><div id="sec-main-pin" class="font-mono font-bold text-white">----</div></div>
             <button onclick="switchActivePin(savedPin)" class="bg-slate-800 px-2.5 py-1 rounded-lg text-[11px] text-emerald-300">Pakai</button>
           </div>
           <div class="flex items-center justify-between bg-slate-900 p-2.5 rounded-xl">
             <div><div class="text-[10px] text-slate-400">Burner PIN (Sementara)</div><div id="burner-display" class="font-mono font-bold text-amber-300">Belum Dibuat</div></div>
             <button onclick="generateBurnerPin()" class="bg-amber-500 text-slate-950 font-bold px-2.5 py-1 rounded-lg text-[11px]">Generate</button>
           </div>
-        </div>
-
-        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-2 text-xs">
-          <div class="flex justify-between items-center"><span class="font-bold text-slate-300">12-Word Recovery Seed</span><button onclick="toggleSeed()" id="seed-btn" class="text-emerald-400 font-semibold">Tampilkan</button></div>
-          <div id="seed-box" class="blur-sm select-none p-2.5 rounded-xl bg-slate-900 font-mono text-[11px] text-emerald-300 leading-relaxed">orbit cipher velvet quantum shield anchor matrix pulse nexus silent harbor</div>
         </div>
       </section>
     </main>
@@ -322,26 +327,46 @@
       <button onclick="switchTab('security')" id="nav-security" class="py-1 rounded-xl text-slate-400 flex flex-col items-center text-[10px] font-semibold"><span>🛡️</span><span>Privasi</span></button>
     </nav>
 
-    <!-- MODAL ONBOARDING BUAT PIN PERTAMA KALI -->
+    <!-- MODAL ONBOARDING (DAFTAR BARU 1 HP = 1 PIN ATAU PINDAH HP / PULIHKAN AKUN LAMA) -->
     <div id="onboarding-modal" class="hidden fixed inset-0 bg-slate-950/95 backdrop-blur-md z-50 flex items-center justify-center p-4">
-      <form onsubmit="completeOnboarding(event)" class="bg-slate-900 border border-emerald-500/40 rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+      <div class="bg-slate-900 border border-emerald-500/40 rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
         <div class="text-center space-y-1">
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 mx-auto flex items-center justify-center font-extrabold text-slate-950 text-base shadow">PM</div>
-          <h2 class="text-base font-bold text-white pt-1">Selamat Datang di PingMe</h2>
-          <p class="text-xs text-slate-400">Komunikasi terenkripsi berbasis PIN tanpa nomor HP, SIM card, atau email.</p>
+          <h2 class="text-base font-bold text-white pt-1">Identitas PIN PingMe</h2>
+          <p id="ob-subtitle" class="text-xs text-slate-400">1 Perangkat = 1 Akun PIN Permanen lintas semua browser.</p>
         </div>
-        <div class="space-y-2.5 text-xs">
+
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl text-xs">
+          <button type="button" id="btn-ob-new" onclick="switchOnboardingMode('new')" class="py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold">🆕 Perangkat Baru</button>
+          <button type="button" id="btn-ob-recover" onclick="switchOnboardingMode('recover')" class="py-1.5 rounded-lg text-slate-400 font-bold">🔑 Pindah HP / Pulihkan</button>
+        </div>
+
+        <!-- FORM DAFTAR PERANGKAT BARU -->
+        <form id="form-ob-new" onsubmit="completeOnboarding(event)" class="space-y-3 text-xs">
           <div>
-            <label class="text-slate-300 font-semibold block mb-1">1. Nama Alias Tampilan Anda</label>
+            <label class="text-slate-300 font-semibold block mb-1">Nama Alias Pemilik PIN</label>
             <input type="text" id="ob-name-in" placeholder="Contoh: Cep Yus / Budi" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-emerald-500" />
           </div>
           <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
-            <span class="text-[10px] uppercase tracking-wider text-slate-400 block">PIN Unik Perangkat Anda</span>
+            <span class="text-[10px] uppercase tracking-wider text-slate-400 block">PIN Permanen Perangkat Ini</span>
             <span id="ob-pin-preview" class="font-mono text-lg font-extrabold text-emerald-400 tracking-widest">XXXX-XXXX</span>
           </div>
-        </div>
-        <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs py-3 rounded-xl shadow-lg transition">🚀 Aktifkan PIN & Masuk ke PingMe</button>
-      </form>
+          <button type="submit" id="btn-ob-submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs py-3 rounded-xl shadow-lg transition">🚀 Kunci PIN & Masuk ke PingMe</button>
+        </form>
+
+        <!-- FORM PINDAH HP / PULIHKAN AKUN LAMA -->
+        <form id="form-ob-recover" onsubmit="recoverExistingAccount(event)" class="hidden space-y-2.5 text-xs">
+          <div>
+            <label class="text-slate-300 font-semibold block mb-1">PIN Lama Anda</label>
+            <input type="text" id="rec-pin-in" placeholder="Contoh: EMVD-DJLN" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 font-mono uppercase text-emerald-300" />
+          </div>
+          <div>
+            <label class="text-slate-300 font-semibold block mb-1">12-Word Recovery Seed</label>
+            <textarea id="rec-seed-in" rows="2" placeholder="Masukkan 12 kata rahasia akun lama Anda..." required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 font-mono text-[11px] text-white"></textarea>
+          </div>
+          <button type="submit" id="btn-rec-submit" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs py-3 rounded-xl shadow-lg transition">☁️ Pindahkan PIN & Data ke HP Ini</button>
+        </form>
+      </div>
     </div>
 
     <!-- MODAL KAMERA LANGSUNG -->
