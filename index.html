@@ -6,6 +6,7 @@
   <title>PingMe — Pesan Privat Berbasis PIN</title>
   <meta name="theme-color" content="#0f172a" />
   <link rel="manifest" href="manifest.json" />
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
@@ -36,7 +37,7 @@
         <div class="min-w-0">
           <div class="flex items-center space-x-1.5">
             <h1 id="header-name" class="font-extrabold text-sm text-white truncate">CEO Fresh</h1>
-            <span id="cloud-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">ONLINE</span>
+            <span id="cloud-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">MEMERIKSA</span>
           </div>
           <div class="flex items-center space-x-1.5 mt-0.5">
             <span class="text-[11px] font-mono text-emerald-400 font-bold">PIN: <span id="header-pin">---- ----</span></span>
@@ -122,13 +123,13 @@
           <div class="flex items-center space-x-2">
             <span class="text-xl">🔐</span>
             <div>
-              <h2 class="text-sm font-extrabold text-white">Brankas Catatan Terenkripsi</h2>
-              <p class="text-[11px] text-slate-400">Simpan sandi, seed, & catatan rahasia lokal</p>
+              <h2 class="text-sm font-extrabold text-white">Catatan lokal</h2>
+              <p class="text-[11px] text-slate-400">Catatan tidak dienkripsi. Jangan simpan sandi atau kode pemulihan.</p>
             </div>
           </div>
           <form onsubmit="addVaultItem(event)" class="space-y-2">
-            <input id="vault-title" type="text" required placeholder="Judul catatan (mis: Sandi Bank)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-            <textarea id="vault-secret" rows="2" required placeholder="Isi rahasia..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
+            <input id="vault-title" type="text" required placeholder="Judul catatan" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+            <textarea id="vault-secret" rows="2" required placeholder="Isi catatan..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
             <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2 rounded-xl cursor-pointer">🔒 Simpan ke Brankas</button>
           </form>
         </div>
@@ -191,8 +192,17 @@
         </div>
 
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
-          <div class="text-xs font-bold text-amber-400">Pindah HP</div>
-          <p class="text-xs text-slate-300">Pemulihan akun dinonaktifkan sementara karena kepemilikan PIN belum dapat diverifikasi. Simpan data situs di perangkat ini.</p>
+          <h3 class="text-xs font-bold text-emerald-300">Akun terverifikasi • Uji</h3>
+          <p id="account-status" role="status" class="text-xs text-slate-300">PIN lama tetap di perangkat ini. Daftar untuk mendapat PIN baru khusus pengguna terverifikasi. Di HP lain, masuk dengan email yang sama untuk membuka PIN baru dan pesan masuknya. Riwayat kiriman dan brankas tetap di perangkat asal.</p>
+          <form id="account-form" method="post" onsubmit="event.preventDefault();accountForm(event)" class="space-y-2">
+            <input aria-label="Email" type="email" name="email" autocomplete="email" required placeholder="Email" class="w-full rounded-xl bg-slate-950 p-3 text-sm">
+            <input aria-label="Kata sandi" type="password" name="password" autocomplete="current-password" required minlength="10" placeholder="Kata sandi minimal 10 karakter" class="w-full rounded-xl bg-slate-950 p-3 text-sm">
+            <div class="flex gap-2 text-xs font-bold">
+              <button type="submit" value="signin" class="flex-1 rounded-xl p-3 bg-emerald-500 text-slate-950">Masuk</button>
+              <button type="submit" value="signup" class="flex-1 rounded-xl p-3 bg-slate-700">Daftar</button>
+            </div>
+          </form>
+          <button id="leave-account" hidden onclick="leaveAccount()" class="text-xs text-amber-300">Keluar dan kembali ke PIN lokal</button>
         </div>
 
         <button type="button" onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Panel Admin Server & Rekening Iklan</button>
@@ -422,7 +432,7 @@
   <!-- CALL & VIDEO CALL -->
   <div id="call-modal" class="hidden fixed inset-0 bg-slate-950/95 z-50 flex-col justify-between p-6 text-center">
     <div class="space-y-1 pt-4">
-      <div id="call-mode-badge" class="text-[11px] font-bold text-emerald-400 uppercase tracking-widest">VOICE CALL TERENKRIPSI</div>
+      <div id="call-mode-badge" class="text-[11px] font-bold text-emerald-400 uppercase tracking-widest">Panggilan suara</div>
       <h3 id="call-peer-name" class="text-lg font-black text-white">Lawan Bicara</h3>
       <p id="call-status-text" class="text-xs text-slate-400">Menghubungkan...</p>
     </div>
@@ -432,7 +442,8 @@
       <audio id="call-remote-audio" autoplay playsinline></audio>
     </div>
     <div class="flex items-center justify-center space-x-3 pb-4">
-      <button type="button" onclick="toggleLoudspeaker()" class="px-3.5 py-2.5 rounded-2xl bg-slate-800 text-white text-xs font-bold cursor-pointer">🔊 Loudspeaker</button>
+      <button id="call-play" hidden onclick="playRemote()" class="p-2 text-xs text-emerald-300">Putar suara</button>
+      <button id="call-mute" onclick="toggleMic()" class="p-3 rounded-xl bg-slate-800 text-xs">Matikan mikrofon</button>
       <button type="button" onclick="rejectOrEndCall()" class="px-5 py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-black cursor-pointer">📵 Akhiri</button>
     </div>
   </div>
@@ -524,21 +535,6 @@
     </div>
   </div>
 
-  <!-- PINDAH HP -->
-  <div id="recover-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
-      <div class="flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-amber-400">📲 Pindah HP / Pulihkan Akun Lama</h3>
-        <button type="button" onclick="closeModal('recover-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
-      </div>
-      <form onsubmit="recoverExistingAccount(event)" class="space-y-2.5">
-        <input id="recover-pin-input" type="text" required placeholder="Masukkan PIN Lama (mis: QTXK-FSKN)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
-        <textarea id="recover-seed-input" rows="2" required placeholder="Masukkan 12-Word Recovery Seed..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
-        <button type="submit" class="w-full bg-amber-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">🔑 Pulihkan Akun</button>
-      </form>
-    </div>
-  </div>
-
   <!-- TOAST -->
   <div id="toast-box" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[70] bg-emerald-500 text-slate-950 font-extrabold text-xs px-4 py-2 rounded-full shadow-lg"></div>
 
@@ -546,6 +542,85 @@
   <script>
     const SB_URL = 'https://mrpplokhcoyphapawtmd.supabase.co';
     const SB_KEY = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd';
+
+    // Existing PINs have no server identity. Keep their storage and transport separate.
+    const verifiedPin = /^PM-[A-F0-9]{12}$/;
+    let account = null;
+    let authClient;
+    function client() {
+      if (!window.supabase) throw Error('SDK unavailable');
+      return authClient ??= window.supabase.createClient(SB_URL, SB_KEY, {
+        auth: {storageKey: 'pingme-auth-v2', detectSessionInUrl: false}
+      });
+    }
+    async function accountForm(e) {
+      e.preventDefault();
+      const form = e.currentTarget, status = document.getElementById('account-status');
+      if (form.dataset.busy) return;
+      form.dataset.busy = 'yes';
+      status.textContent = 'Memeriksa akun…';
+      try {
+        const credentials = {email: form.elements.email.value.trim(), password: form.elements.password.value};
+        const auth = client().auth;
+        const result = e.submitter?.value === 'signup'
+          ? await auth.signUp(credentials) : await auth.signInWithPassword(credentials);
+        if (result.error) throw result.error;
+        if (!result.data.session) {
+          status.textContent = 'Periksa email untuk konfirmasi, lalu kembali ke sini dan pilih Masuk.';
+          return;
+        }
+        localStorage.setItem('pingme_verified_mode','1');
+        location.reload();
+      } catch (_) {
+        status.textContent = 'Belum berhasil. Periksa email, kata sandi, konfirmasi akun, dan koneksi.';
+      } finally { form.elements.password.value = ''; delete form.dataset.busy; }
+    }
+    async function leaveAccount() {
+      rejectOrEndCall();
+      try {
+        const {error} = await client().auth.signOut({scope:'local'});
+        if (error) throw error;
+      } catch (_) {
+        showToast('Sesi belum bisa ditutup. Periksa koneksi.');
+        return;
+      }
+      localStorage.removeItem('pingme_verified_mode');
+      location.reload();
+    }
+    async function resumeAccount() {
+      const api = client();
+      const {data:{user},error} = await api.auth.getUser();
+      if (error || !user?.email_confirmed_at) throw Error('Confirmation required');
+      const lookup = () => api.from('pingme_accounts').select('pin').eq('owner_id',user.id).maybeSingle();
+      let result = await lookup();
+      if (result.error) throw result.error;
+      if (!result.data) {
+        const registration = await api.from('pingme_accounts').insert({owner_id:user.id});
+        if (registration.error && registration.error.code !== '23505') throw registration.error;
+        result = await lookup();
+      }
+      const pin = result.data?.pin;
+      if (!verifiedPin.test(pin)) throw Error('PIN unavailable');
+      const key = 'pingme_verified_' + user.id;
+      const saved = JSON.parse(localStorage.getItem(key) || '{}');
+      if (saved.myPin && saved.myPin !== pin) throw Error('PIN mismatch');
+      account = {pin, key, uid:user.id};
+      window.state = {...structuredClone(defaults), ...saved, myPin:pin, activeChatId:null, activeIsGroup:false, replyTo:null};
+      seenIds.clear();
+      api.auth.onAuthStateChange((event, session) => {
+        if (event === 'SIGNED_OUT') localStorage.removeItem('pingme_verified_mode');
+        if (event === 'SIGNED_OUT' || (session && session.user.id !== user.id)) location.reload();
+      });
+    }
+    async function sessionHeaders() {
+      if (!account) return {apikey:SB_KEY};
+      const {data:{session}} = await client().auth.getSession();
+      if (session?.user.id !== account.uid) throw Error('Session changed');
+      return {apikey:SB_KEY, Authorization:'Bearer ' + session.access_token};
+    }
+    function messageEndpoint() {
+      return SB_URL + '/rest/v1/' + (account ? 'pingme_inbox' : 'messages');
+    }
 
     function generatePermanentPin() {
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -557,7 +632,8 @@
       return p1 + '-' + p2;
     }
 
-    const savedRaw = localStorage.getItem('pingme_state_v1') || localStorage.getItem('pingme_state');
+    const savedRaw = localStorage.getItem('pingme_verified_mode') ? null :
+      (localStorage.getItem('pingme_state_v1') || localStorage.getItem('pingme_state'));
     const savedParsed = savedRaw ? JSON.parse(savedRaw) : null;
 
     // Older identity-lock.js stored a partial profile without chat arrays.
@@ -603,11 +679,11 @@
     }
     const needsPin = !window.state.myPin || window.state.myPin === '---- ----';
     if (needsPin) window.state.myPin = legacyPin || generatePermanentPin();
-    if (!prior.myPin || needsPin) saveState();
+    if ((!prior.myPin || needsPin) && !localStorage.getItem('pingme_verified_mode')) saveState();
 
     function saveState() {
       try {
-        localStorage.setItem('pingme_state_v1', JSON.stringify(window.state));
+        localStorage.setItem(account?.key || 'pingme_state_v1', JSON.stringify(window.state));
       } catch (_) {
         showToast('Penyimpanan gagal. PIN atau perubahan mungkin hilang saat halaman dimuat ulang.');
       }
@@ -682,9 +758,9 @@
       const abort = new AbortController();
       const timeout = setTimeout(() => abort.abort(), 30000);
       try {
-        const res = await fetch(SB_URL + '/rest/v1/messages?receiver_pin=eq.' + encodeURIComponent(pin) + '&' + query, {
+        const res = await fetch(messageEndpoint() + '?receiver_pin=eq.' + encodeURIComponent(pin) + '&' + query, {
           signal: abort.signal, cache: 'no-store',
-          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
+          headers: await sessionHeaders()
         });
         if (!res.ok) throw new Error('Inbox ' + res.status);
         return await res.json();
@@ -721,13 +797,13 @@
     }
 
     async function cloudSendRow(receiverPin, text, isPing, extraHtml) {
-      if (!receiverPin) return false;
+      if (!account && localStorage.getItem('pingme_verified_mode')) return false;
+      if (!receiverPin || Boolean(account) !== verifiedPin.test(receiverPin.toUpperCase().trim())) return false;
       try {
-        const res = await fetch(`${SB_URL}/rest/v1/messages`, {
+        const res = await fetch(messageEndpoint(), {
           method: 'POST',
           headers: {
-            'apikey': SB_KEY,
-            'Authorization': 'Bearer ' + SB_KEY,
+            ...await sessionHeaders(),
             'Content-Type': 'application/json',
             'Prefer': 'return=minimal'
           },
@@ -748,12 +824,13 @@
 
     async function pollCloudIncoming() {
       const myPin = (state.myPin || '').toUpperCase().trim();
-      if (!myPin || polling) return;
+      if (!myPin || polling || (!account && localStorage.getItem('pingme_verified_mode'))) return;
       polling = true;
       try {
         const after = state.inbox?.pin === myPin ? state.inbox.lastId : 0;
         const rows = await inboxRows(myPin, 'id=gt.' + after + '&order=id.asc&limit=50');
         if (myPin !== state.myPin || !Array.isArray(rows)) return;
+        document.getElementById('cloud-badge').textContent = account ? 'TERVERIFIKASI' : 'PIN LOKAL';
         syncFailed = false;
         if (!rows.length) return;
         if (rows.some(row => !Number.isSafeInteger(row.id) || row.id <= after)) throw new Error('Invalid message ID');
@@ -779,21 +856,14 @@
             continue;
           }
 
-          if (txt === '__CALL_SIGNAL__' && row.extra_html) {
-            try {
-              const sig = JSON.parse(row.extra_html);
-              if (recent && sig.action === 'invite') {
-                window._incomingCallerPin = sPin;
-                window._incomingCallMode = sig.mode || 'voice';
-                document.getElementById('incoming-call-label').textContent = `📞 ${sig.callerName || sName} (${sig.mode === 'video' ? 'Video Call' : 'Voice Call'})`;
-                document.getElementById('incoming-call-banner').classList.remove('hidden');
-                playTone(sig.mode === 'video' ? 'video' : 'voice');
-              }
-            } catch (_) {}
+          if (txt === '__CALL_SIGNAL__') {
+            if (account && recent) {
+              try { await handleSignal(sPin, JSON.parse(row.extra_html)); } catch (_) { /* Skip malformed signals. */ }
+            }
             continue;
           }
 
-          if (txt.startsWith('__')) continue;
+          if (/^__[A-Z0-9_]+__$/.test(txt)) continue;
 
           let contact = state.contacts.find(c => c.pin === sPin);
           if (!contact && sPin) {
@@ -834,6 +904,7 @@
           for (const pin of receipts) cloudSendRow(pin, '__RECEIPT_READ__', false, '');
         }
       } catch (_) {
+        document.getElementById('cloud-badge').textContent = 'TERTUNDA';
         if (!syncFailed) showToast('Sinkronisasi pesan tertunda. Akan dicoba kembali.');
         syncFailed = true;
       } finally { polling = false; }
@@ -956,7 +1027,8 @@
       e.preventDefault();
       const pin = document.getElementById('new-contact-pin').value.toUpperCase().trim();
       const name = document.getElementById('new-contact-name').value.trim() || ('PIN ' + pin);
-      if (!pin) return;
+      if (!/^[A-Z0-9_-]{1,64}$/.test(pin) || pin === state.myPin) return showToast('Masukkan PIN kontak yang valid.');
+      if (verifiedPin.test(pin) !== Boolean(account)) return showToast('Gunakan PIN dengan jenis akun yang sama.');
       const ex = state.contacts.find(c => c.pin === pin);
       if (ex) ex.name = name;
       else state.contacts.unshift({ pin, name, photo: '', unread: 0, messages: [] });
@@ -1251,30 +1323,136 @@
       } catch (_) { showToast('Izin mikrofon diperlukan.'); }
     }
 
-    async function startCall(mode) {
-      const item = state.contacts.find(c => c.pin === state.activeChatId);
-      document.getElementById('call-peer-name').textContent = item ? item.name : 'Kontak PIN';
-      document.getElementById('call-mode-badge').textContent = mode === 'video' ? 'VIDEO CALL TERENKRIPSI' : 'VOICE CALL TERENKRIPSI';
-      openModal('call-modal');
-      if (item) await cloudSendRow(item.pin, '__CALL_SIGNAL__', false, JSON.stringify({ action: 'invite', mode, callerName: state.myName }));
-      try {
-        window._callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' });
-        if (mode === 'video') document.getElementById('call-local-video').srcObject = window._callStream;
-      } catch (_) {}
+    let call = null;
+    const $call = id => document.getElementById(id);
+    function signal(c, action, description) {
+      return cloudSendRow(c.peer, '__CALL_SIGNAL__', false,
+        JSON.stringify({id:c.id, mode:c.mode, action, description}));
     }
-
-    function acceptIncomingCall() {
-      document.getElementById('incoming-call-banner').classList.add('hidden');
-      startCall(window._incomingCallMode || 'voice');
-    }
-
-    function rejectOrEndCall() {
-      if (window._callStream) { window._callStream.getTracks().forEach(t => t.stop()); window._callStream = null; }
-      document.getElementById('incoming-call-banner').classList.add('hidden');
+    function finishCall(c, reason, inform = false) {
+      if (!c || call !== c) return;
+      call = null;
+      clearTimeout(c.timer);
+      clearTimeout(c.disconnect);
+      c.pc?.close();
+      c.stream?.getTracks().forEach(t => t.stop());
+      for (const id of ['call-local-video','call-remote-video','call-remote-audio']) $call(id).srcObject = null;
+      $call('incoming-call-banner').classList.add('hidden');
       closeModal('call-modal');
+      if (inform) void signal(c,'end');
+      if (reason) showToast(reason);
     }
-
-    function toggleLoudspeaker() { showToast('🔊 Loudspeaker Aktif (Volume Maksimal)'); }
+    function rejectOrEndCall() { finishCall(call,'',true); }
+    function beginCall(peer, mode, id, offer) {
+      const c = {peer,mode,id,offer,phase:offer ? 'ringing' : 'dialing'};
+      call = c;
+      c.timer = setTimeout(() => finishCall(c,'Panggilan tidak tersambung.',true),45000);
+      return c;
+    }
+    async function handleSignal(peer, sig) {
+      if (!account || !verifiedPin.test(peer) || !sig || !/^[a-f0-9-]{36}$/.test(sig.id)) return;
+      if (sig.action === 'offer') {
+        if (!['voice','video'].includes(sig.mode) || sig.description?.type !== 'offer') return;
+        if (call) {
+          if (call.id !== sig.id) void signal({peer,id:sig.id,mode:sig.mode},'busy');
+          return;
+        }
+        beginCall(peer,sig.mode,sig.id,sig.description);
+        $call('incoming-call-label').textContent = (sig.mode === 'video' ? 'Video dari ' : 'Suara dari ') + peer;
+        $call('incoming-call-banner').classList.remove('hidden');
+        playTone(sig.mode);
+        return;
+      }
+      const c = call;
+      if (!c || c.id !== sig.id || c.peer !== peer) return;
+      if (sig.action === 'end' || sig.action === 'busy') {
+        finishCall(c,sig.action === 'busy' ? 'Kontak sedang sibuk.' : 'Panggilan berakhir.');
+      } else if (sig.action === 'answer' && c.phase === 'waiting' && sig.description?.type === 'answer') {
+        c.phase = 'connecting';
+        try { await c.pc.setRemoteDescription(sig.description); }
+        catch (_) { finishCall(c,'Jawaban panggilan tidak valid.',true); }
+      }
+    }
+    async function connectCall(c) {
+      const video = c.mode === 'video';
+      $call('incoming-call-banner').classList.add('hidden');
+      $call('call-peer-name').textContent = c.peer;
+      $call('call-mode-badge').textContent = video ? 'Panggilan video' : 'Panggilan suara';
+      $call('call-status-text').textContent = 'Menyiapkan perangkat…';
+      $call('call-local-video').hidden = !video;
+      $call('call-mute').textContent = 'Matikan mikrofon';
+      $call('call-play').hidden = true;
+      openModal('call-modal');
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({audio:true,video});
+        if (call !== c) { stream.getTracks().forEach(t => t.stop()); return; }
+        c.stream = stream;
+        if (video) $call('call-local-video').srcObject = stream;
+        const pc = c.pc = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+        stream.getTracks().forEach(t => pc.addTrack(t,stream));
+        pc.ontrack = event => {
+          if (call !== c) return;
+          const remote = $call(video ? 'call-remote-video' : 'call-remote-audio');
+          if (!remote.srcObject) remote.srcObject = new MediaStream();
+          remote.srcObject.addTrack(event.track);
+          playRemote();
+        };
+        pc.onconnectionstatechange = () => {
+          if (call !== c) return;
+          if (pc.connectionState === 'connected') {
+            clearTimeout(c.timer); clearTimeout(c.disconnect);
+            c.phase = 'connected';
+            $call('call-status-text').textContent = 'Terhubung';
+          } else if (pc.connectionState === 'disconnected') {
+            $call('call-status-text').textContent = 'Menyambung kembali…';
+            clearTimeout(c.disconnect);
+            c.disconnect = setTimeout(() => finishCall(c,'Koneksi terputus.',true),10000);
+          } else if (pc.connectionState === 'failed') finishCall(c,'Jaringan tidak mendukung sambungan langsung.',true);
+        };
+        if (c.offer) await pc.setRemoteDescription(c.offer);
+        await pc.setLocalDescription(c.offer ? await pc.createAnswer() : await pc.createOffer());
+        // Send one complete description instead of a database row per ICE candidate.
+        if (pc.iceGatheringState !== 'complete') await new Promise(resolve => {
+          const done = () => { clearTimeout(timer); pc.onicegatheringstatechange = null; resolve(); };
+          const timer = setTimeout(done,7000);
+          pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') done(); };
+        });
+        if (call !== c) return;
+        c.phase = c.offer ? 'connecting' : 'waiting';
+        $call('call-status-text').textContent = c.offer ? 'Menghubungkan…' : 'Menunggu jawaban…';
+        if (!await signal(c,c.offer ? 'answer' : 'offer',pc.localDescription)) throw Error();
+      } catch (err) {
+        finishCall(c,err.name === 'NotAllowedError' ? 'Izinkan mikrofon dan kamera untuk panggilan.' : 'Panggilan gagal. Periksa perangkat dan jaringan.', Boolean(c.offer));
+      }
+    }
+    function startCall(mode) {
+      if (!account) return showToast('Gunakan akun terverifikasi di Privasi untuk menelepon.');
+      if (call || state.activeIsGroup || !verifiedPin.test(state.activeChatId)) return showToast('Pilih satu kontak terverifikasi.');
+      return connectCall(beginCall(state.activeChatId,mode,crypto.randomUUID()));
+    }
+    function acceptIncomingCall() {
+      if (call?.phase !== 'ringing') return;
+      call.phase = 'answering';
+      return connectCall(call);
+    }
+    function toggleMic() {
+      const track = call?.stream?.getAudioTracks()[0];
+      if (!track) return;
+      track.enabled = !track.enabled;
+      $call('call-mute').textContent = track.enabled ? 'Matikan mikrofon' : 'Aktifkan mikrofon';
+    }
+    async function playRemote() {
+      const c = call;
+      if (!c) return;
+      try {
+        await $call(c.mode === 'video' ? 'call-remote-video' : 'call-remote-audio').play();
+        if (call === c) $call('call-play').hidden = true;
+      } catch (_) { if (call === c) $call('call-play').hidden = false; }
+    }
+    window.addEventListener('pagehide',rejectOrEndCall);
+    window.addEventListener('storage', event => {
+      if (event.key === 'pingme_verified_mode') location.reload();
+    });
 
     function openNewGroupModal() { openModal('new-group-modal'); }
     function renderGroupMemberOptions() {
@@ -1444,11 +1622,6 @@
       if ('Notification' in window) Notification.requestPermission().then(p => showToast('Notifikasi: ' + p));
     }
 
-    function recoverExistingAccount(e) {
-      e.preventDefault();
-      showToast('Pemulihan akun belum tersedia.');
-    }
-
     function askPingMeAI(e) {
       e.preventDefault();
       const inp = document.getElementById('ai-prompt-input');
@@ -1538,7 +1711,7 @@
     }
 
     function renderVault() {
-      document.getElementById('vault-list').innerHTML = state.vault.map((v, i) => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between"><div><div class="text-xs font-bold text-white">${v.title}</div><div class="text-[11px] font-mono text-emerald-400">${v.secret}</div></div><button type="button" onclick="deleteVault(${i})" class="text-rose-400 text-xs font-bold cursor-pointer">🗑️</button></div>`).join('');
+      document.getElementById('vault-list').innerHTML = state.vault.map((v, i) => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between"><div><div class="text-xs font-bold text-white">${escapeText(v.title)}</div><div class="text-[11px] font-mono text-emerald-400">${escapeText(v.secret)}</div></div><button type="button" onclick="deleteVault(${i})" class="text-rose-400 text-xs font-bold cursor-pointer">🗑️</button></div>`).join('');
     }
 
     function renderAll() {
@@ -1552,7 +1725,27 @@
       updateAppBadgeCount();
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
+      if (localStorage.getItem('pingme_verified_mode')) {
+        const shell = document.getElementById('app-shell');
+        shell.inert = true;
+        try {
+          await resumeAccount();
+          document.getElementById('account-form').hidden = true;
+          document.getElementById('leave-account').hidden = false;
+          document.getElementById('account-status').textContent = 'PIN terverifikasi ' + account.pin + '. Untuk pindah HP, masuk dengan email dan kata sandi yang sama.';
+        } catch (_) {
+          shell.inert = false;
+          // Do not show the local profile or route messages to it after a failed sign-in.
+          const panel = document.getElementById('account-form').parentElement;
+          shell.replaceChildren(panel);
+          panel.classList.add('m-4');
+          document.getElementById('leave-account').hidden = false;
+          document.getElementById('account-status').textContent = 'PIN terverifikasi belum dapat dimuat. Periksa koneksi dan konfirmasi email. Masuk kembali atau kembali ke PIN lokal.';
+          return;
+        }
+        shell.inert = false;
+      }
       renderAll();
       pollCloudIncoming();
       setInterval(pollCloudIncoming, 2200);
