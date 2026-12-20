@@ -11,7 +11,7 @@ window.PingMeAdmin = {
   adminPasscode: 'admin123',
   isAuthenticated: false,
 
-  // Daftar rekening dimulai dari bersih (kosong) dan tersimpan permanen di perangkat
+  // Daftar rekening dimulai dari bersih (kosong) dan tersinkronisasi lewat Supabase Cloud
   paymentAccounts: savedAdminAccounts,
   orders: savedAdminOrders,
 
@@ -20,6 +20,13 @@ window.PingMeAdmin = {
       localStorage.setItem('pingme_admin_accounts', JSON.stringify(this.paymentAccounts));
       localStorage.setItem('pingme_admin_orders', JSON.stringify(this.orders));
     } catch (e) {}
+  },
+
+  syncAccountsToCloud() {
+    this.saveData();
+    if (window.PingMeCloud && window.PingMeCloud.publishAdminAccounts) {
+      window.PingMeCloud.publishAdminAccounts(this.paymentAccounts);
+    }
   },
 
   openPanel() {
@@ -34,6 +41,9 @@ window.PingMeAdmin = {
     }
     if (window.openModal) window.openModal('admin-server-modal');
     this.render();
+    if (window.PingMeCloud && window.PingMeCloud.pollIncoming) {
+      window.PingMeCloud.pollIncoming();
+    }
   },
 
   addPaymentAccount(e) {
@@ -59,21 +69,21 @@ window.PingMeAdmin = {
       active: true
     });
 
-    this.saveData();
+    this.syncAccountsToCloud();
     if (typeEl) typeEl.value = '';
     if (numEl) numEl.value = '';
     if (holderEl) holderEl.value = '';
 
     this.render();
     if (window.renderPaymentMethodsForUser) window.renderPaymentMethodsForUser();
-    if (window.toast) window.toast('✅ Rekening pembayaran berhasil disimpan!');
+    if (window.toast) window.toast('✅ Rekening disimpan & tayang untuk semua pengguna!');
   },
 
   toggleAccount(id) {
     const acc = this.paymentAccounts.find(a => a.id === id);
     if (acc) {
       acc.active = !acc.active;
-      this.saveData();
+      this.syncAccountsToCloud();
       this.render();
       if (window.renderPaymentMethodsForUser) window.renderPaymentMethodsForUser();
     }
@@ -84,10 +94,10 @@ window.PingMeAdmin = {
     if (!acc) return;
     if (!confirm(`Hapus rekening ${acc.type} (${acc.number})?`)) return;
     this.paymentAccounts = this.paymentAccounts.filter(a => a.id !== id);
-    this.saveData();
+    this.syncAccountsToCloud();
     this.render();
     if (window.renderPaymentMethodsForUser) window.renderPaymentMethodsForUser();
-    if (window.toast) window.toast('Rekening dihapus!');
+    if (window.toast) window.toast('Rekening dihapus dari server!');
   },
 
   submitUserOrder(buyerPin, buyerName, pkgName, slots, amount, method, proofNote) {
@@ -104,7 +114,23 @@ window.PingMeAdmin = {
     };
     this.orders.unshift(newOrder);
     this.saveData();
+    if (window.PingMeCloud && window.PingMeCloud.sendAdOrderToAdmin) {
+      window.PingMeCloud.sendAdOrderToAdmin(newOrder);
+    }
     return newOrder;
+  },
+
+  receiveRemoteOrder(orderJson) {
+    try {
+      const ord = JSON.parse(orderJson);
+      if (!ord || !ord.id) return;
+      if (!this.orders.some(o => o.id === ord.id)) {
+        this.orders.unshift(ord);
+        this.saveData();
+        this.render();
+        if (window.toast) window.toast(`📢 Pengajuan iklan baru ${ord.id} dari ${ord.buyerName}!`);
+      }
+    } catch (e) {}
   },
 
   approveOrder(orderId) {
@@ -117,14 +143,13 @@ window.PingMeAdmin = {
     if (window.state && ord.buyerPin === window.state.activePin) {
       window.state.adSlots += ord.slots;
       if (window.renderEtalase) window.renderEtalase();
-    }
-
-    if (window.deliverAdminApprovalMessage) {
-      window.deliverAdminApprovalMessage(ord);
+      if (window.deliverAdminApprovalMessage) window.deliverAdminApprovalMessage(ord);
+    } else if (window.PingMeCloud && window.PingMeCloud.sendAdApprovalToBuyer) {
+      window.PingMeCloud.sendAdApprovalToBuyer(ord);
     }
 
     this.render();
-    if (window.toast) window.toast(`Order ${ord.id} disetujui! +${ord.slots} Slot diberikan ke ${ord.buyerPin}`);
+    if (window.toast) window.toast(`Order ${ord.id} disetujui! +${ord.slots} Slot dikirim ke ${ord.buyerPin}`);
   },
 
   rejectOrder(orderId) {
