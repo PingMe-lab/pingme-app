@@ -1,0 +1,29 @@
+name: Check public PingMe release
+on:
+  push:
+    branches: [fix/persist-device-pin]
+    paths: ['.github/workflows/production-check.yml']
+permissions: {}
+jobs:
+  public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify release without any account, cookies or preview links
+        run: |
+          node <<'JS'
+          const assert=require('node:assert/strict')
+          ;(async()=>{
+            for(const [path,marker] of [['/','v21.3'],['/sw.js','pingme-pwa-v12'],['/api/ice',null],['/api/ring',null]]){
+              const r=await fetch('https://pingme-app.vercel.app'+path,{redirect:'manual'})
+              console.log(path,r.status)
+              if(marker){
+                assert.equal(r.status,200)
+                const page=await r.text()
+                assert(page.includes(marker))
+                if(path==='/')assert(page.includes('Hapus untukku')&&page.includes('pingme_store'))
+              }else assert.equal(r.status,405)
+            }
+            console.log('PASS public production release without login')
+          })()
+          JS
