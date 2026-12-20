@@ -1,6 +1,6 @@
 // ============================================================
 // LOGIKA UTAMA APLIKASI PINGME + SUPABASE CLOUD (app.js)
-// Versi Lengkap & Stabil (Fast Audio/Video Call + Pratinjau & Kirim Video)
+// Mendukung Video Ukuran Besar (50 MB) & Video Call Real-Time Penuh
 // ============================================================
 
 function createRandomPin() {
@@ -36,10 +36,10 @@ const state = {
   adSlots: 0,
   vnInterval: null, vnSeconds: 0, vnRecorder: null, vnChunks: [], vnStream: null,
   camStream: null, camFacingMode: 'environment', camSnapshotData: null,
-  pendingVideoDataUrl: null, pendingVideoName: null,
+  pendingVideoFile: null, pendingVideoPreviewUrl: null,
   callState: {
     active: false, connected: false, peerPin: null, peerName: '', mode: 'Suara',
-    timerInterval: null, ringInterval: null, fallbackTimer: null, relayLoop: null,
+    timerInterval: null, ringInterval: null, fallbackTimer: null, relayLoop: null, videoFrameLoop: null,
     seconds: 0, localStream: null, remoteStream: null, pc: null,
     pendingOffer: null, pendingCandidates: [],
     micMuted: false, camOff: false, loudspeaker: true, usingRelay: false,
@@ -89,11 +89,12 @@ function downloadChatMedia(btnEl, selector, filename) {
   if (!media || !media.src) return toast('Media tidak ditemukan!');
   const a = document.createElement('a');
   a.href = media.src;
+  a.target = '_blank';
   a.download = filename || `PingMe-${Date.now()}`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  toast('Berhasil disimpan ke perangkat!');
+  toast('Mengunduh media ke perangkat...');
 }
 function downloadChatImage(btnEl, filename) { downloadChatMedia(btnEl, 'img', filename || `PingMe-Img-${Date.now()}.jpg`); }
 
@@ -565,14 +566,13 @@ function closeChatRoom() {
 }
 
 // ============================================================
-// MESIN SUARA & VIDEO CALL (WEBRTC + TURN + LOW-LATENCY RELAY)
+// MESIN SUARA & VIDEO CALL (WEBRTC + TURN + VIDEO & AUDIO RELAY)
 // ============================================================
 const RTC_CONFIG = {
   iceCandidatePoolSize: 6,
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun.relay.metered.ca:80' },
     {
       urls: 'turn:global.relay.metered.ca:80',
       username: 'e8dd65b92f6dde431f822591',
@@ -656,11 +656,52 @@ function startCallTimer() {
   }, 1000);
 }
 
+// Menampilkan gambar video lawan bicara baik via WebRTC maupun Fallback Frame
+function showRemoteVideoFrameFallback(frameDataUrl) {
+  const stage = document.getElementById('call-video-stage');
+  if (!stage) return;
+  stage.classList.remove('hidden');
+  document.getElementById('call-voice-avatar')?.classList.add('hidden');
+  let imgFallback = document.getElementById('call-remote-frame-img');
+  if (!imgFallback) {
+    imgFallback = document.createElement('img');
+    imgFallback.id = 'call-remote-frame-img';
+    imgFallback.className = 'w-full h-full object-cover';
+    stage.insertBefore(imgFallback, stage.firstChild);
+  }
+  imgFallback.classList.remove('hidden');
+  imgFallback.src = frameDataUrl;
+}
+
+function startVideoFrameFallbackLoop() {
+  clearInterval(state.callState.videoFrameLoop);
+  if (state.callState.mode !== 'Video') return;
+  const localVid = document.getElementById('call-local-video');
+  const canvas = document.createElement('canvas');
+  canvas.width = 240;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+
+  state.callState.videoFrameLoop = setInterval(() => {
+    if (!state.callState.active || state.callState.mode !== 'Video' || state.callState.camOff) return;
+    if (localVid && localVid.videoWidth > 0 && window.PingMeCloud) {
+      ctx.drawImage(localVid, 0, 0, canvas.width, canvas.height);
+      const frameUrl = canvas.toDataURL('image/jpeg', 0.45);
+      window.PingMeCloud.sendCallSignal(state.callState.peerPin, 'video_frame', 'Video', { frame: frameUrl });
+    }
+  }, 650);
+}
+
 function startAudioRelayFallback() {
   if (state.callState.usingRelay || !state.callState.active) return;
   if (!state.callState.localStream) { document.getElementById('call-perm-banner')?.classList.remove('hidden'); return; }
   state.callState.usingRelay = true;
-  document.getElementById('call-status-badge').textContent = `🟢 Suara Aktif (Fast Relay)`;
+  document.getElementById('call-status-badge').textContent = `🟢 Terhubung (${state.callState.mode} Relay)`;
+
+  if (state.callState.mode === 'Video') {
+    startVideoFrameFallbackLoop();
+  }
+
   const tracks = state.callState.localStream.getAudioTracks();
   if (!tracks.length) return;
   const audioStream = new MediaStream(tracks);
@@ -708,11 +749,14 @@ function cleanupWebRTC() {
   stopRingTone();
   clearTimeout(state.callState.fallbackTimer);
   clearTimeout(state.callState.relayLoop);
+  clearInterval(state.callState.videoFrameLoop);
   state.callState.usingRelay = false;
   state.callState.connected = false;
   state.callState.audioQueue = [];
   state.callState.isPlayingChunk = false;
   document.getElementById('call-perm-banner')?.classList.add('hidden');
+  const imgFallback = document.getElementById('call-remote-frame-img');
+  if (imgFallback) imgFallback.classList.add('hidden');
   if (state.callState.pc) { try { state.callState.pc.close(); } catch (e) {} state.callState.pc = null; }
   if (state.callState.localStream) { state.callState.localStream.getTracks().forEach(t => t.stop()); state.callState.localStream = null; }
   state.callState.remoteStream = null;
@@ -784,13 +828,16 @@ function createPeerConnection(peerPin, mode) {
     state.callState.remoteStream = remoteStream;
     state.callState.connected = true;
     clearTimeout(state.callState.fallbackTimer);
+    clearInterval(state.callState.videoFrameLoop);
+    document.getElementById('call-remote-frame-img')?.classList.add('hidden');
+
     const aud = document.getElementById('call-remote-audio');
     if (aud) { aud.srcObject = remoteStream; aud.play().catch(() => {}); }
     if (mode === 'Video') {
       document.getElementById('call-voice-avatar')?.classList.add('hidden');
       document.getElementById('call-video-stage')?.classList.remove('hidden');
       const vid = document.getElementById('call-remote-video');
-      if (vid) { vid.srcObject = remoteStream; vid.play().catch(() => {}); }
+      if (vid) { vid.classList.remove('hidden'); vid.srcObject = remoteStream; vid.play().catch(() => {}); }
     }
     document.getElementById('call-status-badge').textContent = `🟢 Terhubung Langsung (WebRTC P2P)`;
     applyLoudspeakerOutput();
@@ -894,6 +941,10 @@ window.receiveRemoteCallSignal = async function(senderPin, senderName, payloadJs
       }
     } else if (data.action === 'audio_chunk') {
       if (state.callState.active && state.callState.peerPin === senderPin && data.audio) playIncomingAudioChunk(data.audio);
+    } else if (data.action === 'video_frame') {
+      if (state.callState.active && state.callState.peerPin === senderPin && data.frame && !state.callState.connected) {
+        showRemoteVideoFrameFallback(data.frame);
+      }
     } else if (data.action === 'reject') {
       if (state.callState.active && state.callState.peerPin === senderPin) { toast(`${displayName} menolak panggilan.`); endActiveCall(false); }
     } else if (data.action === 'end') {
@@ -1214,7 +1265,7 @@ function toggleSelfDestruct() {
   document.getElementById('timer-label').textContent = state.selfDestructSec ? '10 Detik' : 'Mati';
 }
 
-// --- LAMPIRAN & KIRIM VIDEO DENGAN TOMBOL KONFIRMASI ---
+// --- LAMPIRAN & KIRIM VIDEO BESAR (SUPABASE STORAGE HINGGA 50 MB) ---
 function toggleAttachDrawer() { document.getElementById('attach-drawer').classList.toggle('hidden'); }
 
 function openAttachTool(type) {
@@ -1225,9 +1276,9 @@ function openAttachTool(type) {
     title.textContent = '🖼️ Pilih Gambar dari Galeri';
     body.innerHTML = `<input type="file" id="att-img-file" accept="image/*" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2" /><input type="text" id="att-img-cap" placeholder="Keterangan..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /><button onclick="sendAttachImage()" class="w-full bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl">Kirim Gambar</button>`;
   } else if (type === 'video') {
-    state.pendingVideoDataUrl = null;
-    state.pendingVideoName = null;
-    title.textContent = '🎬 Kirim Pesan Video';
+    state.pendingVideoFile = null;
+    if (state.pendingVideoPreviewUrl) { URL.revokeObjectURL(state.pendingVideoPreviewUrl); state.pendingVideoPreviewUrl = null; }
+    title.textContent = '🎬 Kirim Pesan Video (Maks 50 MB)';
     body.innerHTML = `
       <div id="vid-picker-step" class="space-y-2">
         <label class="block w-full bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold py-2.5 rounded-xl text-center cursor-pointer">
@@ -1235,7 +1286,7 @@ function openAttachTool(type) {
           <input type="file" id="att-vid-cam" accept="video/*" capture="environment" onchange="handleVideoSelected(event)" class="hidden" />
         </label>
         <label class="block w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 rounded-xl text-center cursor-pointer">
-          📁 Pilih Video dari Galeri (Maks 3 MB)
+          📁 Pilih Video dari Galeri (Hingga 50 MB)
           <input type="file" id="att-vid-file" accept="video/*" onchange="handleVideoSelected(event)" class="hidden" />
         </label>
       </div>
@@ -1245,7 +1296,7 @@ function openAttachTool(type) {
         <input type="text" id="att-vid-cap" placeholder="Tulis keterangan video..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" />
         <div class="flex gap-2">
           <button type="button" onclick="resetPendingVideo()" class="flex-1 bg-slate-800 text-slate-300 font-bold py-2 rounded-xl">↺ Ganti Video</button>
-          <button type="button" onclick="confirmSendVideo()" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 rounded-xl">➤ Kirim Video</button>
+          <button type="button" id="btn-confirm-send-vid" onclick="confirmSendVideo()" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 rounded-xl">➤ Kirim Video</button>
         </div>
       </div>
     `;
@@ -1271,43 +1322,54 @@ function openAttachTool(type) {
 function handleVideoSelected(e) {
   const file = e.target.files[0];
   if (!file) return;
-  if (file.size > 3.2 * 1024 * 1024) {
-    return toast('Ukuran video maksimal 3 MB agar sukses terkirim ke Cloud.');
+  if (file.size > 50 * 1024 * 1024) {
+    return toast('Ukuran video maksimal 50 MB.');
   }
+  state.pendingVideoFile = file;
+  if (state.pendingVideoPreviewUrl) URL.revokeObjectURL(state.pendingVideoPreviewUrl);
+  state.pendingVideoPreviewUrl = URL.createObjectURL(file);
+
   const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
-  const reader = new FileReader();
-  reader.onload = ev => {
-    state.pendingVideoDataUrl = ev.target.result;
-    state.pendingVideoName = file.name || `PingMe-Vid-${Date.now()}.mp4`;
-    document.getElementById('vid-picker-step')?.classList.add('hidden');
-    document.getElementById('vid-preview-step')?.classList.remove('hidden');
-    const player = document.getElementById('att-vid-preview-player');
-    if (player) player.src = state.pendingVideoDataUrl;
-    const info = document.getElementById('att-vid-info');
-    if (info) info.textContent = `${state.pendingVideoName} (${sizeMb} MB)`;
-  };
-  reader.readAsDataURL(file);
+  document.getElementById('vid-picker-step')?.classList.add('hidden');
+  document.getElementById('vid-preview-step')?.classList.remove('hidden');
+  const player = document.getElementById('att-vid-preview-player');
+  if (player) player.src = state.pendingVideoPreviewUrl;
+  const info = document.getElementById('att-vid-info');
+  if (info) info.textContent = `${file.name || 'Video.mp4'} (${sizeMb} MB) • Siap dikirim`;
 }
 
 function resetPendingVideo() {
-  state.pendingVideoDataUrl = null;
-  state.pendingVideoName = null;
+  state.pendingVideoFile = null;
+  if (state.pendingVideoPreviewUrl) { URL.revokeObjectURL(state.pendingVideoPreviewUrl); state.pendingVideoPreviewUrl = null; }
   document.getElementById('vid-preview-step')?.classList.add('hidden');
   document.getElementById('vid-picker-step')?.classList.remove('hidden');
 }
 
-function confirmSendVideo() {
-  if (!state.pendingVideoDataUrl) return toast('Pilih video terlebih dahulu!');
-  const cap = document.getElementById('att-vid-cap')?.value.trim() || state.pendingVideoName || 'Pesan Video Terenkripsi';
+async function confirmSendVideo() {
+  const file = state.pendingVideoFile;
+  if (!file) return toast('Pilih video terlebih dahulu!');
+  const cap = document.getElementById('att-vid-cap')?.value.trim() || file.name || 'Pesan Video Terenkripsi';
   const fname = `PingMe-Vid-${Date.now()}.mp4`;
-  const vidUrl = state.pendingVideoDataUrl;
-  state.pendingVideoDataUrl = null;
+  const btn = document.getElementById('btn-confirm-send-vid');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Mengunggah...'; }
+
+  toast('⏳ Mengunggah video ke server Cloud...');
+  let publicVideoUrl = null;
+  if (window.PingMeCloud && window.PingMeCloud.uploadMediaFile) {
+    publicVideoUrl = await window.PingMeCloud.uploadMediaFile(file);
+  }
+
+  state.pendingVideoFile = null;
   closeModal('attach-tool-modal');
-  toast('⏳ Mengunggah video ke Cloud...');
-  pushMessage({
-    text: `🎬 ${cap}`,
-    extraHtml: `<video controls playsinline src="${vidUrl}" class="mt-1.5 rounded-xl max-h-56 w-full bg-black"></video><button onclick="downloadChatMedia(this, 'video', '${fname}')" class="mt-1.5 w-full bg-black/30 px-2.5 py-1 rounded-lg text-[10px] font-bold">⬇ Simpan Video</button>`
-  });
+
+  if (publicVideoUrl) {
+    pushMessage({
+      text: `🎬 ${cap}`,
+      extraHtml: `<video controls playsinline preload="metadata" src="${publicVideoUrl}" class="mt-1.5 rounded-xl max-h-60 w-full bg-black"></video><button onclick="downloadChatMedia(this, 'video', '${fname}')" class="mt-1.5 w-full bg-black/30 px-2.5 py-1 rounded-lg text-[10px] font-bold">⬇ Simpan Video</button>`
+    });
+  } else {
+    toast('⚠️ Bucket Storage pingme-media belum dibuat di Supabase! Jalankan SQL Storage dulu.');
+  }
 }
 
 function sendAttachImage() {
