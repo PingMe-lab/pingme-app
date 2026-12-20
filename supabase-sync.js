@@ -1,37 +1,25 @@
 // ============================================================
-// SINKRONISASI REAL-TIME ANTAR-PERANGKAT VIA SUPABASE
-// (Pesan Pribadi, Foto Profil, Status 24 Jam, Grup, & WebRTC Call)
+// SINKRONISASI REAL-TIME ANTAR-PERANGKAT VIA SUPABASE (WebSocket + REST)
 // ============================================================
 const SUPABASE_URL = 'https://mrpplokhcoyphapawtmd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd';
 
 window.PingMeCloud = {
   lastId: parseInt(localStorage.getItem('pingme_cloud_last_id') || '0', 10),
-  hasShownError: false,
-
-  getHeaders(extra = {}) {
-    return {
-      'apikey': SUPABASE_ANON_KEY,
-      'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-      ...extra
-    };
-  },
+  ws: null,
+  wsReady: false,
 
   async sendMessage(receiverPin, senderName, text, isPing = false, extraHtml = '') {
-    if (!SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes('TEMPEL_KUNCI')) {
-      if (!this.hasShownError && window.toast) {
-        this.hasShownError = true;
-        window.toast('⚠️ Kunci Supabase belum ditempel di supabase-sync.js');
-      }
-      return;
-    }
+    if (!SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes('TEMPEL_KUNCI')) return false;
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/messages`, {
         method: 'POST',
-        headers: this.getHeaders({
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
           'Content-Type': 'application/json',
           'Prefer': 'return=minimal'
-        }),
+        },
         body: JSON.stringify({
           sender_pin: window.state.activePin,
           sender_name: senderName,
@@ -41,31 +29,37 @@ window.PingMeCloud = {
           extra_html: extraHtml
         })
       });
-
-      if (!res.ok && window.toast) {
-        const errText = await res.text();
-        console.error('Supabase POST error:', res.status, errText);
-        if (res.status === 404) {
-          window.toast('⚠️ Tabel "messages" belum dibuat di SQL Editor Supabase!');
-        } else if (res.status === 401 || res.status === 403) {
-          window.toast('⚠️ Gagal kirim (401): Cek RLS policy tabel messages.');
-        } else {
-          window.toast(`⚠️ Gagal kirim ke cloud (${res.status})`);
+      if (!res.ok) {
+        if (text !== '__CALL_SIGNAL__' && window.toast) {
+          window.toast(`⚠️ Gagal kirim (${res.status}): Ukuran file terlalu besar atau koneksi terputus.`);
         }
+        return false;
       }
+      return true;
     } catch (err) {
-      console.error('Gagal kirim ke cloud:', err);
-      if (window.toast) window.toast('⚠️ Koneksi internet/Supabase terputus.');
+      if (text !== '__CALL_SIGNAL__' && window.toast) {
+        window.toast('⚠️ Gagal terhubung ke Cloud Supabase.');
+      }
+      return false;
     }
+  },
+
+  async sendCallSignal(receiverPin, action, mode, extraData = {}) {
+    if (!receiverPin) return;
+    const payload = JSON.stringify({
+      action,
+      mode,
+      callerName: window.state.myName,
+      callerPhoto: window.state.myPhoto || null,
+      ...extraData
+    });
+    await this.sendMessage(receiverPin, window.state.myName, '__CALL_SIGNAL__', false, payload);
   },
 
   async broadcastProfileToContacts(contactPins, myName, myPhoto) {
     if (!Array.isArray(contactPins) || contactPins.length === 0) return;
-    const payload = myPhoto || '';
     for (const pin of contactPins) {
-      if (pin && pin !== window.state.activePin && pin !== 'ADMN-0001') {
-        await this.sendMessage(pin, myName, '__PROFILE_SYNC__', false, payload);
-      }
+      await this.sendMessage(pin, myName, '__PROFILE_SYNC__', false, myPhoto || '');
     }
   },
 
@@ -80,18 +74,14 @@ window.PingMeCloud = {
       createdAt: statusObj.createdAt
     });
     for (const pin of contactPins) {
-      if (pin && pin !== window.state.activePin && pin !== 'ADMN-0001') {
-        await this.sendMessage(pin, window.state.myName, '__STATUS_SYNC__', false, payload);
-      }
+      await this.sendMessage(pin, window.state.myName, '__STATUS_SYNC__', false, payload);
     }
   },
 
   async broadcastDeleteStatus(contactPins, statusId) {
     if (!Array.isArray(contactPins) || contactPins.length === 0) return;
     for (const pin of contactPins) {
-      if (pin && pin !== window.state.activePin && pin !== 'ADMN-0001') {
-        await this.sendMessage(pin, window.state.myName, '__STATUS_DELETE__', false, statusId);
-      }
+      await this.sendMessage(pin, window.state.myName, '__STATUS_DELETE__', false, statusId);
     }
   },
 
@@ -109,9 +99,9 @@ window.PingMeCloud = {
       onlyAdminMsg: !!groupObj.onlyAdminMsg,
       members: groupObj.members
     });
-    for (const m of groupObj.members) {
-      if (m.pin && m.pin !== myPin && m.pin !== 'ADMN-0001') {
-        await this.sendMessage(m.pin, window.state.myName, '__GROUP_SYNC__', false, payload);
+    for (const mem of groupObj.members) {
+      if (mem.pin && mem.pin !== myPin) {
+        await this.sendMessage(mem.pin, window.state.myName, '__GROUP_SYNC__', false, payload);
       }
     }
   },
@@ -128,80 +118,106 @@ window.PingMeCloud = {
       text: msgObj.text,
       extraHtml: msgObj.extraHtml || ''
     });
-    for (const m of groupObj.members) {
-      if (m.pin && m.pin !== myPin && m.pin !== 'ADMN-0001') {
-        await this.sendMessage(m.pin, window.state.myName, '__GROUP_MSG__', false, payload);
+    for (const mem of groupObj.members) {
+      if (mem.pin && mem.pin !== myPin) {
+        await this.sendMessage(mem.pin, window.state.myName, '__GROUP_MSG__', false, payload);
       }
     }
   },
 
-  async sendCallSignal(receiverPin, action, mode, extraData = {}) {
-    if (!receiverPin) return;
-    const payload = JSON.stringify({
-      action,
-      mode,
-      callerName: window.state.myName,
-      callerPhoto: window.state.myPhoto || null,
-      ...extraData
-    });
-    await this.sendMessage(receiverPin, window.state.myName, '__CALL_SIGNAL__', false, payload);
+  processIncomingRow(row) {
+    if (!row || !window.state) return;
+    if (row.receiver_pin !== window.state.activePin) return;
+    if (row.id && row.id <= this.lastId) return;
+    if (row.id) {
+      this.lastId = row.id;
+      localStorage.setItem('pingme_cloud_last_id', String(this.lastId));
+    }
+
+    if (row.text === '__CALL_SIGNAL__') {
+      if (window.receiveRemoteCallSignal) window.receiveRemoteCallSignal(row.sender_pin, row.sender_name, row.extra_html);
+    } else if (row.text === '__PROFILE_SYNC__') {
+      if (window.applyRemoteProfile) window.applyRemoteProfile(row.sender_pin, row.sender_name, row.extra_html);
+    } else if (row.text === '__STATUS_SYNC__') {
+      if (window.receiveRemoteStatus) window.receiveRemoteStatus(row.sender_pin, row.sender_name, row.extra_html);
+    } else if (row.text === '__STATUS_DELETE__') {
+      if (window.deleteRemoteStatus) window.deleteRemoteStatus(row.sender_pin, row.extra_html);
+    } else if (row.text === '__GROUP_SYNC__') {
+      if (window.receiveRemoteGroupSync) window.receiveRemoteGroupSync(row.sender_pin, row.extra_html);
+    } else if (row.text === '__GROUP_MSG__') {
+      if (window.receiveRemoteGroupMessage) window.receiveRemoteGroupMessage(row.sender_pin, row.extra_html);
+    } else if (window.receiveCloudMessage) {
+      window.receiveCloudMessage(row);
+    }
+  },
+
+  connectRealtimeWS() {
+    try {
+      const wsUrl = SUPABASE_URL.replace('https://', 'wss://') + `/realtime/v1/websocket?apikey=${SUPABASE_ANON_KEY}&vsn=1.0.0`;
+      const ws = new WebSocket(wsUrl);
+      this.ws = ws;
+
+      ws.onopen = () => {
+        this.wsReady = true;
+        ws.send(JSON.stringify({
+          topic: 'realtime:public:messages',
+          event: 'phx_join',
+          payload: {
+            config: {
+              broadcast: { self: false },
+              presence: { key: '' },
+              postgres_changes: [{ event: 'INSERT', schema: 'public', table: 'messages' }]
+            }
+          },
+          ref: '1'
+        }));
+      };
+
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.event === 'postgres_changes' && msg.payload && msg.payload.data && msg.payload.data.record) {
+            this.processIncomingRow(msg.payload.data.record);
+          }
+        } catch (e) {}
+      };
+
+      ws.onclose = () => {
+        this.wsReady = false;
+        setTimeout(() => this.connectRealtimeWS(), 3000);
+      };
+    } catch (e) {}
   },
 
   async pollIncoming() {
     if (!SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes('TEMPEL_KUNCI') || !window.state) return;
     const myPin = window.state.activePin;
-    if (!myPin) return;
-
     try {
       const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/messages?receiver_pin=eq.${encodeURIComponent(myPin)}&id=gt.${this.lastId}&order=id.asc`,
-        { headers: this.getHeaders() }
+        `${SUPABASE_URL}/rest/v1/messages?receiver_pin=eq.${encodeURIComponent(myPin)}&id=gt.${this.lastId}&order=id.asc&limit=15`,
+        {
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
+          }
+        }
       );
       if (!res.ok) return;
       const rows = await res.json();
       if (Array.isArray(rows) && rows.length > 0) {
-        rows.forEach(row => {
-          if (row.id > this.lastId) {
-            this.lastId = row.id;
-            localStorage.setItem('pingme_cloud_last_id', String(this.lastId));
-          }
-          if (row.text === '__PROFILE_SYNC__') {
-            if (window.applyRemoteProfile) {
-              window.applyRemoteProfile(row.sender_pin, row.sender_name, row.extra_html);
-            }
-          } else if (row.text === '__STATUS_SYNC__') {
-            if (window.receiveRemoteStatus) {
-              window.receiveRemoteStatus(row.sender_pin, row.sender_name, row.extra_html);
-            }
-          } else if (row.text === '__STATUS_DELETE__') {
-            if (window.deleteRemoteStatus) {
-              window.deleteRemoteStatus(row.sender_pin, row.extra_html);
-            }
-          } else if (row.text === '__GROUP_SYNC__') {
-            if (window.receiveRemoteGroupSync) {
-              window.receiveRemoteGroupSync(row.sender_pin, row.extra_html);
-            }
-          } else if (row.text === '__GROUP_MSG__') {
-            if (window.receiveRemoteGroupMessage) {
-              window.receiveRemoteGroupMessage(row.sender_pin, row.extra_html);
-            }
-          } else if (row.text === '__CALL_SIGNAL__') {
-            if (window.receiveRemoteCallSignal) {
-              window.receiveRemoteCallSignal(row.sender_pin, row.sender_name, row.extra_html);
-            }
-          } else if (window.receiveCloudMessage) {
-            window.receiveCloudMessage(row);
-          }
-        });
+        rows.forEach(row => this.processIncomingRow(row));
       }
-    } catch (err) {
-      console.error('Polling error:', err);
-    }
+    } catch (err) {}
   },
 
   start() {
-    this.pollIncoming();
-    setInterval(() => this.pollIncoming(), 1200);
+    this.connectRealtimeWS();
+    setInterval(() => {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: 'hb' }));
+      }
+      this.pollIncoming();
+    }, 1500);
   }
 };
 
