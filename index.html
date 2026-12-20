@@ -2,7 +2,7 @@
 <html lang="id" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>PingMe — Komunikasi Berbasis PIN Tanpa Nomor HP</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#020617" />
@@ -23,11 +23,11 @@
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex justify-center selection:bg-emerald-500 selection:text-slate-950">
+<body class="bg-slate-950 text-slate-100 h-[100dvh] overflow-hidden flex justify-center selection:bg-emerald-500 selection:text-slate-950">
 
   <audio id="call-remote-audio" autoplay playsinline class="hidden"></audio>
 
-  <div id="app-shell" class="w-full max-w-md bg-slate-900 border-x border-slate-800 min-h-screen flex flex-col justify-between relative shadow-2xl overflow-hidden">
+  <div id="app-shell" class="w-full max-w-md bg-slate-900 border-x border-slate-800 h-[100dvh] flex flex-col justify-between relative shadow-2xl overflow-hidden">
 
     <!-- BANNER PANGGILAN MASUK MENGAMBANG (FLOATING CALL BANNER) -->
     <div id="floating-call-banner" class="hidden fixed top-2 left-1/2 -translate-x-1/2 w-[94%] max-w-sm z-50 bg-slate-900/95 border-2 border-emerald-400 rounded-2xl p-3 shadow-2xl flex items-center justify-between gap-2 animate-bounce">
@@ -45,7 +45,7 @@
     </div>
 
     <!-- HEADER PROFIL & IDENTITAS PIN -->
-    <header class="bg-slate-900/95 backdrop-blur border-b border-slate-800 px-3.5 py-2.5 sticky top-0 z-20">
+    <header class="bg-slate-900/95 backdrop-blur border-b border-slate-800 px-3.5 py-2.5 shrink-0 z-20">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
           <button onclick="openProfileModal()" id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center font-extrabold text-slate-950 text-xs shrink-0 overflow-hidden border border-emerald-400/40" title="Edit Profil">PM</button>
@@ -71,11 +71,11 @@
     </header>
 
     <!-- KONTEN UTAMA -->
-    <main class="flex-1 overflow-y-auto">
+    <main class="flex-1 min-h-0 flex flex-col overflow-hidden">
 
       <!-- TAB 1: OBROLAN, STATUS & GRUP -->
-      <section id="tab-chats" class="p-3.5 space-y-3">
-        <div id="chat-list-view" class="space-y-3">
+      <section id="tab-chats" class="flex-1 min-h-0 flex flex-col p-3.5 overflow-hidden">
+        <div id="chat-list-view" class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
           <div>
             <div class="flex items-center justify-between mb-1.5">
               <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Status PIN (24 Jam)</span>
@@ -95,8 +95,8 @@
         </div>
 
         <!-- RUANG OBROLAN AKTIF -->
-        <div id="chat-room-view" class="hidden flex flex-col h-[72vh]">
-          <div class="flex items-center justify-between pb-2.5 border-b border-slate-800 gap-1.5 relative">
+        <div id="chat-room-view" class="hidden flex-1 min-h-0 flex flex-col">
+          <div class="flex items-center justify-between pb-2 border-b border-slate-800 gap-1.5 relative shrink-0">
             <div class="flex items-center gap-2 min-w-0">
               <button onclick="closeChatRoom()" class="text-slate-400 hover:text-white text-sm font-bold px-1.5 py-1 rounded-lg bg-slate-800">←</button>
               <div id="room-avatar" class="w-8 h-8 rounded-xl bg-emerald-600 flex items-center justify-center font-bold text-xs text-white shrink-0 overflow-hidden">PM</div>
@@ -118,24 +118,24 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between py-1.5 px-2.5 my-2 rounded-xl bg-slate-950 border border-slate-800 text-[11px]">
+          <div class="flex items-center justify-between py-1.5 px-2.5 my-1.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px] shrink-0">
             <span class="text-slate-400">⏳ Hapus Otomatis: <strong id="timer-label" class="text-emerald-400">Mati</strong></span>
             <button onclick="toggleSelfDestruct()" class="text-emerald-400 font-semibold hover:underline">Ubah</button>
           </div>
 
-          <div id="messages-container" class="flex-1 overflow-y-auto space-y-2 pr-1 py-1"></div>
+          <div id="messages-container" class="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1 py-1"></div>
 
           <!-- LACI STIKER KARAKTER EKSKLUSIF PINGME -->
-          <div id="sticker-drawer" class="hidden mt-2 p-2.5 rounded-2xl bg-slate-950 border border-emerald-500/40 space-y-2 shadow-xl">
+          <div id="sticker-drawer" class="hidden mt-1.5 p-2.5 rounded-2xl bg-slate-950 border border-emerald-500/40 space-y-2 shadow-xl shrink-0">
             <div class="flex items-center justify-between text-[11px]">
               <span class="font-bold text-emerald-400">🎭 Stiker Karakter Eksklusif PingMe</span>
               <button type="button" onclick="toggleStickerDrawer()" class="text-slate-400 hover:text-white font-bold px-1.5">✕</button>
             </div>
-            <div id="sticker-grid" class="grid grid-cols-4 gap-2 max-h-44 overflow-y-auto pr-0.5"></div>
+            <div id="sticker-grid" class="grid grid-cols-4 gap-2 max-h-40 overflow-y-auto pr-0.5"></div>
           </div>
 
           <!-- LACI LAMPIRAN (+) -->
-          <div id="attach-drawer" class="hidden mt-2 p-2.5 rounded-2xl bg-slate-950 border border-slate-800 grid grid-cols-4 gap-2 text-center text-[10px]">
+          <div id="attach-drawer" class="hidden mt-1.5 p-2.5 rounded-2xl bg-slate-950 border border-slate-800 grid grid-cols-4 gap-2 text-center text-[10px] shrink-0">
             <button type="button" onclick="openDirectCamera()" class="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 flex flex-col items-center gap-1"><span class="text-base">📸</span><span>Kamera</span></button>
             <button type="button" onclick="openAttachTool('image')" class="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 flex flex-col items-center gap-1"><span class="text-base">🖼️</span><span>Galeri</span></button>
             <button type="button" onclick="openAttachTool('video')" class="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 flex flex-col items-center gap-1"><span class="text-base">🎬</span><span>Video</span></button>
@@ -147,7 +147,7 @@
           </div>
 
           <!-- BAR PEREKAM VOICE NOTE -->
-          <div id="vn-bar" class="hidden mt-2 p-2 rounded-xl bg-rose-950/60 border border-rose-500/40 flex items-center justify-between text-xs">
+          <div id="vn-bar" class="hidden mt-1.5 p-2 rounded-xl bg-rose-950/60 border border-rose-500/40 flex items-center justify-between text-xs shrink-0">
             <span class="text-rose-300 font-bold">🎙️ Merekam... <span id="vn-timer">00:00</span></span>
             <div class="flex gap-1.5">
               <button type="button" onclick="stopVoiceNote(false)" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px]">Batal</button>
@@ -156,7 +156,7 @@
           </div>
 
           <!-- BILAH PRATINJAU BALAS / KOMEN PESAN -->
-          <div id="reply-preview-bar" class="hidden mt-2 px-3 py-1.5 rounded-xl bg-slate-950 border-l-4 border-emerald-500 flex items-center justify-between gap-2 text-[11px]">
+          <div id="reply-preview-bar" class="hidden mt-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border-l-4 border-emerald-500 flex items-center justify-between gap-2 text-[11px] shrink-0">
             <div class="min-w-0">
               <div id="reply-preview-author" class="font-bold text-emerald-400 truncate">Membalas Pesan</div>
               <div id="reply-preview-text" class="text-slate-300 truncate">Isi kutipan pesan...</div>
@@ -164,14 +164,14 @@
             <button type="button" onclick="cancelReplyMessage()" class="text-slate-400 hover:text-white font-bold px-1.5">✕</button>
           </div>
 
-          <div id="readonly-notice" class="hidden mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-center text-[11px] text-amber-300 font-semibold">
+          <div id="readonly-notice" class="hidden mt-1.5 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-center text-[11px] text-amber-300 font-semibold shrink-0">
             🔒 Hanya Admin Grup yang diizinkan mengirim pesan.
           </div>
-          <div id="blocked-notice" class="hidden mt-2 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-center text-[11px] text-rose-300 font-semibold">
+          <div id="blocked-notice" class="hidden mt-1.5 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-center text-[11px] text-rose-300 font-semibold shrink-0">
             🚫 PIN ini sedang Anda blokir. Buka blokir dari menu ⋮ di atas untuk mengobrol kembali.
           </div>
 
-          <form id="chat-input-form" onsubmit="sendTextMessage(event)" class="pt-2 border-t border-slate-800 flex items-center gap-1.5 mt-2">
+          <form id="chat-input-form" onsubmit="sendTextMessage(event)" class="pt-2 border-t border-slate-800 flex items-center gap-1.5 mt-1.5 shrink-0">
             <button type="button" onclick="toggleAttachDrawer()" class="bg-slate-800 hover:bg-slate-700 text-emerald-400 font-bold text-sm w-8 h-9 rounded-xl shrink-0" title="Lampiran">+</button>
             <button type="button" onclick="toggleStickerDrawer()" class="bg-slate-800 hover:bg-slate-700 text-amber-300 text-sm w-8 h-9 rounded-xl shrink-0" title="Stiker Karakter PingMe">😊</button>
             <button type="button" onclick="openDirectCamera()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm w-8 h-9 rounded-xl shrink-0" title="Kamera Langsung">📸</button>
@@ -183,7 +183,7 @@
       </section>
 
       <!-- TAB 2: ETALASE & IKLAN BERBAYAR -->
-      <section id="tab-market" class="hidden p-3.5 space-y-3">
+      <section id="tab-market" class="hidden flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
         <div class="bg-gradient-to-r from-amber-500/15 to-emerald-500/10 border border-amber-500/30 rounded-2xl p-3 flex items-center justify-between gap-2">
           <div>
             <div class="text-[11px] font-bold text-amber-300">📢 Space Iklan & Etalase PIN</div>
@@ -198,7 +198,7 @@
       </section>
 
       <!-- TAB 3: KANAL & BOT -->
-      <section id="tab-community" class="hidden p-3.5 space-y-3">
+      <section id="tab-community" class="hidden flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
         <div class="flex items-center justify-between">
           <h2 class="text-xs font-bold text-white uppercase tracking-wider">📡 Kanal Siaran & Bot PIN</h2>
           <button onclick="openModal('bot-modal')" class="bg-indigo-600 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-xl">🤖 Bot API</button>
@@ -215,7 +215,7 @@
       </section>
 
       <!-- TAB 4: BRANKAS AES-256 -->
-      <section id="tab-vault" class="hidden p-3.5 space-y-3">
+      <section id="tab-vault" class="hidden flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
         <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
           <h2 class="text-xs font-bold text-amber-400 uppercase">🔐 Brankas Terenkripsi AES-256</h2>
           <form onsubmit="addVaultNote(event)" class="space-y-2">
@@ -228,7 +228,7 @@
       </section>
 
       <!-- TAB 5: PRIVASI, PENGATURAN SUARA, BACKUP CLOUD & IDENTITAS -->
-      <section id="tab-security" class="hidden p-3.5 space-y-3">
+      <section id="tab-security" class="hidden flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
         <!-- CLOUD SYNC & PINDAH PERANGKAT -->
         <div class="bg-slate-950 border border-emerald-500/40 rounded-2xl p-3.5 space-y-2.5 text-xs">
           <div class="flex items-center justify-between gap-2">
@@ -319,7 +319,7 @@
     </main>
 
     <!-- NAVIGASI BAWAH -->
-    <nav class="bg-slate-900 border-t border-slate-800 px-1.5 py-1.5 grid grid-cols-5 gap-1 sticky bottom-0 z-20">
+    <nav class="bg-slate-900 border-t border-slate-800 px-1.5 py-1.5 grid grid-cols-5 gap-1 shrink-0 z-20">
       <button onclick="switchTab('chats')" id="nav-chats" class="py-1 rounded-xl text-emerald-400 bg-emerald-500/10 flex flex-col items-center text-[10px] font-bold"><span>💬</span><span>Obrolan</span></button>
       <button onclick="switchTab('market')" id="nav-market" class="py-1 rounded-xl text-slate-400 flex flex-col items-center text-[10px] font-semibold"><span>🛍️</span><span>Etalase</span></button>
       <button onclick="switchTab('community')" id="nav-community" class="py-1 rounded-xl text-slate-400 flex flex-col items-center text-[10px] font-semibold"><span>📡</span><span>Kanal</span></button>
@@ -682,5 +682,3 @@
   </script>
 </body>
 </html>
-
-
