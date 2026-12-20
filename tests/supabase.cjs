@@ -1,0 +1,116 @@
+// The local CLI's Auth, mail catcher, PostgreSQL and PostgREST run on the CI runner.
+// No remote requests, real addresses, production tokens or external SMTP.
+const {chromium}=require('playwright-core')
+const fs=require('node:fs')
+const assert=require('node:assert/strict')
+const {randomUUID}=require('node:crypto')
+const api='http://127.0.0.1:54321', site='http://127.0.0.1:3000/'
+const password=randomUUID()+'!aA7'
+const html=fs.readFileSync('index.html','utf8')
+  .replace(/const SB_URL = '[^']+'/, "const SB_URL = '"+api+"'")
+  .replace(/const SB_KEY = '[^']+'/, "const SB_KEY = '"+process.env.LOCAL_ANON+"'")
+  .replace('</head>','<style>.hidden{display:none!important}</style></head>')
+assert(!html.includes('.supabase.co') && process.env.LOCAL_ANON)
+const sdk=fs.readFileSync('node_modules/@supabase/supabase-js/dist/umd/supabase.js','utf8')
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+async function confirm(email){
+  const inbox='http://127.0.0.1:54324/api/v1/'
+  for(let i=0;i<30;i++){
+    const res=await fetch(inbox+'messages')
+    let body
+    if(res.ok && res.headers.get('content-type')?.includes('json')){
+      const entry=(await res.json()).messages?.find(m=>m.To.some(t=>t.Address===email))
+      if(entry)body=(await (await fetch(inbox+'message/'+entry.ID)).json()).HTML
+    }else{
+      const mailbox='http://127.0.0.1:54324/api/v1/mailbox/'+email.split('@')[0]
+      const [entry]=await (await fetch(mailbox)).json()
+      if(entry)body=(await (await fetch(mailbox+'/'+entry.id)).json()).body.html
+    }
+    if(!body){await wait(500);continue}
+    const match=body.match(/href="([^"]*\/verify\?[^"]+)"/)
+    if(!match)throw Error('No confirmation link in local mail')
+    const link=new URL(match[1].replaceAll('&amp;','&'))
+    if(!['127.0.0.1','localhost'].includes(link.hostname)||link.port!=='54321')throw Error('Nonlocal confirmation link')
+    const result=await fetch(link,{redirect:'manual'})
+    if(![302,303,307].includes(result.status)||result.headers.get('location')?.includes('error='))throw Error('Confirmation failed')
+    return
+  }
+  throw Error('Local confirmation email missing')
+}
+async function device(browser,email,signup){
+  const ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}})
+  await ctx.route('**/*',route=>{
+    const url=new URL(route.request().url())
+    if(url.href===site)return route.fulfill({contentType:'text/html',body:html})
+    if(url.origin===api)return route.continue()
+    if(route.request().resourceType()==='script')return route.fulfill({contentType:'text/javascript',body:url.href.includes('supabase-js')?sdk:''})
+    return route.abort()
+  })
+  await ctx.addInitScript(()=>{
+    window.peers=[]
+    window.RTCPeerConnection=class extends RTCPeerConnection{
+      constructor(){super({iceServers:[]});peers.push(this)}
+    }
+  })
+  const p=await ctx.newPage()
+  p.on('pageerror',e=>console.log('Browser exception',e.name))
+  p.on('response',r=>{const url=new URL(r.url());if(r.status()>=400)console.log('HTTP',r.status(),url.pathname)})
+  await p.goto(site)
+  const localPin=await p.locator('#header-pin').innerText()
+  await p.locator('[data-tab="privasi"]').click()
+  const form=p.locator('#account-form')
+  await form.locator('[name=email]').fill(email)
+  if(signup){
+    await form.locator('[name=password]').fill(password)
+    await form.locator('[value=signup]').click()
+    await p.waitForFunction(()=>document.getElementById('account-status').textContent.includes('Periksa email untuk konfirmasi'))
+    await confirm(email)
+    console.log('PASS local signup and email confirmation')
+  }
+  await form.locator('[name=password]').fill(password)
+  await form.locator('[value=signin]').click()
+  await p.waitForFunction(()=>/^PM-[0-9A-F]{12}$/.test(document.querySelector('#header-pin').textContent))
+  const pin=await p.locator('#header-pin').innerText()
+  return {p,pin,localPin}
+}
+async function main(){
+  const browser=await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling']})
+  try{
+    const a=await device(browser,'alice@example.com',true)
+    const b=await device(browser,'bob@example.com',true)
+    assert.notEqual(a.pin,b.pin)
+    const A=a.p,B=b.p
+    await A.evaluate(pin=>{
+      document.getElementById('new-contact-pin').value=pin
+      document.getElementById('new-contact-name').value='Bob'
+      document.getElementById('form-add-pin-manual').requestSubmit()
+    },b.pin)
+    await A.locator('#chat-list > div').first().click()
+    await A.locator('#chat-input').fill('Tes integrasi')
+    await A.locator('#chat-input').press('Enter')
+    await B.locator('#chat-list').getByText('Tes integrasi',{exact:true}).click()
+    console.log('PASS inbox via PostgREST')
+    for(const mode of ['voice','video']){
+      await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
+      await B.locator('#incoming-call-banner button').first().click()
+      for(const p of [A,B])await p.waitForFunction(async mode=>{
+        const pc=window.peers.at(-1)
+        if(pc?.connectionState!=='connected')return false
+        const stats=[...(await pc.getStats()).values()].filter(x=>x.type==='inbound-rtp')
+        return stats.some(x=>x.kind==='audio'&&x.packetsReceived>3)&&(mode==='voice'||stats.some(x=>x.kind==='video'&&x.framesDecoded>1))
+      },mode)
+      await B.locator('#call-modal [onclick="rejectOrEndCall()"]').click()
+      for(const p of [A,B])await p.waitForFunction(()=>window.peers.at(-1).connectionState==='closed')
+      console.log('PASS '+mode+' via authenticated inbox')
+    }
+    await B.locator('[onclick="closeChatRoom()"]').click()
+    await B.locator('[data-tab="privasi"]').click()
+    await B.locator('#leave-account').click()
+    await B.waitForFunction(pin=>document.querySelector('#header-pin').textContent===pin,b.localPin)
+    const restored=await device(browser,'bob@example.com',false)
+    assert.equal(restored.pin,b.pin)
+    await restored.p.locator('#chat-list').getByText('Tes integrasi',{exact:true}).waitFor()
+    console.log('PASS sign-out, original local PIN, verified PIN and inbox on a fresh device')
+  }finally{await browser.close()}
+}
+main().catch(e=>{console.error(e.name,e.message.split('\n')[0].slice(0,100),e.stack.split('\n').filter(l=>l.includes('supabase.cjs')).slice(-2));process.exitCode=1})

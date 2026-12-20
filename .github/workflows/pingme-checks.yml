@@ -38,3 +38,28 @@ jobs:
         run: |
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.55.1
           node tests/browser.cjs
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Prepare temporary Supabase with local confirmation mail
+        run: |
+          supabase init --yes
+          sed -i '/^\[auth.email\]$/,/^\[/{s/^enable_confirmations = false/enable_confirmations = true/;}' supabase/config.toml
+          python3 -c "import tomllib; assert tomllib.load(open('supabase/config.toml','rb'))['auth']['email']['enable_confirmations']"
+          supabase start -x studio,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,realtime > /tmp/pingme-start.log 2>&1 || {
+            tail -25 /tmp/pingme-start.log | grep -Ei 'error|failed|unhealthy|migration|fatal|timeout|not found' | cut -c1-220 || true
+            exit 1
+          }
+      - name: Confirm both accounts, recover PIN, message and call via local Supabase
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.55.1 @supabase/supabase-js@2.57.4
+          export LOCAL_ANON="$(supabase status -o env 2>/dev/null | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')"
+          test -n "$LOCAL_ANON"
+          node tests/supabase.cjs
