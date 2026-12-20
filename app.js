@@ -1,6 +1,6 @@
 // ============================================================
 // LOGIKA UTAMA APLIKASI PINGME + SUPABASE CLOUD (app.js)
-// Mendukung Video Ukuran Besar (50 MB) & Video Call Real-Time Penuh
+// Mendukung Video Ukuran Besar (50 MB) & Video Call Tampil Penuh
 // ============================================================
 
 function createRandomPin() {
@@ -656,17 +656,20 @@ function startCallTimer() {
   }, 1000);
 }
 
-// Menampilkan gambar video lawan bicara baik via WebRTC maupun Fallback Frame
+// Menampilkan gambar video lawan bicara di seluruh layar utama Video Call (menutupi elemen <video> hitam kosong)
 function showRemoteVideoFrameFallback(frameDataUrl) {
   const stage = document.getElementById('call-video-stage');
   if (!stage) return;
   stage.classList.remove('hidden');
   document.getElementById('call-voice-avatar')?.classList.add('hidden');
+  const remoteVid = document.getElementById('call-remote-video');
+  if (remoteVid) remoteVid.classList.add('hidden');
+
   let imgFallback = document.getElementById('call-remote-frame-img');
   if (!imgFallback) {
     imgFallback = document.createElement('img');
     imgFallback.id = 'call-remote-frame-img';
-    imgFallback.className = 'w-full h-full object-cover';
+    imgFallback.className = 'absolute inset-0 w-full h-full object-cover z-0';
     stage.insertBefore(imgFallback, stage.firstChild);
   }
   imgFallback.classList.remove('hidden');
@@ -682,14 +685,17 @@ function startVideoFrameFallbackLoop() {
   canvas.height = 320;
   const ctx = canvas.getContext('2d');
 
-  state.callState.videoFrameLoop = setInterval(() => {
+  const sendOneFrame = () => {
     if (!state.callState.active || state.callState.mode !== 'Video' || state.callState.camOff) return;
-    if (localVid && localVid.videoWidth > 0 && window.PingMeCloud) {
+    if (localVid && localVid.readyState >= 2 && localVid.videoWidth > 0 && window.PingMeCloud) {
       ctx.drawImage(localVid, 0, 0, canvas.width, canvas.height);
       const frameUrl = canvas.toDataURL('image/jpeg', 0.45);
       window.PingMeCloud.sendCallSignal(state.callState.peerPin, 'video_frame', 'Video', { frame: frameUrl });
     }
-  }, 650);
+  };
+
+  sendOneFrame();
+  state.callState.videoFrameLoop = setInterval(sendOneFrame, 550);
 }
 
 function startAudioRelayFallback() {
@@ -756,7 +762,9 @@ function cleanupWebRTC() {
   state.callState.isPlayingChunk = false;
   document.getElementById('call-perm-banner')?.classList.add('hidden');
   const imgFallback = document.getElementById('call-remote-frame-img');
-  if (imgFallback) imgFallback.classList.add('hidden');
+  if (imgFallback) { imgFallback.classList.add('hidden'); imgFallback.src = ''; }
+  const remoteVid = document.getElementById('call-remote-video');
+  if (remoteVid) remoteVid.classList.remove('hidden');
   if (state.callState.pc) { try { state.callState.pc.close(); } catch (e) {} state.callState.pc = null; }
   if (state.callState.localStream) { state.callState.localStream.getTracks().forEach(t => t.stop()); state.callState.localStream = null; }
   state.callState.remoteStream = null;
@@ -799,7 +807,10 @@ async function prepareLocalCallMedia(mode) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: { echoCancellation: true, noiseSuppression: true } });
       state.callState.localStream = stream;
-      document.getElementById('call-local-video').srcObject = stream;
+      const localVid = document.getElementById('call-local-video');
+      localVid.className = 'w-24 h-32 object-cover rounded-xl border-2 border-emerald-400 shadow-lg bg-black absolute bottom-2.5 right-2.5 z-10';
+      localVid.srcObject = stream;
+      localVid.play().catch(() => {});
       banner?.classList.add('hidden');
       return stream;
     } catch (e) { banner?.classList.remove('hidden'); toast('⚠️ Izin Kamera/Mic ditolak!'); return null; }
@@ -877,7 +888,7 @@ async function startCall(mode) {
 
   document.getElementById('call-status-badge').textContent = 'Memanggil...';
   document.getElementById('call-target-name').textContent = `${c.name} (${c.pin})`;
-  document.getElementById('call-type-label').textContent = `WebRTC ${mode} Call • Real-Time`;
+  document.getElementById('call-type-label').textContent = `${mode} Call Terenkripsi • Real-Time`;
   document.getElementById('call-timer-display').textContent = 'Berdering...';
   document.getElementById('call-controls-outgoing').classList.remove('hidden');
   document.getElementById('call-controls-incoming').classList.add('hidden');
@@ -930,9 +941,11 @@ window.receiveRemoteCallSignal = async function(senderPin, senderName, payloadJs
           state.callState.pendingCandidates = [];
         }
         document.getElementById('call-status-badge').textContent = `🟢 Terhubung (${state.callState.mode})`;
+        document.getElementById('call-type-label').textContent = `${state.callState.mode} Call Aktif • Real-Time`;
         startCallTimer();
         applyLoudspeakerOutput();
-        state.callState.fallbackTimer = setTimeout(() => { if (!state.callState.connected) startAudioRelayFallback(); }, 2500);
+        if (state.callState.mode === 'Video') startVideoFrameFallbackLoop();
+        state.callState.fallbackTimer = setTimeout(() => { if (!state.callState.connected) startAudioRelayFallback(); }, 1800);
       }
     } else if (data.action === 'ice') {
       if (state.callState.active && state.callState.peerPin === senderPin && data.candidate) {
@@ -961,6 +974,7 @@ async function acceptIncomingCall() {
   const offerSdp = state.callState.pendingOffer;
 
   document.getElementById('call-status-badge').textContent = `🟢 Menyambungkan...`;
+  document.getElementById('call-type-label').textContent = `${mode} Call Aktif • Real-Time`;
   document.getElementById('call-controls-incoming').classList.add('hidden');
   document.getElementById('call-controls-outgoing').classList.remove('hidden');
   applyLoudspeakerOutput();
@@ -980,7 +994,8 @@ async function acceptIncomingCall() {
   }
 
   startCallTimer();
-  state.callState.fallbackTimer = setTimeout(() => { if (!state.callState.connected) startAudioRelayFallback(); }, 2500);
+  if (mode === 'Video') startVideoFrameFallbackLoop();
+  state.callState.fallbackTimer = setTimeout(() => { if (!state.callState.connected) startAudioRelayFallback(); }, 1800);
 }
 
 function rejectIncomingCall() {
