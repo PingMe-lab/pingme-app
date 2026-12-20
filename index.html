@@ -26,6 +26,15 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     #qr-canvas-box img, #qr-canvas-box canvas { max-width:100%; height:auto; }
+    [hidden]{display:none!important}
+    #incoming-call-banner {position:fixed;top:12px;left:50%;transform:translateX(-50%);width:min(94vw,430px);border-radius:20px;z-index:120;box-shadow:0 10px 42px #0009}
+    #incoming-call-banner button{min-height:42px;font-size:13px;padding:8px}
+    #incoming-call-label{max-width:48%;overflow-wrap:anywhere}
+    #record-panel{background:#431526;padding:10px;color:#ffe4e6;font-size:13px}
+    #record-panel button{padding:8px 12px;border-radius:12px;background:#9f1239}
+    #action-list button{min-height:42px;text-align:left;padding-inline:16px}
+    #chat-messages{overflow-wrap:anywhere}
+    #group-manage-modal>div{overflow:auto;max-height:92dvh}
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 flex justify-center min-h-[100dvh] overflow-hidden">
@@ -33,7 +42,7 @@
   <div id="app-shell" class="w-full max-w-md bg-slate-900/95 border-x border-slate-800 flex flex-col h-[100dvh] relative shadow-2xl">
 
     <!-- BANNER PANGGILAN MASUK -->
-    <div id="incoming-call-banner" class="hidden bg-emerald-600 text-white px-4 py-2.5 flex items-center justify-between z-50 shadow-lg">
+    <div id="incoming-call-banner" class="hidden flex bg-emerald-600 text-white px-4 py-2.5 flex items-center justify-between z-50 shadow-lg">
       <div class="text-xs font-extrabold" id="incoming-call-label">📞 Panggilan Masuk...</div>
       <div class="flex space-x-2">
         <button type="button" onclick="acceptIncomingCall()" class="bg-white text-emerald-700 font-black text-[11px] px-2.5 py-1 rounded-lg cursor-pointer">✓ Terima</button>
@@ -164,7 +173,7 @@
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
           <div class="flex items-center justify-between">
             <h3 class="text-xs font-extrabold text-white">🔔 Pengaturan Suara & Notifikasi</h3>
-            <button type="button" onclick="requestNotifPerm()" class="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer">Aktifkan Notifikasi</button>
+            <button type="button" id="notification-choice" onclick="requestNotifPerm()" class="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer">Aktifkan Notifikasi</button>
           </div>
           <div class="grid grid-cols-1 gap-2 text-xs">
             <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
@@ -230,13 +239,14 @@
         <div class="px-3 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
           <div class="flex items-center space-x-2.5 min-w-0">
             <button type="button" onclick="closeChatRoom()" class="p-1.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold cursor-pointer">←</button>
-            <div id="room-avatar" class="w-9 h-9 rounded-full bg-emerald-500 text-slate-950 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden">CT</div>
+            <div id="room-avatar" role="button" onclick="if(currentChat()?.photo)openImageLightbox(currentChat().photo)" class="w-9 h-9 rounded-full bg-emerald-500 text-slate-950 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden">CT</div>
             <div class="min-w-0">
-              <div id="room-title" class="text-xs font-extrabold text-white truncate">Nama Kontak</div>
+              <div id="room-title" onclick="if(!state.activeIsGroup)renameContact()" class="text-xs font-extrabold text-white truncate">Nama Kontak</div>
               <div id="room-subtitle" class="text-[10px] font-mono text-emerald-400 truncate">PIN: ----</div>
             </div>
           </div>
           <div class="flex items-center space-x-1 shrink-0">
+            <button id="rename-contact" type="button" aria-label="Edit nama kontak" onclick="renameContact()" class="p-1.5 rounded-lg bg-slate-800 text-xs">✎</button>
             <button id="btn-manage-group" type="button" onclick="openGroupManageModal()" class="hidden px-2 py-1.5 rounded-xl bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 text-[10px] font-bold cursor-pointer">👥 Kelola</button>
             <button type="button" onclick="sendPingAlert()" class="px-2 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[10px] cursor-pointer">PING!!!</button>
             <button type="button" onclick="startCall('voice')" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs cursor-pointer">📞</button>
@@ -279,7 +289,9 @@
 
         <div id="sticker-drawer" class="hidden px-3 py-2 bg-slate-900 border-t border-slate-800 grid grid-cols-4 gap-2 max-h-36 overflow-y-auto"></div>
 
-        <form onsubmit="sendTextMessage(event)" class="p-2 bg-slate-900 border-t border-slate-800 flex items-center space-x-1.5 shrink-0">
+        <div hidden id="record-panel"><div class="flex justify-between items-center"><b id="record-clock"></b><button onclick="cancelVoice()">Batal</button><button onclick="toggleVoiceNote()">■ Kirim</button></div></div>
+        <p id="closed-label" hidden class="p-3 text-center text-xs text-amber-300">Hanya admin yang dapat mengirim pesan</p>
+        <form id="composer" onsubmit="sendTextMessage(event)" class="p-2 bg-slate-900 border-t border-slate-800 flex items-center space-x-1.5 shrink-0">
           <button type="button" onclick="toggleAttachDrawer()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-base flex items-center justify-center shrink-0 cursor-pointer">+</button>
           <button id="btn-voice-note" type="button" onclick="toggleVoiceNote()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center justify-center shrink-0 cursor-pointer">🎙️</button>
           <input id="chat-input" type="text" autocomplete="off" placeholder="Ketik pesan..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 min-w-0" />
@@ -315,6 +327,12 @@
 
   </div>
 
+  <div id="msg-actions" class="hidden fixed inset-0 z-50 items-center justify-center bg-black/80 p-4">
+    <div class="rounded-3xl w-full max-w-sm bg-slate-900 p-4">
+      <div class="flex justify-between items-center mb-3"><b id="action-title" class="text-sm"></b><button class="p-2" onclick="closeModal('msg-actions')">✕</button></div>
+      <div class="grid gap-2 max-h-[65dvh] overflow-y-auto" id="action-list"></div>
+    </div>
+  </div>
   <!-- MODAL TAMBAH KONTAK PIN -->
   <div id="add-pin-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-4 max-h-[90dvh] overflow-y-auto">
@@ -395,12 +413,13 @@
         <h3 class="text-sm font-extrabold text-white">👥 Kelola Anggota & Logo Grup</h3>
         <button type="button" onclick="closeModal('group-manage-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
-      <input type="file" accept="image/*" onchange="updateGroupLogo(event)" class="text-xs text-slate-300" />
+      <div id="group-settings" class="grid gap-2"></div>
+      <div id="group-controls" class="space-y-2"><input type="file" accept="image/*" onchange="updateGroupLogo(event)" class="text-xs text-slate-300" />
       <div class="flex space-x-1.5">
         <input id="add-member-pin-input" type="text" inputmode="numeric" placeholder="PIN anggota 6 angka" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
         <button type="button" onclick="addMemberToActiveGroup()" class="bg-emerald-500 text-slate-950 font-extrabold px-3 py-2 rounded-xl text-xs cursor-pointer">+ Tambah</button>
       </div>
-      <div id="active-group-members-list" class="max-h-36 overflow-y-auto space-y-1 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs"></div>
+      </div><div id="active-group-members-list" class="max-h-36 overflow-y-auto space-y-1 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs"></div>
     </div>
   </div>
 
@@ -907,7 +926,7 @@
       }
     }
 
-    async function cloudSendRow(receiverPin, text, isPing, extraHtml) {
+    async function cloudSendRow(receiverPin, text, isPing, extraHtml, clientKey) {
       if (!account && localStorage.getItem('pingme_verified_mode')) return false;
       if (!receiverPin || Boolean(account) !== verifiedPin.test(receiverPin.toUpperCase().trim())) return false;
       try {
@@ -919,6 +938,7 @@
             'Prefer': 'return=minimal'
           },
           body: JSON.stringify({
+            ...(account&&clientKey?{client_key:clientKey}:{}),
             sender_pin: state.myPin.toUpperCase().trim(),
             sender_name: state.myName || 'Pengguna PIN',
             receiver_pin: receiverPin.toUpperCase().trim(),
@@ -974,6 +994,18 @@
             continue;
           }
 
+          if(account&&txt==='__CHANGE__'){
+            try{
+              const evt=JSON.parse(row.extra_html);
+              const msg=state.contacts.find(x=>x.pin===sPin)?.messages?.find(x=>!x.mine&&x.cloudId===evt.id);
+              if(msg&&Number.isSafeInteger(evt.id)){
+                if(evt.op==='delete_dm')eraseBubble(msg);
+                if(evt.op==='edit_dm'&&typeof evt.text==='string'&&msg.text!=='[Pesan dihapus]'){msg.text=evt.text;msg.edited=true;}
+                changed=true;
+              }
+            }catch(_){}
+            continue;
+          }
           if (/^__[A-Z0-9_]+__$/.test(txt)) continue;
 
           let contact = state.contacts.find(c => c.pin === sPin);
@@ -991,11 +1023,15 @@
               try {
                 const meta=JSON.parse(row.extra_html);
                 if (meta.attachment===1 && safePath(meta.path) && meta.path.startsWith(sPin+'/'+state.myPin+'/')
-                    && ['video','image','file'].includes(meta.kind) && typeof meta.name==='string') {
+                    && ['video','image','audio','file'].includes(meta.kind) && typeof meta.name==='string') {
                   attachment={filePath:meta.path,mediaType:meta.kind,fileName:meta.name.slice(0,255)};
                 }
               } catch (_) {}
             }
+            if(account && row.extra_html?.startsWith('{"quote":'))try{
+              const {quote}=JSON.parse(row.extra_html);
+              if(typeof quote==='string')attachment.replyText=quote.slice(0,500);
+            }catch(_){}
             const hasMedia = /(?:src|href)="data:/i.test(row.extra_html || '');
             contact.messages ??= [];
             contact.messages.push({
@@ -1313,6 +1349,7 @@
     }
 
     function openChatRoom(id, isGroup) {
+      if(state.activeChatId!==id){cancelVoice();cancelReply();}
       state.activeChatId = id;
       state.activeIsGroup = !!isGroup;
       const item = isGroup ? state.groups.find(g => g.id === id) : state.contacts.find(c => c.pin === id);
@@ -1328,11 +1365,13 @@
       const rAv = document.getElementById('room-avatar');
       rAv.innerHTML = item.photo ? `<img src="${item.photo}" class="w-full h-full object-cover" />` : (isGroup ? '👥' : item.name.slice(0, 2).toUpperCase());
       document.getElementById('btn-manage-group').classList.toggle('hidden', !isGroup);
+      roomHeader();
       document.getElementById('chat-room-view').classList.remove('hidden');
       renderMessages();
     }
 
     function closeChatRoom() {
+      cancelVoice();cancelReply();
       state.activeChatId = null;
       document.getElementById('chat-room-view').classList.add('hidden');
     }
@@ -1348,14 +1387,14 @@
         <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
           <div onclick="selectMsgAction(${idx})" class="max-w-[78%] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
             ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${escapeText(m.replyText)}</div>` : ''}
-            ${!m.mine && state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${m.sender || 'Anggota'}</div>` : ''}
+            ${!m.mine && state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${escapeText(m.sender || 'Anggota')}</div>` : ''}
             ${m.mediaUrl && m.mediaType === 'image' ? `<img src="${m.mediaUrl}" onclick="event.stopPropagation(); openImageLightbox('${m.mediaUrl}')" class="rounded-xl max-h-48 mb-1 cursor-zoom-in" />` : ''}
             ${m.mediaUrl && m.mediaType === 'video' ? `<video src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="rounded-xl max-h-48 mb-1"></video>` : ''}
             ${m.mediaUrl && m.mediaType === 'audio' ? `<audio src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="w-48 h-8 mb-1"></audio>` : ''}
             ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${m.mediaUrl}" download="${escapeText(m.fileName || 'dokumen')}" onclick="event.stopPropagation()" class="block underline font-bold mb-1">📄 Unduh ${escapeText(m.fileName || 'Dokumen')}</a>` : ''}
-            ${safePath(m.filePath) && ['file','image','video'].includes(m.mediaType) ? `<button type="button" class="block underline font-bold py-2" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();openStored(this,'${m.filePath}','${m.mediaType}')">${m.mediaType==='file'?'Unduh berkas':m.mediaType==='video'?'Buka video':'Buka foto'}</button>` : ''}
+            ${safePath(m.filePath) && ['file','image','video','audio'].includes(m.mediaType) ? `<button type="button" class="block underline font-bold py-2" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();openStored(this,'${m.filePath}','${m.mediaType}')">${m.mediaType==='file'?'Unduh berkas':m.mediaType==='video'?'Buka video':m.mediaType==='audio'?'Putar suara':'Buka foto'}</button>` : ''}
             ${m.remoteMedia && Number.isSafeInteger(m.cloudId) ? `<button type="button" class="text-emerald-300 underline" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();loadAttachment(this,${m.cloudId})">Buka lampiran</button>` : ''}
-            <div>${escapeText(m.text)}</div>
+            <div>${escapeText(m.text)}${m.edited?' <small>· diedit</small>':''}</div>
             <div class="text-[9px] opacity-75 text-right mt-1">${m.time || ''} ${m.mine ? (m.status || '[D]') : ''}</div>
           </div>
         </div>
@@ -1363,10 +1402,10 @@
       box.scrollTop = box.scrollHeight;
     }
 
-    async function sendTextMessage(e, isPing = false) {
+    async function sendTextMessage(e, isPing = false, forwarded) {
       if (e) e.preventDefault();
       const input = document.getElementById('chat-input');
-      const text = (input?.value || '').trim();
+      const text = (forwarded??input?.value??'').trim();
       if (!text || !state.activeChatId) return;
 
       const item = state.activeIsGroup
@@ -1375,9 +1414,19 @@
       if (!item) return;
 
       const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-      const msgObj = { sender: state.myName, text, replyText: state.replyTo || '', time: nowStr, mine: true, status: '⏳' };
+      if(item.shared){
+        if(!mayPost(item))return showToast('Hanya admin yang boleh mengirim.');
+        const quote=state.replyTo||'';
+        if(!forwarded)input.value='';cancelReply();
+        try{await changeGroup(item,'post',{text,quote});}catch(_){
+          if(!input.value&&!forwarded&&currentChat()===item)input.value=text;
+          showToast('Pesan grup gagal. Periksa izin dan koneksi.');
+        }
+        return;
+      }
+      const msgObj = { clientKey:account?crypto.randomUUID():null,sender: state.myName, text, replyText: state.replyTo || '', time: nowStr, mine: true, status: '⏳' };
       item.messages.push(msgObj);
-      input.value = '';
+      if(!forwarded)input.value = '';
       cancelReply();
       saveState();
       renderMessages();
@@ -1391,7 +1440,7 @@
         }
         if (!targets.length) ok = true;
       } else {
-        ok = await cloudSendRow(item.pin, text, isPing, '');
+        ok = await cloudSendRow(item.pin, text, isPing, msgObj.replyText?JSON.stringify({quote:msgObj.replyText}):'',msgObj.clientKey);
       }
 
       msgObj.status = ok ? '[D]' : '✗ Gagal';
@@ -1437,7 +1486,7 @@
     const privateFiles=true;
     const fileBucket='pingme-files';
     function safePath(path){
-      return /^PM-[A-F0-9]{12}\/PM-[A-F0-9]{12}\/[a-f0-9-]{36}$/.test(path);
+      return /^PM-[A-F0-9]{12}\/(?:PM-[A-F0-9]{12}|[a-f0-9-]{36})\/[a-f0-9-]{36}$/.test(path);
     }
     const previewFiles=new Map();
     async function openStored(button,path,kind){
@@ -1458,8 +1507,8 @@
         }
         const wrap=document.createElement('div');
         wrap.onclick=e=>e.stopPropagation();
-        if (kind==='image'||kind==='video') {
-          const el=document.createElement(kind==='image'?'img':'video');
+        if (kind==='image'||kind==='video'||kind==='audio') {
+          const el=document.createElement(kind==='image'?'img':kind);
           el.className='max-w-full max-h-52 rounded-lg';
           el.src=src;
           if (kind==='image') el.onclick=()=>openImageLightbox(src);
@@ -1471,8 +1520,25 @@
         link.href=src;link.download=button.dataset.filename || 'berkas';
         link.textContent='Unduh '+link.download;link.className='block underline break-all py-2';
         wrap.append(link);
+        const name=link.download.replace(/[\\/\x00-\x1f]/g,'_');
+        if(navigator.share && navigator.canShare){
+          actionButton(wrap,'Bagikan / Simpan ke HP',async()=>{
+            const blob=await (await fetch(src)).blob();
+            const files=[new File([blob],name,{type:blob.type})];
+            if(!navigator.canShare({files}))return fileNote('Gunakan tautan Unduh.');
+            try{await navigator.share({files});}catch(e){if(e.name!=='AbortError')fileNote('Pilih Unduh atau buka di Chrome.');}
+          });
+        }
         button.replaceWith(wrap);
-        if (kind==='file') link.click();
+        if(kind==='file'&&!/Android|iPhone|iPad/i.test(navigator.userAgent))link.click();
+        if(/Android|iPhone|iPad/i.test(navigator.userAgent)){
+          const url=await client().storage.from(fileBucket).createSignedUrl(path,90,{download:name});
+          if(url.data?.signedUrl){
+            link.href=url.data.signedUrl;link.target='_blank';link.rel='noopener noreferrer';
+            setTimeout(()=>{link.href=src;link.removeAttribute('target');},80000);
+          }
+          fileNote('Berkas siap. Ketuk Unduh atau Bagikan untuk menyimpan ke HP.');
+        }
       } catch (_) {
         button.disabled=false;button.textContent=before;
         fileNote('Lampiran belum terbuka. Periksa jaringan dan coba lagi.');
@@ -1482,20 +1548,21 @@
       const group=state.activeIsGroup, id=state.activeChatId;
       const item=group ? state.groups.find(g=>g.id===id) : state.contacts.find(c=>c.pin===id);
       if (!item) return fileNote('Buka obrolan terlebih dahulu.');
-      const remote=privateFiles && !!account && !group;
+      if(!mayPost(item))return fileNote('Hanya admin yang boleh mengirim.');
+      const remote=privateFiles && !!account && (!group||item.shared);
       const max=remote?25:6;
       if (!file.size || file.size>max*1024*1024) return fileNote('Pilih berkas yang tidak kosong dan maksimal '+max+' MB.');
       
       const label=title || (type==='image'?'🖼️ Foto':(type==='video'?'🎬 Video · ':'📄 ')+file.name);
       document.getElementById('attach-drawer').classList.add('hidden');
-      const msg={sender:state.myName,text:label,mediaType:type,fileName:file.name,time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),mine:true,status:'Mengirim…'};
+      const msg={clientKey:account?crypto.randomUUID():null,sender:state.myName,text:label,mediaType:type,fileName:file.name,time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),mine:true,status:'Mengirim…'};
       item.messages.push(msg);
       renderMessages();
       fileNote('Mengirim '+file.name+'…');
       try {
         let payload;
         if (remote) {
-          const path=state.myPin+'/'+item.pin+'/'+crypto.randomUUID();
+          const path=state.myPin+'/'+(group?item.id:item.pin)+'/'+crypto.randomUUID();
           const upload=await client().storage.from(fileBucket).upload(path,file,{upsert:false,contentType:file.type||'application/octet-stream'});
           if (upload.error) throw Error('upload');
           msg.filePath=path;
@@ -1505,8 +1572,13 @@
           payload=type==='image'?'<img src="'+url+'">':type==='video'?'<video src="'+url+'"></video>':'<a href="'+url+'">Unduh</a>';
           if (group || file.size<250000) msg.mediaUrl=url;
         }
+        if(item.shared){
+          item.messages=item.messages.filter(m=>m!==msg);
+          await changeGroup(item,'post',{text:label,attachment:JSON.parse(payload)});
+          fileNote('Lampiran terkirim.');return;
+        }
         if (group) {msg.status='Lokal';saveState();renderMessages();return fileNote('Lampiran grup tersimpan lokal.');}
-        if (!await cloudSendRow(item.pin,label,false,payload)) throw Error('send');
+        if (!await cloudSendRow(item.pin,label,false,payload,msg.clientKey)) throw Error('send');
         msg.status='[D]';
         fileNote('Terkirim · '+file.name);
       } catch(err) {
@@ -1584,109 +1656,135 @@
       showToast('Kuota Etalase bertambah menjadi ' + state.adSlots + ' Slot!');
     }
 
-    function selectMsgAction(idx) {
-      const item = state.activeIsGroup ? state.groups.find(g => g.id === state.activeChatId) : state.contacts.find(c => c.pin === state.activeChatId);
-      if (!item || !item.messages[idx]) return;
-      state.replyTo = item.messages[idx].text || item.messages[idx].fileName || 'Media';
-      document.getElementById('reply-preview-text').textContent = '↩ Membalas: ' + state.replyTo;
-      document.getElementById('reply-preview-bar').classList.remove('hidden');
-      document.getElementById('chat-input').focus();
+    function eraseBubble(m){
+      const {postId,cloudId,mine,sender,time}=m;
+      for(const k of Object.keys(m))delete m[k];
+      Object.assign(m,{postId,cloudId,mine,sender,time,text:'[Pesan dihapus]',status:' '});
     }
-
-    function cancelReply() {
-      state.replyTo = null;
-      document.getElementById('reply-preview-bar').classList.add('hidden');
-    }
-
-    function toggleAttachDrawer() { document.getElementById('attach-drawer').classList.toggle('hidden'); }
-    function toggleStickerDrawer() {
-      const box = document.getElementById('sticker-drawer');
-      box.classList.toggle('hidden');
-      const stickers = ['🤖 Halo PIN!', '🚨 PING!!!', '👍 Siap Bos!', '🚀 OTW Nih', '🤝 Deal PIN!', '😂 Wkwk', '🔥 Mantap', '☕ Ngopi'];
-      box.innerHTML = stickers.map(s => `<button type="button" onclick="sendSticker('${s}')" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-white cursor-pointer">${s}</button>`).join('');
-    }
-    function sendSticker(s) {
-      document.getElementById('sticker-drawer').classList.add('hidden');
-      document.getElementById('attach-drawer').classList.add('hidden');
-      document.getElementById('chat-input').value = s;
-      sendTextMessage();
-    }
-
-    function openImageLightbox(src) {
-      document.getElementById('lightbox-img').src = src;
-      document.getElementById('lightbox-download-btn').href = src;
-      openModal('image-viewer-modal');
-    }
-
-    let photoGeneration=0,photoFacing='environment';
-    function releasePhoto() {
-      ++photoGeneration;
-      window._liveCamStream?.getTracks().forEach(t=>t.stop());
-      window._liveCamStream=null;
-      document.getElementById('live-cam-video').srcObject=null;
-    }
-    async function openLiveCameraModal(side='environment') {
-      releasePhoto();
-      const generation=photoGeneration;
-      openModal('live-camera-modal');
-      try {
-        const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:side}},audio:false});
-        if (generation!==photoGeneration) {stream.getTracks().forEach(t=>t.stop());return;}
-        window._liveCamStream=stream;
-        const v=document.getElementById('live-cam-video');
-        photoFacing=stream.getVideoTracks()[0].getSettings().facingMode || side;
-        v.srcObject=stream;
-        await v.play();
-        if (photoFacing!==side) showToast('Lensa yang diminta tidak tersedia.');
-      } catch (_) {
-        if (generation===photoGeneration) { closeLiveCameraModal();showToast('Kamera gagal dibuka. Periksa izin kamera.'); }
+    async function mutateMessage(item,m,op,text){
+      if(item.shared)await changeGroup(item,op,{id:m.postId,text});
+      else{
+        if(m.clientKey)await chatOp(op+'_dm',{peer:item.pin,key:m.clientKey,text});
+        if(op==='delete')eraseBubble(m);
+        else {m.text=text;m.edited=true;}
+        saveState();renderMessages();renderChatList();
       }
     }
-    function flipPhoto(){return openLiveCameraModal(photoFacing==='user'?'environment':'user');}
-    function closeLiveCameraModal() {releasePhoto();closeModal('live-camera-modal');}
-    window.addEventListener('pagehide',releasePhoto);
-    function captureAndSendLivePhoto() {
-      const v = document.getElementById('live-cam-video');
-      if (!v.videoWidth || v.readyState<2) return showToast('Tunggu gambar kamera muncul.');
-      const c = document.createElement('canvas');
-      c.width = v.videoWidth; c.height = v.videoHeight;
-      c.getContext('2d').drawImage(v,0,0);
-      const target=state.activeChatId;
-      closeLiveCameraModal();
-      c.toBlob(blob=>{
-        if (!blob || state.activeChatId!==target) return showToast('Foto belum dikirim. Coba kembali.');
-        sendAttachment(new File([blob],'kamera.jpg',{type:'image/jpeg'}),'image','📸 Foto Kamera');
-      },'image/jpeg',0.85);
+    async function forwardTo(item,m,dest){
+      if(!mayPost(dest))return showToast('Hanya admin yang boleh mengirim.');
+      let file;
+      if(m.filePath||m.mediaUrl||m.remoteMedia){
+        let blob;
+        if(m.filePath){
+          const result=await client().storage.from(fileBucket).download(m.filePath);
+          if(result.error)throw result.error;
+          blob=result.data;
+        }else{
+          let uri=m.mediaUrl;
+          if(m.remoteMedia){
+            const [row]=await inboxRows(state.myPin,'id=eq.'+m.cloudId+'&select=extra_html&limit=1');
+            uri=row?.extra_html?.match(/(?:src|href)="(data:[^"]+)"/i)?.[1];
+          }
+          if(!uri?.startsWith('data:'))throw Error();
+          blob=await (await fetch(uri)).blob();
+        }
+        file=new File([blob],m.fileName||'lampiran',{type:blob.type});
+      }
+      closeModal('msg-actions');openChatRoom(dest.id||dest.pin,!!dest.id);cancelReply();
+      if(file)return sendAttachment(file,m.mediaType||'file',m.text);
+      return sendTextMessage(null,false,m.text);
     }
-
-    async function toggleVoiceNote() {
-      const btn = document.getElementById('btn-voice-note');
-      if (window._vnRec && window._vnRec.state === 'recording') { window._vnRec.stop(); btn.classList.remove('bg-rose-600'); return; }
+    function selectMsgAction(idx){
+      const item=currentChat(),m=item?.messages[idx];
+      if(!m||m.text==='[Pesan dihapus]')return;
+      const box=settingScreen('Tindakan pesan');
+      function add(label,fn){actionButton(box,label,()=>{
+        closeModal('msg-actions');
+        if(currentChat()!==item||!item.messages.includes(m))return showToast('Pesan sudah berubah.');
+        return fn();
+      });}
+      if(mayPost(item))add('Balas',()=>{
+        state.replyTo=(m.text||m.fileName||'Media').slice(0,500);
+        byId('reply-preview-text').textContent='↩ '+state.replyTo;
+        byId('reply-preview-bar').classList.remove('hidden');byId('chat-input').focus();
+      });
+      add('Salin',()=>copyText(m.text||m.fileName,'Pesan disalin.'));
+      add('Teruskan',()=>{
+        const list=settingScreen('Teruskan ke');
+        for(const dest of [...state.contacts,...state.groups.filter(g=>g.shared&&mayPost(g))]){
+          actionButton(list,(dest.id?'Grup · ':'')+dest.name,()=>forwardTo(item,m,dest));
+        }
+      });
+      if(m.mine&&!m.mediaType&&!m.mediaUrl&&!m.filePath&&mayPost(item)){
+        add(m.clientKey||item.shared?'Edit':'Edit di perangkat ini',()=>{
+          const text=prompt('Edit pesan',m.text)?.trim();
+          if(text&&text!==m.text)return mutateMessage(item,m,'edit',text);
+        });
+      }
+      if(item.shared?(m.mine||isAdmin(item)):m.mine&&m.clientKey){
+        add('Hapus untuk semua',()=>{if(confirm('Hapus pesan ini untuk semua peserta?'))return mutateMessage(item,m,'delete');});
+      }
+      if(!item.shared)add('Hapus untuk saya',()=>{
+        if(!confirm('Hapus salinan pesan di perangkat ini?'))return;
+        item.messages.splice(item.messages.indexOf(m),1);saveState();renderMessages();renderChatList();
+      });
+    }
+    let recording=null;
+    function cancelVoice(){
+      if(!recording)return;
+      recording.discard=true;
+      if(recording.rec?.state==='recording')recording.rec.stop();
+    }
+    let pendingAction;
+    async function pushApi(body){
+      const headers=await sessionHeaders();
+      const r=await fetch('/api/ring',{method:'POST',headers:{'Content-Type':'application/json',Authorization:headers.Authorization},body:JSON.stringify(body)});
+      if(!r.ok)throw Error('Push not enabled');
+      return r.json();
+    }
+    async function requestNotifPerm(){
+      if(!account)return showAccountLogin();
+      if(!('Notification' in window)||!navigator.serviceWorker)return showToast('Gunakan Chrome atau pasang PingMe di layar utama.');
+      if(await Notification.requestPermission()!=='granted')return showToast('Izinkan notifikasi di pengaturan browser.');
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const chunks = [];
-        const rec = new MediaRecorder(stream);
-        window._vnRec = rec;
-        rec.ondataavailable = e => chunks.push(e.data);
-        rec.onstop = () => {
-          stream.getTracks().forEach(t => t.stop());
-          const r = new FileReader();
-          r.onload = async () => {
-            const item = state.activeIsGroup ? state.groups.find(g => g.id === state.activeChatId) : state.contacts.find(c => c.pin === state.activeChatId);
-            if (!item) return;
-            const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-            item.messages.push({ sender: state.myName, text: '🎙️ Voice Note', mediaType: 'audio', mediaUrl: r.result, time: nowStr, mine: true, status: '[D]' });
-            saveState();
-            renderMessages();
-            if (!state.activeIsGroup) await cloudSendRow(item.pin, '🎙️ Voice Note', false, `<audio src="${r.result}" controls></audio>`);
-          };
-          r.readAsDataURL(new Blob(chunks, { type: 'audio/webm' }));
-        };
-        rec.start();
-        btn.classList.add('bg-rose-600');
-        showToast('🎙️ Merekam... Tekan lagi untuk kirim.');
-      } catch (_) { showToast('Izin mikrofon diperlukan.'); }
+        const reg=await navigator.serviceWorker.ready;
+        const {key}=await pushApi({op:'key'});
+        const data=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(88,'=')),c=>c.charCodeAt(0));
+        const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:data});
+        await pushApi({op:'subscribe',sub});
+        byId('notification-choice').textContent='Notifikasi aktif';
+        showToast('Notifikasi panggilan aktif.');
+      }catch(_){showToast('Izin diberikan. Notifikasi latar belakang belum terdaftar.');}
     }
+    function ringPhone(c){
+      const ring=()=>{
+        if(c!==call||c.phase!=='ringing')return;
+        playTone(c.mode);
+        try{navigator.vibrate?.([450,200,450]);}catch(_){}
+        c.ringTimer=setTimeout(ring,2100);
+      };
+      ring();
+      if(pendingAction?.id===c.id){
+        const action=pendingAction.action;pendingAction=null;
+        if(action==='reject')rejectOrEndCall();
+        if(action==='accept')void acceptIncomingCall();
+      }
+    }
+    function stopRing(c){
+      clearTimeout(c.ringTimer);
+      if(c.ringTimer)try{navigator.vibrate?.(0);}catch(_){}
+      navigator.serviceWorker?.controller?.postMessage({type:'CALL_DONE',id:c.id});
+    }
+    function notificationAction(data){
+      if(!data?.id||!['accept','reject'].includes(data.action))return;
+      if(call?.id===data.id&&call.phase==='ringing'){
+        if(data.action==='reject')rejectOrEndCall();else void acceptIncomingCall();
+      }else{pendingAction=data;void pollCloudIncoming();}
+    }
+    navigator.serviceWorker?.addEventListener('message',e=>{
+      if(e.data?.type==='CALL_ACTION_FROM_NOTIF')notificationAction(e.data);
+      if(e.data?.type==='FORCE_POLL_NOW')void pollCloudIncoming();
+    });
 
     let call = null;
     const $call = id => document.getElementById(id);
@@ -1696,7 +1794,7 @@
     }
     function finishCall(c, reason, inform = false) {
       if (!c || call !== c) return;
-      call = null;
+      stopRing(c);call = null;
       clearTimeout(c.timer);
       clearTimeout(c.disconnect);
       c.pc?.close();
@@ -1730,7 +1828,7 @@
         beginCall(peer,sig.mode,sig.id,sig.description);
         $call('incoming-call-label').textContent = (sig.mode === 'video' ? 'Video dari ' : 'Suara dari ') + peerLabel(peer);
         $call('incoming-call-banner').classList.remove('hidden');
-        playTone(sig.mode);
+        ringPhone(call);
         return;
       }
       const c = call;
@@ -1866,6 +1964,7 @@
         };
         if (!await signal(c,c.offer ? 'answer' : 'offer',description)) throw Error();
         c.sent=true;
+        if(!c.offer && navigator.serviceWorker)void pushApi({op:'ring',call:c.id,peer:c.peer,mode:c.mode}).catch(()=>{});
         for (const candidate of backlog) if (call===c) void signal(c,'ice',candidate);
       } catch (err) {
         finishCall(c,err.name === 'NotAllowedError' ? 'Izinkan mikrofon dan kamera untuk panggilan.' : 'Panggilan gagal. Periksa perangkat dan jaringan.', Boolean(c.offer));
@@ -1878,7 +1977,7 @@
     }
     function acceptIncomingCall() {
       if (call?.phase !== 'ringing') return;
-      call.phase = 'answering';
+      stopRing(call);call.phase = 'answering';
       return connectCall(call);
     }
     function toggleMic() {
@@ -1908,53 +2007,183 @@
         : '<div class="text-slate-500">Tambahkan kontak PIN dulu untuk dipilih ke grup.</div>';
     }
 
-    function createNewGroup(e) {
-      e.preventDefault();
-      const name = document.getElementById('new-group-name').value.trim();
-      const members = Array.from(document.querySelectorAll('.grp-chk:checked')).map(x => x.value);
-      const file = document.getElementById('new-group-logo')?.files?.[0];
-      const done = (photo) => {
-        state.groups.unshift({ id: 'GRP-' + Math.random().toString(36).slice(2, 7).toUpperCase(), name, photo: photo || '', members: [state.myPin, ...members], unread: 0, messages: [{ sender: 'Sistem', text: 'Grup "' + name + '" dibuat.', time: 'Baru saja', mine: false }] });
-        saveState();
-        renderChatList();
-        closeModal('new-group-modal');
-        showToast('Grup "' + name + '" dibuat!');
-      };
-      if (file) { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(file); } else done('');
+    const byId=id=>document.getElementById(id);
+    const currentRoom=()=>state.groups.find(g=>g.id===state.activeChatId);
+    const currentChat=()=>state.activeIsGroup?currentRoom():state.contacts.find(x=>x.pin===state.activeChatId);
+    const isAdmin=g=>!!g?.admins?.includes(state.myPin);
+    const mayPost=g=>!g?.locked||isAdmin(g);
+    async function chatOp(op,data={}){
+      const result=await client().rpc('pingme_chat',{op,data});
+      if(result.error) throw result.error;
+      return result.data;
     }
-
-    function openGroupManageModal() {
-      const grp = state.groups.find(g => g.id === state.activeChatId);
-      if (!grp) return;
-      document.getElementById('active-group-members-list').innerHTML = (grp.members || []).map(m => `<div class="font-mono text-slate-300">• ${escapeText(m===state.myPin ? myNumber() : (grp.numbers?.[m] || labelPin(state.contacts.find(c=>c.pin===m) || {pin:m})))}</div>`).join('');
+    function actionButton(parent,label,action){
+      const b=document.createElement('button');
+      b.type='button';b.className='p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold';
+      b.textContent=label;
+      b.onclick=async e=>{
+        e.stopPropagation();
+        b.disabled=true;
+        try {await action();} catch(_){showToast('Tindakan gagal. Periksa izin dan koneksi.');}
+        finally {b.disabled=false;}
+      };
+      parent.append(b);
+      return b;
+    }
+    function settingScreen(title){
+      byId('action-title').textContent=title;
+      const box=byId('action-list');box.replaceChildren();openModal('msg-actions');return box;
+    }
+    function nameOf(g,pin){
+      return pin===state.myPin?'Anda':state.contacts.find(x=>x.pin===pin)?.name || g.numbers?.[pin] || 'Anggota';
+    }
+    function roomHeader(){
+      const g=currentRoom();
+      const locked=!!(state.activeIsGroup&&g&&!mayPost(g));
+      byId('composer').hidden=locked;
+      byId('closed-label').hidden=!locked;
+      byId('rename-contact').hidden=!!state.activeIsGroup;
+      if(g){
+        byId('room-title').textContent=g.name;
+        byId('room-subtitle').textContent=g.members.length+' anggota'+(g.locked?' · Hanya admin':'')+(isAdmin(g)?' · Admin':'');
+      }
+      if(locked){byId('attach-drawer').classList.add('hidden');cancelVoice();}
+      const item=currentChat();
+      if(item){
+        const avatar=byId('room-avatar');avatar.textContent=g?'👥':item.name.slice(0,2).toUpperCase();
+        if(item.photo){const img=new Image();img.src=item.photo;img.className='w-full h-full object-cover';avatar.replaceChildren(img);}
+      }
+    }
+    function renameContact(){
+      const item=currentChat();if(!item||state.activeIsGroup)return;
+      const alias=prompt('Nama kontak di perangkat ini',item.name)?.trim();
+      if(!alias)return;
+      item.name=alias.slice(0,80);byId('room-title').textContent=item.name;
+      saveState();roomHeader();renderChatList();showToast('Nama kontak diperbarui.');
+    }
+    let roomsQueue=Promise.resolve();
+    function syncRooms(){
+      if(!account)return;
+      roomsQueue=roomsQueue.catch(()=>{}).then(async()=>{
+        const known=state.groups.filter(g=>g.shared);
+        const changes=await chatOp('sync',Object.fromEntries(known.map(g=>[g.id,g.rev])));
+        if(!Array.isArray(changes)) return;
+        const ids=new Set(changes.map(x=>x.id));
+        let changed=known.some(g=>!ids.has(g.id)),active=false;
+        state.groups=state.groups.filter(g=>!g.shared||ids.has(g.id));
+        if(state.activeIsGroup&&!currentRoom()){closeChatRoom();closeModal('group-manage-modal');}
+        for(const row of changes){
+          if(!row.rev)continue;
+          changed=true;
+          let g=state.groups.find(x=>x.id===row.id);
+          if(!g){g={id:row.id,messages:[],unread:0,shared:true};state.groups.unshift(g);}
+          Object.assign(g,{name:row.title,photo:row.logo,members:row.members,numbers:row.numbers,admins:row.admins,creator:row.creator,locked:row.locked,rev:row.rev});
+          const opened=state.activeIsGroup&&state.activeChatId===g.id;
+          active ||= opened;
+          for(const p of row.posts){
+            const ix=g.messages.findIndex(m=>m.postId===p.id);
+            const msg={postId:p.id,text:p.body,author:p.author,sender:nameOf(g,p.author),mine:p.author===state.myPin,replyText:p.quote,edited:p.edited,
+              time:new Date(p.sent).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),status:'[D]'};
+            const a=p.attachment;
+            if(a&&safePath(a.path)&&['image','video','audio','file'].includes(a.kind)&&typeof a.name==='string'){
+              Object.assign(msg,{filePath:a.path,fileName:a.name,mediaType:a.kind});
+            }
+            if(ix>=0)g.messages[ix]=msg;
+            else {g.messages.push(msg);if(!opened&&!msg.mine)g.unread++;}
+          }
+        }
+        if(changed){
+          saveState();renderChatList();updateAppBadgeCount();
+          if(active){roomHeader();renderMessages();if(!byId('group-manage-modal').classList.contains('hidden'))openGroupManageModal();}
+        }
+      });
+      return roomsQueue;
+    }
+    async function changeGroup(g,op,values={}){
+      await chatOp(op,{room:g.id,...values});await syncRooms();
+    }
+    async function createNewGroup(e){
+      e.preventDefault();if(!account)return showAccountLogin();
+      const form=e.currentTarget;
+      if(form.dataset.busy)return;form.dataset.busy='1';
+      try{
+        const text=byId('new-group-name').value.trim();
+        const members=Array.from(document.querySelectorAll('.grp-chk:checked')).map(x=>x.value);
+        const file=byId('new-group-logo').files?.[0];
+        const photo=file?await portrait(file):'';
+        const id=await chatOp('create',{text,members});
+        if(photo)await chatOp('logo',{room:id,photo});
+        form.reset();closeModal('new-group-modal');await syncRooms();openChatRoom(id,true);
+      }catch(_){showToast('Grup belum dapat dibuat. Periksa nama, anggota dan jaringan.');}
+      finally{delete form.dataset.busy;}
+    }
+    function openGroupManageModal(){
+      const g=currentRoom();if(!g)return;
+      const box=byId('active-group-members-list');box.replaceChildren();
+      byId('group-controls').hidden=!isAdmin(g);
+      const settings=byId('group-settings');settings.replaceChildren();
+      if(!g.shared){
+        box.textContent='Grup lama hanya tersimpan di sini. Buat grup bersama untuk mengelola admin.';
+        actionButton(settings,'Buat grup bersama',()=>{closeModal('group-manage-modal');openNewGroupModal();byId('new-group-name').value=g.name;
+          document.querySelectorAll('.grp-chk').forEach(x=>x.checked=g.members.includes(x.value));});
+      }else{
+        if(isAdmin(g)){
+          actionButton(settings,g.locked?'Buka obrolan untuk semua':'Hanya admin boleh mengirim',()=>changeGroup(g,'lock',{locked:!g.locked}));
+          actionButton(settings,'Ubah nama grup',()=>{const text=prompt('Nama grup',g.name)?.trim();if(text)return changeGroup(g,'rename',{text});});
+        }
+        for(const peer of g.members){
+          const row=document.createElement('div');row.className='flex items-center flex-wrap gap-2 py-2 border-b border-slate-800';
+          const person=document.createElement('span');person.className='flex-1';person.textContent=nameOf(g,peer)+' · '+g.numbers[peer]+(peer===g.creator?' · Pemilik':g.admins.includes(peer)?' · Admin':'');
+          row.append(person);
+          if(peer!==state.myPin&&g.creator===state.myPin){
+            const admin=g.admins.includes(peer);
+            actionButton(row,admin?'Cabut admin':'Jadikan admin',()=>changeGroup(g,admin?'demote':'promote',{peer}));
+            actionButton(row,'Keluarkan',()=>{if(confirm('Keluarkan '+nameOf(g,peer)+'?'))return changeGroup(g,'remove',{peer});});
+          }
+          box.append(row);
+        }
+      }
       openModal('group-manage-modal');
     }
-
-    async function addMemberToActiveGroup() {
-      const grp = state.groups.find(g => g.id === state.activeChatId);
-      let pin = document.getElementById('add-member-pin-input').value.toUpperCase().trim();
-      if (!grp || !pin) return;
-      if (account) {
-        try {
-          const data=await resolveContact(pin);
-          pin=data.pin;
-          grp.numbers ??= {};
-          grp.numbers[pin]=data.contact_pin;
-        } catch (_) { return showToast('PIN anggota belum ditemukan.'); }
-      }
-      if (!grp.members.includes(pin)) grp.members.push(pin);
-      saveState();
-      openGroupManageModal();
-      document.getElementById('add-member-pin-input').value = '';
+    async function addMemberToActiveGroup(){
+      const g=currentRoom(),input=byId('add-member-pin-input');
+      try{const {pin}=await resolveContact(input.value.trim());await changeGroup(g,'add',{peer:pin});input.value='';}
+      catch(_){showToast('PIN tidak ditemukan atau Anda bukan admin.');}
     }
-
-    function updateGroupLogo(e) {
-      const grp = state.groups.find(g => g.id === state.activeChatId);
-      const f = e.target?.files?.[0];
-      if (!grp || !f) return;
-      const r = new FileReader();
-      r.onload = () => { grp.photo = r.result; saveState(); renderChatList(); openChatRoom(grp.id, true); };
-      r.readAsDataURL(f);
+    async function updateGroupLogo(e){
+      const g=currentRoom(),file=e.target.files?.[0];e.target.value='';
+      if(file)try{await changeGroup(g,'logo',{photo:await portrait(file)});}catch(_){showToast('Logo belum diperbarui.');}
+    }
+    async function portrait(file){
+      const image=new Image();image.src=URL.createObjectURL(file);
+      try{
+        await image.decode();
+        const c=document.createElement('canvas');c.width=c.height=180;
+        const side=Math.min(image.width,image.height);
+        c.getContext('2d').drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,180,180);
+        return c.toDataURL('image/jpeg',0.75);
+      }finally{URL.revokeObjectURL(image.src);}
+    }
+    async function sharePhoto(photo){
+      if(account)await chatOp('photo',{photo});
+      state.myPhoto=photo;saveState();renderHeader();showToast('Foto profil tersimpan.');
+    }
+    async function updateMyProfilePhoto(e){
+      const file=e.target.files?.[0];e.target.value='';
+      if(file)try{await sharePhoto(await portrait(file));}catch(_){showToast('Foto belum tersimpan. Coba lagi.');}
+    }
+    async function syncPhotos(){
+      if(!account)return;
+      const versions=Object.fromEntries(state.contacts.map(c=>[c.pin,c.photoVersion||'']));
+      versions[state.myPin]=state.photoVersion||'';
+      const photos=await chatOp('pictures',versions);
+      if(!photos||!Object.keys(photos).length)return;
+      for(const [pin,v] of Object.entries(photos)){
+        const c=state.contacts.find(x=>x.pin===pin);
+        if(c){c.photo=v.photo;c.photoVersion=v.version;}
+        if(pin===state.myPin){state.myPhoto=v.photo;state.photoVersion=v.version;}
+      }
+      saveState();renderHeader();renderChatList();if(state.activeChatId)roomHeader();
     }
 
     function publishStatus(e) {
@@ -2048,13 +2277,6 @@
       showToast('Profil disimpan!');
     }
 
-    function updateMyProfilePhoto(e) {
-      const f = e.target?.files?.[0];
-      if (!f) return;
-      const r = new FileReader();
-      r.onload = () => { state.myPhoto = r.result; saveState(); renderHeader(); showToast('Foto profil diperbarui!'); };
-      r.readAsDataURL(f);
-    }
 
     function saveTones() {
       state.tones = { msg: document.getElementById('tone-msg-select').value, voice: document.getElementById('tone-voice-select').value, video: document.getElementById('tone-video-select').value };
@@ -2077,20 +2299,24 @@
       return false;
     }
 
+    let unlockedTone;
+    window.addEventListener('pointerdown',()=>{
+      try{
+        unlockedTone??=new (window.AudioContext||window.webkitAudioContext)();
+        if(unlockedTone.state==='suspended')void unlockedTone.resume();
+      }catch(_){}
+    });
     function playTone(type) {
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = unlockedTone || new (window.AudioContext || window.webkitAudioContext)();
         const osc = ctx.createOscillator();
         osc.frequency.value = type === 'msg' ? 880 : (type === 'voice' ? 520 : 660);
         osc.connect(ctx.destination);
         osc.start();
-        setTimeout(() => { osc.stop(); ctx.close(); }, 250);
+        setTimeout(() => { osc.stop(); if(ctx!==unlockedTone)ctx.close(); }, 250);
       } catch (_) {}
     }
 
-    function requestNotifPerm() {
-      if ('Notification' in window) Notification.requestPermission().then(p => showToast('Notifikasi: ' + p));
-    }
 
     function askPingMeAI(e) {
       e.preventDefault();
@@ -2264,6 +2490,14 @@
           ? 'Tautan konfirmasi tidak berlaku atau sudah digunakan. Coba masuk jika email sudah dikonfirmasi.'
           : 'Silakan masuk dengan email dan kata sandi untuk membuka PIN terverifikasi.';
         status.scrollIntoView({block:'center'});
+      }
+      if(account){
+        const refresh=()=>syncRooms().catch(()=>{});
+        refresh();setInterval(refresh,4500);
+        const pictures=()=>syncPhotos().catch(()=>{});
+        pictures();setInterval(pictures,30000);
+        const params=new URLSearchParams(location.hash.slice(1));
+        if(params.has('call')){pendingAction={id:params.get('call'),action:params.get('action')};history.replaceState(null,'',location.pathname+location.search);}
       }
       pollCloudIncoming();
       setInterval(pollCloudIncoming, 2200);

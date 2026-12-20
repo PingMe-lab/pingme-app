@@ -1,18 +1,5 @@
-const CACHE_NAME = 'pingme-pwa-v10';
-const ASSETS_TO_CACHE = [
-  './',
-  './index.html',
-  './app.js',
-  './pingme-ai.js',
-  './admin-server.js',
-  './supabase-sync.js',
-  './identity-lock.js',
-  './receipt-sync.js',
-  './manifest.json',
-  './icon-192.svg',
-  './icon-512.svg'
-];
-
+const CACHE_NAME = 'pingme-pwa-v11';
+const ASSETS_TO_CACHE=['./','./index.html'];
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS_TO_CACHE))
@@ -32,7 +19,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url || '';
-  if (url.includes('supabase.co')) return;
+  if (new URL(url).origin!==self.location.origin || url.includes('/api/') || url.includes('?')) return;
 
   event.respondWith(
     fetch(event.request)
@@ -71,24 +58,39 @@ self.addEventListener('sync', event => {
   }
 });
 
-self.addEventListener('notificationclick', event => {
-  const action = event.action;
-  event.notification.close();
-
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
-      for (const client of clientList) {
-        if ('focus' in client) {
-          client.focus();
-          if (action === 'accept' || action === 'reject') {
-            client.postMessage({ type: 'CALL_ACTION_FROM_NOTIF', action });
-          }
-          return;
-        }
-      }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow('./');
-      }
+self.addEventListener('push',event=>{
+  if(!event.data)return
+  const {id,video,until}=event.data.json()
+  if(!/^[a-f0-9-]{36}$/.test(id)||Date.now()>until)return
+  event.waitUntil((async()=>{
+    const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    tabs.forEach(c=>c.postMessage({type:'FORCE_POLL_NOW'}))
+    if(tabs.some(c=>c.focused&&c.visibilityState==='visible'))return
+    await self.registration.showNotification(video?'PingMe · Panggilan video':'PingMe · Panggilan suara',{
+      body:'Ketuk untuk membuka panggilan',tag:'call-'+id,data:{id,until},
+      vibrate:[500,200,500,300,500],renotify:true,
+      actions:[{action:'accept',title:'Terima'},{action:'reject',title:'Tolak'}]
     })
-  );
-});
+  })())
+})
+self.addEventListener('message',event=>{
+  if(event.data?.type==='CALL_DONE'){
+    event.waitUntil(self.registration.getNotifications({tag:'call-'+event.data.id}).then(list=>list.forEach(n=>n.close())))
+  }
+})
+self.addEventListener('notificationclick',event=>{
+  const {id,until}=event.notification.data||{}
+  const action=until>Date.now()?event.action:''
+  event.notification.close()
+  event.waitUntil((async()=>{
+    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    const tab=windows.find(c=>c.focused)||windows[0]
+    if(tab){
+      await tab.focus()
+      tab.postMessage({type:'FORCE_POLL_NOW'})
+      if(action)tab.postMessage({type:'CALL_ACTION_FROM_NOTIF',action,id})
+    }else if(self.clients.openWindow){
+      await self.clients.openWindow(action?'./#call='+encodeURIComponent(id)+'&action='+encodeURIComponent(action):'./')
+    }
+  })())
+})
