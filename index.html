@@ -133,7 +133,7 @@
             <div id="room-actions" class="flex items-center gap-1 shrink-0"></div>
           </div>
 
-          <!-- Dropdown Kelola Kontak PIN (Bisukan / Blokir / Hapus) -->
+          <!-- Dropdown Kelola Kontak PIN -->
           <div id="room-contact-menu" class="hidden absolute right-3 top-12 z-30 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl py-1.5 w-48 text-xs text-slate-200">
             <button onclick="toggleMuteActiveContact()" id="btn-room-mute" class="w-full text-left px-3.5 py-2 hover:bg-slate-800 flex items-center gap-2">🔕 Bisukan Notifikasi</button>
             <button onclick="toggleBlockActiveContact()" id="btn-room-block" class="w-full text-left px-3.5 py-2 hover:bg-slate-800 text-amber-300 flex items-center gap-2">🚫 Blokir PIN Ini</button>
@@ -141,8 +141,8 @@
           </div>
 
           <div class="bg-slate-900/60 px-3 py-1 border-b border-slate-800 flex justify-between text-[11px] text-slate-400 shrink-0">
-            <span>🔒 Zero-Metadata E2EE</span>
-            <button onclick="toggleSelfDestruct()" class="text-amber-300 font-semibold">Timer Hapus: <span id="timer-label">Mati</span></button>
+            <span>🔒 Zero-Metadata E2EE • Ketuk pesan untuk Balas/Hapus</span>
+            <button onclick="toggleSelfDestruct()" class="text-amber-300 font-semibold shrink-0">Timer: <span id="timer-label">Mati</span></button>
           </div>
 
           <div id="messages-container" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
@@ -166,6 +166,15 @@
               <button type="button" onclick="stopVoiceNote(false)" class="text-xs text-slate-300 bg-slate-800 px-2.5 py-1 rounded-lg">✕ Batal</button>
               <button type="button" onclick="stopVoiceNote(true)" class="text-xs font-bold text-slate-950 bg-emerald-400 px-3 py-1 rounded-lg">Kirim VN ➤</button>
             </div>
+          </div>
+
+          <!-- BILAH PRATINJAU BALAS / KOMENTARI PESAN -->
+          <div id="reply-preview-bar" class="hidden bg-slate-900 border-t border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+            <div class="min-w-0 border-l-2 border-emerald-400 pl-2">
+              <div id="reply-preview-author" class="text-[10px] font-bold text-emerald-400 truncate">Membalas...</div>
+              <div id="reply-preview-text" class="text-[11px] text-slate-300 truncate">Isi pesan yang dibalas</div>
+            </div>
+            <button type="button" onclick="cancelReplyMessage()" class="text-slate-400 hover:text-white text-xs font-bold px-2 py-1 shrink-0">✕</button>
           </div>
 
           <!-- Input Pesan + Kamera Cepat + Mic Voice Note -->
@@ -245,16 +254,14 @@
 
       <!-- 5. TAB PRIVASI, NOTIFIKASI & BACKUP KONTAK -->
       <section id="tab-security" class="hidden p-3.5 space-y-3">
-        <!-- PENGATURAN SUARA & NOTIFIKASI TERPISAH -->
         <div class="bg-slate-950 border border-indigo-500/40 rounded-2xl p-3.5 space-y-2.5 text-xs">
           <div class="flex items-center justify-between">
             <span class="font-bold text-indigo-300 uppercase">🔔 Suara & Notifikasi Sistem</span>
             <button type="button" onclick="requestSystemNotifPermission()" id="btn-enable-sys-notif" class="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg">Aktifkan Notifikasi</button>
           </div>
-          <p class="text-[10px] text-slate-400">Atur nada dering terpisah & aktifkan notifikasi agar panggilan memunculkan tombol mengambang saat aplikasi tertutup.</p>
+          <p class="text-[10px] text-slate-400">Atur nada dering terpisah & aktifkan notifikasi latar belakang.</p>
 
           <div class="space-y-2 pt-1">
-            <!-- Nada Pesan Teks -->
             <div class="bg-slate-900 p-2 rounded-xl border border-slate-800 space-y-1">
               <label class="text-[10px] text-slate-400 font-bold block">💬 Nada Pesan Teks & PING!!!</label>
               <div class="flex gap-1.5">
@@ -268,7 +275,6 @@
               </div>
             </div>
 
-            <!-- Nada Voice Call -->
             <div class="bg-slate-900 p-2 rounded-xl border border-slate-800 space-y-1">
               <label class="text-[10px] text-slate-400 font-bold block">📞 Nada Dering Voice Call</label>
               <div class="flex gap-1.5">
@@ -282,7 +288,6 @@
               </div>
             </div>
 
-            <!-- Nada Video Call -->
             <div class="bg-slate-900 p-2 rounded-xl border border-slate-800 space-y-1">
               <label class="text-[10px] text-slate-400 font-bold block">📹 Nada Dering Video Call</label>
               <div class="flex gap-1.5">
@@ -298,7 +303,6 @@
           </div>
         </div>
 
-        <!-- BACKUP & PULIHKAN KONTAK PIN -->
         <div class="bg-slate-950 border border-emerald-500/30 rounded-2xl p-3.5 space-y-2.5 text-xs">
           <div class="flex items-center justify-between">
             <span class="font-bold text-emerald-400 uppercase">💾 Backup & Pulihkan Kontak PIN</span>
@@ -315,7 +319,6 @@
           <button type="button" onclick="copyContactsBackupCode()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[11px] py-1.5 rounded-xl">📋 Salin Teks Kode Cadangan</button>
         </div>
 
-        <!-- IDENTITAS & BURNER PIN -->
         <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
           <h2 class="text-xs font-bold text-emerald-400 uppercase">Identitas Zero-KYC & Burner PIN</h2>
           <div class="flex justify-between items-center bg-slate-900 p-2.5 rounded-xl">
@@ -407,7 +410,6 @@
         <span id="call-timer-display" class="font-mono text-white font-bold">00:00</span>
       </div>
 
-      <!-- Area Video Call / Avatar Suara -->
       <div class="my-auto flex flex-col items-center justify-center space-y-3">
         <div id="call-video-stage" class="hidden relative w-full h-72 rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 shadow-xl">
           <video id="call-remote-video" autoplay playsinline class="w-full h-full object-cover"></video>
@@ -423,7 +425,6 @@
           <p id="call-type-label" class="text-xs text-emerald-400 mt-1">WebRTC Terenkripsi • IP Disembunyikan</p>
         </div>
 
-        <!-- Banner Peringatan Izin Mikrofon/Kamera HP -->
         <div id="call-perm-banner" class="hidden w-full bg-amber-500/15 border border-amber-500/40 rounded-2xl p-2.5 text-left space-y-1.5">
           <div class="text-[11px] font-bold text-amber-300">⚠️ Izin Mikrofon HP Belum Aktif</div>
           <p class="text-[10px] text-slate-300 leading-relaxed">Ketuk tombol di bawah atau buka <strong>Setelan Situs Chrome -> Mikrofon -> Izinkan</strong> agar suara Anda terdengar.</p>
@@ -431,7 +432,6 @@
         </div>
       </div>
 
-      <!-- Kontrol Panggilan Aktif -->
       <div id="call-controls-outgoing" class="space-y-2.5">
         <div class="flex flex-wrap items-center justify-center gap-2">
           <button type="button" id="btn-call-mute" onclick="toggleCallMicMute()" class="px-3 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1">🎙️<span>Mic</span></button>
@@ -442,7 +442,6 @@
         <button type="button" onclick="endActiveCall(true)" class="w-full max-w-[200px] mx-auto bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs py-3 rounded-full shadow-lg">✕ Tutup</button>
       </div>
 
-      <!-- Kontrol Panggilan Masuk -->
       <div id="call-controls-incoming" class="hidden flex items-center justify-center gap-4">
         <button type="button" onclick="rejectIncomingCall()" class="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs py-3 rounded-full">✕ Tolak</button>
         <button type="button" onclick="acceptIncomingCall()" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs py-3 rounded-full">✓ Terima</button>
@@ -533,7 +532,7 @@
       </div>
     </div>
 
-    <!-- MODAL BUAT GRUP (LOGO GRUP + SANDI OPSIONAL) -->
+    <!-- MODAL BUAT GRUP -->
     <div id="group-modal" class="hidden absolute inset-0 bg-slate-950/85 z-40 flex items-center justify-center p-4">
       <form onsubmit="handleCreateGroup(event)" class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xs p-4 space-y-3">
         <div class="flex justify-between items-center"><h3 class="text-xs font-bold">Buat Grup Baru</h3><button type="button" onclick="closeModal('group-modal')">✕</button></div>
@@ -556,7 +555,6 @@
       <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm p-4 space-y-3 max-h-[88%] overflow-y-auto">
         <div class="flex justify-between items-center"><h3 class="text-xs font-bold">👥 Kelola Grup & Admin</h3><button onclick="closeModal('group-admin-modal')">✕</button></div>
 
-        <!-- Ganti Logo Grup -->
         <div id="group-logo-edit-box" class="bg-slate-950 p-2.5 rounded-xl border border-slate-800 flex items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-2">
             <div id="adm-group-logo-preview" class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-xs text-white overflow-hidden">GR</div>
@@ -577,7 +575,6 @@
           </div>
         </div>
 
-        <!-- Tautan Undangan Grup -->
         <div id="group-invite-box" class="bg-slate-950 p-2.5 rounded-xl border border-indigo-500/30 space-y-1.5 text-xs">
           <div class="flex items-center justify-between">
             <span class="text-[10px] font-bold uppercase text-indigo-300">🔗 Tautan Undangan Grup</span>
@@ -590,7 +587,6 @@
           <button type="button" onclick="simulateJoinViaLink()" class="w-full bg-slate-800 hover:bg-slate-700 text-emerald-300 text-[10px] font-semibold py-1 rounded-lg">⚡ Simulasi Teman Masuk Lewat Tautan</button>
         </div>
 
-        <!-- Tambah Anggota dari Kontak atau PIN Manual -->
         <div id="group-add-member-section" class="space-y-1.5 bg-slate-950 p-2.5 rounded-xl border border-slate-800">
           <span class="text-[10px] font-bold uppercase text-slate-400 block">+ Tambah Anggota Grup</span>
           <div class="flex gap-1.5">
