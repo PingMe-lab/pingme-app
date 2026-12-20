@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Inbox and call regression tests
@@ -42,17 +42,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.45.5
       - name: Prepare temporary Supabase with local confirmation mail
         run: |
-          supabase init --yes
-          sed -i '/^\[auth.email\]$/,/^\[/{s/^enable_confirmations = false/enable_confirmations = true/;}' supabase/config.toml
-          python3 -c "import tomllib; assert tomllib.load(open('supabase/config.toml','rb'))['auth']['email']['enable_confirmations']"
+          cat > supabase/config.toml <<'TOML'
+          project_id = "pingme-test"
+          [db]
+          major_version = 17
+          [auth]
+          site_url = "http://127.0.0.1:3000"
+          [auth.email]
+          enable_signup = true
+          enable_confirmations = true
+          [auth.rate_limit]
+          email_sent = 20
+          TOML
           supabase start -x studio,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,realtime > /tmp/pingme-start.log 2>&1 || {
             tail -25 /tmp/pingme-start.log | grep -Ei 'error|failed|unhealthy|migration|fatal|timeout|not found' | cut -c1-220 || true
             exit 1
