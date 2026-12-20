@@ -1,14 +1,87 @@
 // ============================================================
-// MODUL TANDA TERIMA PESAN NYATA + LIVE PRESENCE (receipt-sync.js)
+// MODUL TANDA TERIMA PESAN NYATA + LIVE PRESENCE + PWA BADGE (receipt-sync.js)
 // ============================================================
 (function () {
   if (!window.state || !window.PingMeCloud) return;
 
   const processedMsgIds = new Set();
-  const onlinePeers = {}; // Menyimpan timestamp terakhir perangkat lawan terdeteksi online
+  const onlinePeers = {};
   let isSendingLock = false;
+  let backgroundUnreadCount = parseInt(localStorage.getItem('pingme_bg_unread') || '0', 10) || 0;
 
-  // 1. Daftarkan Background Sync & dengarkan pemicu dari Service Worker (sw.js)
+  const INTERNAL_SYSTEM_SIGNALS = new Set([
+    '__PRESENCE_ALIVE__',
+    '__PRESENCE_PROBE__',
+    '__RECEIPT_ACK__',
+    '__PROFILE_SYNC__',
+    '__STATUS_SYNC__',
+    '__STATUS_DELETE__',
+    '__GROUP_SYNC__',
+    '__GROUP_MSG__',
+    '__CALL_SIGNAL__',
+    '__ADMIN_ACCOUNTS_SYNC__',
+    '__AD_ORDER_SUBMIT__',
+    '__AD_ORDER_APPROVE__'
+  ]);
+
+  function isSystemSignalText(txt) {
+    if (typeof txt !== 'string') return false;
+    const trimmed = txt.trim();
+    return INTERNAL_SYSTEM_SIGNALS.has(trimmed) || (trimmed.startsWith('__') && trimmed.endsWith('__'));
+  }
+
+  // Bersihkan gelembung sinyal internal sistem yang sempat tersimpan di riwayat chat lama
+  function purgeLegacySystemMessages() {
+    if (!window.state || !Array.isArray(window.state.chats)) return;
+    let cleaned = false;
+    window.state.chats.forEach(c => {
+      if (!Array.isArray(c.messages)) return;
+      const before = c.messages.length;
+      c.messages = c.messages.filter(m => !isSystemSignalText(m.text));
+      if (c.messages.length !== before) cleaned = true;
+    });
+    if (cleaned) {
+      if (window.persistChats) window.persistChats();
+      if (window.renderMessages && window.state.activeChatId) window.renderMessages();
+      if (window.renderContacts) window.renderContacts();
+    }
+  }
+
+  // Perbarui angka lencana pada ikon PWA (App Badge)
+  function syncPwaIconBadge(count) {
+    backgroundUnreadCount = Math.max(0, count);
+    try { localStorage.setItem('pingme_bg_unread', String(backgroundUnreadCount)); } catch (e) {}
+
+    if (backgroundUnreadCount > 0) {
+      if (navigator.setAppBadge) {
+        navigator.setAppBadge(backgroundUnreadCount).catch(() => {});
+      }
+      document.title = `(${backgroundUnreadCount}) PingMe`;
+      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({
+          type: 'SET_BADGE_COUNT',
+          count: backgroundUnreadCount
+        });
+      }
+    } else {
+      if (navigator.clearAppBadge) {
+        navigator.clearAppBadge().catch(() => {});
+      }
+      document.title = 'PingMe — Komunikasi Berbasis PIN Tanpa Nomor HP';
+      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({
+          type: 'CLEAR_BADGE_AND_NOTIFS'
+        });
+      }
+    }
+  }
+
+  function resetBadgeWhenAppOpened() {
+    if (!document.hidden && document.hasFocus()) {
+      syncPwaIconBadge(0);
+    }
+  }
+
   function triggerBackgroundSync() {
     if ('serviceWorker' in navigator && 'SyncManager' in window) {
       navigator.serviceWorker.ready.then(reg => {
@@ -27,7 +100,6 @@
     });
   }
 
-  // Kirim sinyal kehadiran online (Heartbeat) secara berkala saat perangkat hidup & terhubung internet
   async function broadcastOnlineHeartbeat() {
     if (!navigator.onLine || !window.state || !window.state.chats) return;
     const directContacts = window.state.chats.filter(c => c.type === 'direct' && !c.blocked);
@@ -42,12 +114,14 @@
     }
   }
 
-  // Periksa status online saat halaman dimuat, kembali online, atau tiap 20 detik
   window.addEventListener('online', broadcastOnlineHeartbeat);
-  setTimeout(broadcastOnlineHeartbeat, 1500);
+  setTimeout(() => {
+    purgeLegacySystemMessages();
+    broadcastOnlineHeartbeat();
+  }, 1200);
   setInterval(broadcastOnlineHeartbeat, 20000);
 
-  // 2. Timpa pushMessage dengan pengecekan perangkat hidup/online + anti-duplikat
+  // Timpa pushMessage dengan pengecekan perangkat hidup/online + anti-duplikat
   window.pushMessage = async function (msgObj) {
     if (isSendingLock) return;
     const c = window.state.chats.find(x => x.id === window.state.activeChatId);
@@ -77,13 +151,11 @@
       if (!ok) {
         msg.receipt = 'X';
       } else {
-        // Jika perangkat lawan terbukti hidup/online dalam 35 detik terakhir, langsung tandai [D]
         const lastSeen = onlinePeers[c.pin] || 0;
         const isPeerAlive = (Date.now() - lastSeen) < 35000;
         if (msg.receipt === '⏳') {
           msg.receipt = isPeerAlive ? 'D' : '✓';
         }
-        // Kirim probe langsung untuk memastikan status perangkat penerima saat ini
         window.PingMeCloud.sendMessage(
           c.pin,
           window.state.myName,
@@ -163,22 +235,41 @@
     }
   };
 
-  // 3. Tangkap pesan masuk, sinyal kehadiran online, dan konfirmasi [D] / [R]
-  const origReceiveCloud = window.receiveCloudMessage;
-  window.receiveCloudMessage = function (row) {
-    if (row && row.id) {
+  function showBackgroundMessageNotification(senderName, text, totalCount) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const opts = {
+      body: `${senderName}: ${text}`,
+      icon: './icon-192.svg',
+      badge: './icon-192.svg',
+      tag: 'pingme-msg-counter',
+      renotify: true,
+      data: { count: totalCount }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.ready.then(reg => {
+        reg.showNotification(`PingMe (${totalCount} Pesan Baru)`, opts).catch(() => {});
+      }).catch(() => {});
+    } else {
+      try { new Notification(`PingMe (${totalCount} Pesan Baru)`, opts); } catch (e) {}
+    }
+  }
+
+  // Tangkap sinyal sistem SEBELUM diteruskan ke layar obrolan agar tidak pernah muncul sebagai gelembung chat
+  function handleIncomingRowSafely(row, fallbackFn) {
+    if (!row) return;
+    if (row.id) {
       const rowKey = 'row_' + row.id;
       if (processedMsgIds.has(rowKey)) return;
       processedMsgIds.add(rowKey);
     }
 
-    // Catat bahwa perangkat pengirim sedang hidup & online
-    if (row && row.sender_pin) {
+    if (row.sender_pin) {
       onlinePeers[row.sender_pin] = Date.now();
     }
 
-    // Sinyal kehadiran online dari kontak
-    if (row.text === '__PRESENCE_ALIVE__') {
+    const rawText = (row.text || '').trim();
+
+    if (rawText === '__PRESENCE_ALIVE__') {
       const c = window.state.chats.find(x => x.pin === row.sender_pin);
       if (c) {
         let updated = false;
@@ -196,8 +287,7 @@
       return;
     }
 
-    // Balas probe kehadiran dengan konfirmasi [D] otomatis
-    if (row.text === '__PRESENCE_PROBE__') {
+    if (rawText === '__PRESENCE_PROBE__') {
       try {
         const probe = JSON.parse(row.extra_html || '{}');
         if (probe.mid) {
@@ -207,8 +297,7 @@
       return;
     }
 
-    // Konfirmasi tanda terima [D] atau [R]
-    if (row.text === '__RECEIPT_ACK__') {
+    if (rawText === '__RECEIPT_ACK__') {
       try {
         const ack = JSON.parse(row.extra_html || '{}');
         const c = window.state.chats.find(x => x.pin === row.sender_pin);
@@ -236,6 +325,8 @@
       return;
     }
 
+    const isInternalSystemSignal = isSystemSignalText(rawText);
+
     let remoteMid = null;
     const match = (row.extra_html || '').match(/data-mid="([^"]+)"/);
     if (match) {
@@ -249,19 +340,29 @@
       extra_html: (row.extra_html || '').replace(/<span data-mid="[^"]+" class="hidden"><\/span>/g, '')
     };
 
-    if (origReceiveCloud) origReceiveCloud(cleanRow);
+    if (fallbackFn) fallbackFn(cleanRow);
+
+    if (isInternalSystemSignal) return;
 
     const c = window.state.chats.find(x => x.pin === row.sender_pin);
+    const roomView = document.getElementById('chat-room-view');
+    const isRoomVisible = roomView && !roomView.classList.contains('hidden');
+    const isActivelyReading = c && (window.state.activeChatId === c.id) && isRoomVisible && !document.hidden && document.hasFocus();
+
+    if (!isActivelyReading || document.hidden) {
+      if (!c || !c.muted) {
+        const nextCount = backgroundUnreadCount + 1;
+        syncPwaIconBadge(nextCount);
+        showBackgroundMessageNotification(row.sender_name || row.sender_pin, row.text, nextCount);
+      }
+    }
+
     if (c && remoteMid) {
       const lastMsg = c.messages[c.messages.length - 1];
       if (lastMsg) {
         lastMsg.remoteMid = remoteMid;
         lastMsg.ackReadSent = false;
       }
-
-      const roomView = document.getElementById('chat-room-view');
-      const isRoomVisible = roomView && !roomView.classList.contains('hidden');
-      const isActivelyReading = (window.state.activeChatId === c.id) && isRoomVisible && !document.hidden && document.hasFocus();
 
       if (isActivelyReading) {
         if (lastMsg) lastMsg.ackReadSent = true;
@@ -271,10 +372,24 @@
       }
     }
     triggerBackgroundSync();
-  };
+  }
 
-  // 4. Kirim sinyal [R] hanya saat ruang obrolan dibuka & layar fokus
+  // Pasang penyaring pada window.receiveCloudMessage dan pertahankan agar tidak tertimpa balik
+  let currentCloudHandler = window.receiveCloudMessage;
+  Object.defineProperty(window, 'receiveCloudMessage', {
+    configurable: true,
+    get() {
+      return function (row) {
+        handleIncomingRowSafely(row, currentCloudHandler);
+      };
+    },
+    set(newFn) {
+      currentCloudHandler = newFn;
+    }
+  });
+
   function markActiveChatAsReadOnServer() {
+    resetBadgeWhenAppOpened();
     const roomView = document.getElementById('chat-room-view');
     const isRoomVisible = roomView && !roomView.classList.contains('hidden');
     if (!isRoomVisible || document.hidden) return;
@@ -298,15 +413,20 @@
   const origOpenChatRoom = window.openChatRoom;
   window.openChatRoom = function (id) {
     if (origOpenChatRoom) origOpenChatRoom(id);
+    purgeLegacySystemMessages();
+    resetBadgeWhenAppOpened();
     setTimeout(markActiveChatAsReadOnServer, 200);
   };
 
   window.addEventListener('focus', () => {
+    resetBadgeWhenAppOpened();
     broadcastOnlineHeartbeat();
     markActiveChatAsReadOnServer();
   });
+
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
+      resetBadgeWhenAppOpened();
       broadcastOnlineHeartbeat();
       markActiveChatAsReadOnServer();
     } else {
@@ -314,7 +434,9 @@
     }
   });
 
-  // 5. Pewarnaan tanda [X] merah, [D] putih terang, dan [R] biru cyan
+  window.addEventListener('pageshow', resetBadgeWhenAppOpened);
+  setTimeout(resetBadgeWhenAppOpened, 500);
+
   const origRenderMessages = window.renderMessages;
   window.renderMessages = function () {
     if (origRenderMessages) origRenderMessages();
