@@ -1,18 +1,26 @@
 // ============================================================
-// MODUL QR CODE PIN NYATA, PEMINDAI & PENGAMAN MODAL (qr-pin.js)
+// MODUL PEMULIH & PENGAMAN SELURUH TOMBOL UTAMA PINGME
+// (qr-pin.js — Status, +PIN, +Grup, QR, AI, Pencarian & Modal)
 // ============================================================
 window.PingMeQR = {
   qrStream: null,
   scanTimer: null,
 
   getCurrentPin() {
-    if (window.state && window.state.myPin) return window.state.myPin;
+    if (window.state && window.state.myPin && !String(window.state.myPin).includes('----')) {
+      return window.state.myPin;
+    }
     const hPin = document.getElementById('header-pin');
     if (hPin && hPin.textContent && !hPin.textContent.includes('----')) {
       return hPin.textContent.trim();
     }
     try {
-      const saved = JSON.parse(localStorage.getItem('pingme_permanent_identity') || localStorage.getItem('pingme_state_v1') || '{}');
+      const saved = JSON.parse(
+        localStorage.getItem('pingme_permanent_identity') ||
+        localStorage.getItem('pingme_state_v1') ||
+        localStorage.getItem('pingme_state') ||
+        '{}'
+      );
       if (saved.pin || saved.myPin) return saved.pin || saved.myPin;
     } catch (_) {}
     return 'PING-0001';
@@ -243,8 +251,16 @@ window.PingMeQR = {
 };
 
 // ============================================================
-// PENGAMAN GLOBAL SEMUA MODAL (Tutup, + PIN, QR, Status, Grup)
+// PENGAMAN GLOBAL SELURUH TOMBOL & MODAL YANG HILANG / MACET
 // ============================================================
+window.openModal = function (id) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.classList.remove('hidden');
+    el.style.display = 'flex';
+  }
+};
+
 window.closeModal = function (id) {
   if (id === 'add-pin-modal' && window.PingMeQR) {
     window.PingMeQR.stopCameraScan();
@@ -256,14 +272,6 @@ window.closeModal = function (id) {
   }
 };
 
-window.openModal = function (id) {
-  const el = document.getElementById(id);
-  if (el) {
-    el.classList.remove('hidden');
-    el.style.display = 'flex';
-  }
-};
-
 window.openQRModal = function () {
   window.openModal('qr-modal');
   window.PingMeQR.renderMyQR();
@@ -272,6 +280,29 @@ window.openQRModal = function () {
 window.openAddPinModal = function () {
   window.openModal('add-pin-modal');
   window.switchAddPinTab('manual');
+};
+
+window.openNewGroupModal = function () {
+  window.openModal('new-group-modal');
+};
+
+window.openStatusCreator = function () {
+  window.openModal('status-creator-modal');
+};
+
+window.openAIModal = function () {
+  window.openModal('ai-modal');
+};
+
+window.copyMyPin = function () {
+  const pin = window.PingMeQR.getCurrentPin();
+  const ta = document.createElement('textarea');
+  ta.value = pin;
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  ta.remove();
+  if (window.showToast) window.showToast('PIN ' + pin + ' disalin!');
 };
 
 window.switchAddPinTab = function (tab) {
@@ -295,22 +326,99 @@ window.switchAddPinTab = function (tab) {
   }
 };
 
-// Kaitkan klik pada area gelap luar modal & tombol Tutup agar tidak pernah macet
-document.addEventListener('click', function (e) {
-  const qrModal = document.getElementById('qr-modal');
-  if (qrModal && e.target === qrModal) {
-    window.closeModal('qr-modal');
+// Pastikan daftar kontak & status tetap ter-render jika app.js sempat terlewat saat inisialisasi
+window.ensureMainListsRendered = function () {
+  const chatList = document.getElementById('chat-list');
+  const statusBar = document.getElementById('status-bar');
+  if (typeof window.renderAll === 'function') {
+    try { window.renderAll(); } catch (_) {}
+  } else {
+    if (typeof window.renderChatList === 'function') {
+      try { window.renderChatList(); } catch (_) {}
+    }
+    if (typeof window.renderStatusBar === 'function') {
+      try { window.renderStatusBar(); } catch (_) {}
+    }
   }
-  const addPinModal = document.getElementById('add-pin-modal');
-  if (addPinModal && e.target === addPinModal) {
-    window.closeModal('add-pin-modal');
+  // Jika status-bar masih kosong sama sekali, tampilkan minimal lingkaran Status Saya
+  if (statusBar && statusBar.innerHTML.trim() === '') {
+    statusBar.innerHTML = `
+      <button type="button" onclick="openStatusCreator()" class="flex flex-col items-center space-y-1 shrink-0 cursor-pointer">
+        <div class="w-12 h-12 rounded-full bg-slate-800 border-2 border-dashed border-emerald-400 flex items-center justify-center text-emerald-400 font-bold text-lg">+</div>
+        <span class="text-[10px] text-slate-300 font-semibold">Status Saya</span>
+      </button>
+    `;
   }
-});
+  // Jika chat-list masih kosong dan tidak ada kontak tersimpan, tampilkan panduan singkat yang bersih
+  if (chatList && chatList.innerHTML.trim() === '') {
+    chatList.innerHTML = `
+      <div class="text-center py-10 px-4 space-y-2">
+        <p class="text-xs text-slate-400">Belum ada obrolan aktif di daftar ini.</p>
+        <p class="text-[11px] text-slate-500">Tekan <span class="text-emerald-400 font-bold">+ PIN</span> untuk menambah kontak atau <span class="text-slate-300 font-bold">+ Grup</span> untuk membuat obrolan grup.</p>
+      </div>
+    `;
+  }
+};
+
+// Ikat ulang seluruh tombol di area Status 24 Jam & Bar Aksi secara langsung agar tidak pernah macet
+window.rebindMainAreaControls = function () {
+  document.querySelectorAll('button').forEach(btn => {
+    const label = (btn.textContent || '').trim();
+    if (label === '+ Buat Status') {
+      btn.onclick = (e) => { e.preventDefault(); window.openStatusCreator(); };
+    } else if (label === '+ PIN') {
+      btn.onclick = (e) => { e.preventDefault(); window.openAddPinModal(); };
+    } else if (label === '+ Grup') {
+      btn.onclick = (e) => { e.preventDefault(); window.openNewGroupModal(); };
+    } else if (label === 'QR') {
+      btn.onclick = (e) => { e.preventDefault(); window.openQRModal(); };
+    } else if (label.includes('AI') && btn.closest('header')) {
+      btn.onclick = (e) => { e.preventDefault(); window.openAIModal(); };
+    } else if (label === 'Salin') {
+      btn.onclick = (e) => { e.preventDefault(); window.copyMyPin(); };
+    }
+  });
+
+  // Hubungkan tombol Tutup / Batal di semua jendela modal
+  ['qr-modal', 'add-pin-modal', 'status-creator-modal', 'new-group-modal', 'group-manage-modal', 'ai-modal', 'ad-rent-modal'].forEach(modalId => {
+    const m = document.getElementById(modalId);
+    if (!m) return;
+    m.addEventListener('click', (e) => {
+      if (e.target === m) window.closeModal(modalId);
+    });
+    m.querySelectorAll('button').forEach(b => {
+      const txt = (b.textContent || '').trim();
+      if (txt === 'Tutup' || txt === 'Batal' || txt === '✕') {
+        b.onclick = (e) => { e.preventDefault(); window.closeModal(modalId); };
+      }
+    });
+  });
+
+  // Hubungkan pencarian obrolan
+  const searchInput = document.getElementById('search-chat');
+  if (searchInput && !searchInput.dataset.bound) {
+    searchInput.dataset.bound = '1';
+    searchInput.addEventListener('input', () => {
+      if (typeof window.renderChatList === 'function') {
+        try { window.renderChatList(); } catch (_) {}
+      }
+    });
+  }
+
+  window.ensureMainListsRendered();
+};
 
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') {
-    ['qr-modal', 'add-pin-modal', 'status-creator-modal', 'new-group-modal', 'group-manage-modal', 'ai-modal'].forEach(id => {
+    ['qr-modal', 'add-pin-modal', 'status-creator-modal', 'new-group-modal', 'group-manage-modal', 'ai-modal', 'ad-rent-modal'].forEach(id => {
       window.closeModal(id);
     });
   }
+});
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.rebindMainAreaControls();
+});
+window.addEventListener('load', () => {
+  window.rebindMainAreaControls();
 });
