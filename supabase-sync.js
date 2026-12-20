@@ -1,5 +1,5 @@
 // ============================================================
-// SINKRONISASI REAL-TIME PESAN, PROFIL & STATUS VIA SUPABASE
+// SINKRONISASI REAL-TIME PESAN, PROFIL, STATUS & GRUP VIA SUPABASE
 // ============================================================
 const SUPABASE_URL = 'https://mrpplokhcoyphapawtmd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd';
@@ -79,6 +79,45 @@ window.PingMeCloud = {
     }
   },
 
+  // Sinkronkan struktur & daftar anggota grup ke semua anggota selain pengirim
+  async syncGroupToMembers(groupObj) {
+    if (!this.isConfigured() || !groupObj || !Array.isArray(groupObj.members)) return;
+    const myPin = window.state.activePin;
+    const payload = JSON.stringify({
+      pin: groupObj.pin,
+      name: groupObj.name,
+      inviteCode: groupObj.inviteCode,
+      color: groupObj.color || 'bg-indigo-600',
+      password: groupObj.password || '',
+      onlyAdminAdd: !!groupObj.onlyAdminAdd,
+      onlyAdminMsg: !!groupObj.onlyAdminMsg,
+      members: groupObj.members
+    });
+    for (const m of groupObj.members) {
+      if (m.pin && m.pin !== myPin) {
+        await this.sendMessage(m.pin, window.state.myName, '__GROUP_SYNC__', false, payload);
+      }
+    }
+  },
+
+  // Kirim pesan obrolan grup ke seluruh anggota grup
+  async sendGroupMessage(groupObj, msgObj) {
+    if (!this.isConfigured() || !groupObj || !Array.isArray(groupObj.members)) return;
+    const myPin = window.state.activePin;
+    const payload = JSON.stringify({
+      groupPin: groupObj.pin,
+      groupName: groupObj.name,
+      senderName: window.state.myName,
+      text: msgObj.text,
+      extraHtml: msgObj.extraHtml || ''
+    });
+    for (const m of groupObj.members) {
+      if (m.pin && m.pin !== myPin) {
+        await this.sendMessage(m.pin, window.state.myName, '__GROUP_MSG__', false, payload);
+      }
+    }
+  },
+
   async pollIncoming() {
     if (!this.isConfigured() || !window.state || this.isPolling) return;
     this.isPolling = true;
@@ -107,6 +146,14 @@ window.PingMeCloud = {
             } else if (row.text === '__STATUS_DELETE__') {
               if (window.deleteRemoteStatus) {
                 window.deleteRemoteStatus(row.sender_pin, row.extra_html);
+              }
+            } else if (row.text === '__GROUP_SYNC__') {
+              if (window.receiveRemoteGroupSync) {
+                window.receiveRemoteGroupSync(row.sender_pin, row.extra_html);
+              }
+            } else if (row.text === '__GROUP_MSG__') {
+              if (window.receiveRemoteGroupMessage) {
+                window.receiveRemoteGroupMessage(row.sender_pin, row.extra_html);
               }
             } else if (window.receiveCloudMessage) {
               window.receiveCloudMessage(row);
