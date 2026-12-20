@@ -1,6 +1,6 @@
 // ============================================================
 // LOGIKA UTAMA APLIKASI PINGME + SUPABASE CLOUD (app.js)
-// Mendukung Notifikasi Latar Belakang, App Badge & Nada Dering Terpisah
+// Mendukung Floating Call Banner, Notifikasi Latar Belakang & App Badge
 // ============================================================
 
 function createRandomPin() {
@@ -66,7 +66,7 @@ function persistChats() {
 function persistStatuses() { try { localStorage.setItem('pingme_saved_statuses', JSON.stringify(state.statuses)); } catch (e) {} }
 
 // ============================================================
-// LENCANA ANGKA ICON APLIKASI (APP BADGE) & NOTIFIKASI SISTEM
+// LENCANA ANGKA ICON APLIKASI (APP BADGE) & FLOATING CALL BANNER
 // ============================================================
 function updateAppBadgeCount() {
   const totalUnread = state.chats.reduce((acc, c) => acc + (!c.muted ? (c.unread || 0) : 0), 0);
@@ -75,6 +75,19 @@ function updateAppBadgeCount() {
     if (totalUnread > 0) navigator.setAppBadge(totalUnread).catch(() => {});
     else if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {});
   }
+}
+
+function showFloatingCallBanner(mode, callerName, callerPin) {
+  const banner = document.getElementById('floating-call-banner');
+  if (!banner) return;
+  document.getElementById('fcb-icon').textContent = mode === 'Video' ? '📹' : '📞';
+  document.getElementById('fcb-title').textContent = `${mode === 'Video' ? 'Video Call' : 'Panggilan'} — ${callerName}`;
+  document.getElementById('fcb-sub').textContent = `PIN: ${callerPin} • Ketuk Terima`;
+  banner.classList.remove('hidden');
+}
+
+function hideFloatingCallBanner() {
+  document.getElementById('floating-call-banner')?.classList.add('hidden');
 }
 
 function initNotificationSoundPrefsUI() {
@@ -110,7 +123,7 @@ async function requestSystemNotifPermission() {
   initNotificationSoundPrefsUI();
   if (perm === 'granted') {
     toast('✅ Notifikasi sistem latar belakang diaktifkan!');
-    triggerSystemNotification('PingMe Siap', 'Notifikasi pesan, Voice Call & Video Call latar belakang aktif.', 'pingme-test');
+    triggerSystemNotification('PingMe Siap', 'Banner panggilan masuk & lencana jumlah pesan kini aktif.', 'pingme-test');
   } else {
     toast('⚠️ Izin notifikasi ditolak browser.');
   }
@@ -125,7 +138,7 @@ async function triggerSystemNotification(title, body, tag, isCall = false, callD
     tag: tag || ('pingme-' + Date.now()),
     renotify: true,
     requireInteraction: isCall,
-    vibrate: isCall ? [400, 200, 400, 200, 400] : [180, 90, 180],
+    vibrate: isCall ? [500, 200, 500, 200, 500] : [180, 90, 180],
     data: callData,
     actions: isCall ? [
       { action: 'accept_call', title: '✓ Terima' },
@@ -151,6 +164,10 @@ if ('serviceWorker' in navigator) {
     if (event.data?.type === 'PINGME_NOTIF_ACTION') {
       if (event.data.action === 'accept_call' && state.callState.active) acceptIncomingCall();
       else if (event.data.action === 'reject_call' && state.callState.active) rejectIncomingCall();
+      else if (event.data.action === 'focus_call' && state.callState.active) {
+        openModal('call-modal');
+        showFloatingCallBanner(state.callState.mode, state.callState.peerName, state.callState.peerPin);
+      }
     }
   });
 }
@@ -286,6 +303,10 @@ function initIdentityUI() {
   if (isNewDevice) {
     document.getElementById('ob-pin-preview').textContent = state.activePin;
     openModal('onboarding-modal');
+  } else if ('Notification' in window && Notification.permission === 'default') {
+    setTimeout(() => {
+      Notification.requestPermission().then(() => initNotificationSoundPrefsUI()).catch(() => {});
+    }, 1500);
   }
 }
 
@@ -801,6 +822,7 @@ function stopRingTone() {
 
 function startCallTimer() {
   stopRingTone();
+  hideFloatingCallBanner();
   clearInterval(state.callState.timerInterval);
   state.callState.seconds = 0;
   document.getElementById('call-timer-display').textContent = '00:00';
@@ -902,6 +924,7 @@ function playIncomingAudioChunk(dataUrl) {
 
 function cleanupWebRTC() {
   stopRingTone();
+  hideFloatingCallBanner();
   clearTimeout(state.callState.fallbackTimer);
   clearTimeout(state.callState.relayLoop);
   clearInterval(state.callState.videoFrameLoop);
@@ -1080,12 +1103,13 @@ window.receiveRemoteCallSignal = async function(senderPin, senderName, payloadJs
       document.getElementById('call-controls-outgoing').classList.add('hidden');
       document.getElementById('call-controls-incoming').classList.remove('hidden');
       openModal('call-modal');
+      showFloatingCallBanner(state.callState.mode, displayName, senderPin);
 
       if (!contact?.muted) {
         startRingTone(true, state.callState.mode);
         triggerSystemNotification(
           state.callState.mode === 'Video' ? `📹 Video Call Masuk — ${displayName}` : `📞 Panggilan Masuk — ${displayName}`,
-          `Ketuk untuk mengangkat panggilan dari PIN ${senderPin}`,
+          `Ketuk untuk mengangkat atau menolak panggilan dari PIN ${senderPin}`,
           'pingme-call-' + senderPin,
           true,
           { peerPin: senderPin, mode: state.callState.mode }
@@ -1127,11 +1151,13 @@ window.receiveRemoteCallSignal = async function(senderPin, senderName, payloadJs
 
 async function acceptIncomingCall() {
   stopRingTone();
+  hideFloatingCallBanner();
   unlockCallAudioElement();
   const peerPin = state.callState.peerPin;
   const mode = state.callState.mode;
   const offerSdp = state.callState.pendingOffer;
 
+  openModal('call-modal');
   document.getElementById('call-status-badge').textContent = `🟢 Menyambungkan...`;
   document.getElementById('call-type-label').textContent = `${mode} Call Aktif • Real-Time`;
   document.getElementById('call-controls-incoming').classList.add('hidden');
@@ -1158,6 +1184,7 @@ async function acceptIncomingCall() {
 }
 
 function rejectIncomingCall() {
+  hideFloatingCallBanner();
   if (window.PingMeCloud && state.callState.peerPin) window.PingMeCloud.sendCallSignal(state.callState.peerPin, 'reject', state.callState.mode);
   endActiveCall(false);
 }
