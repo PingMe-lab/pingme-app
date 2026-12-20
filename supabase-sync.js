@@ -1,13 +1,45 @@
 // ============================================================
-// SINKRONISASI REAL-TIME ANTAR-PERANGKAT VIA SUPABASE (WebSocket + REST)
+// SINKRONISASI REAL-TIME & UPLOAD VIDEO BESAR VIA SUPABASE
 // ============================================================
 const SUPABASE_URL = 'https://mrpplokhcoyphapawtmd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd';
+const STORAGE_BUCKET = 'pingme-media';
 
 window.PingMeCloud = {
   lastId: parseInt(localStorage.getItem('pingme_cloud_last_id') || '0', 10),
   ws: null,
   wsReady: false,
+
+  // Upload file video/media ukuran besar (hingga 50 MB) ke Supabase Storage
+  async uploadMediaFile(file) {
+    if (!file || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes('TEMPEL_KUNCI')) return null;
+    try {
+      const ext = (file.name && file.name.includes('.')) ? file.name.split('.').pop() : 'mp4';
+      const safePath = `videos/${window.state.activePin}_${Date.now()}.${ext}`;
+      const uploadUrl = `${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${safePath}`;
+
+      const res = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': file.type || 'video/mp4',
+          'x-upsert': 'true'
+        },
+        body: file
+      });
+
+      if (!res.ok) {
+        console.warn('Storage upload status:', res.status);
+        return null;
+      }
+
+      return `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${safePath}`;
+    } catch (err) {
+      console.error('Upload storage error:', err);
+      return null;
+    }
+  },
 
   async sendMessage(receiverPin, senderName, text, isPing = false, extraHtml = '') {
     if (!SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes('TEMPEL_KUNCI')) return false;
@@ -31,7 +63,7 @@ window.PingMeCloud = {
       });
       if (!res.ok) {
         if (text !== '__CALL_SIGNAL__' && window.toast) {
-          window.toast(`⚠️ Gagal kirim (${res.status}): Ukuran file terlalu besar atau koneksi terputus.`);
+          window.toast(`⚠️ Gagal kirim (${res.status}): Pastikan bucket pingme-media sudah dibuat.`);
         }
         return false;
       }
@@ -194,7 +226,7 @@ window.PingMeCloud = {
     const myPin = window.state.activePin;
     try {
       const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/messages?receiver_pin=eq.${encodeURIComponent(myPin)}&id=gt.${this.lastId}&order=id.asc&limit=15`,
+        `${SUPABASE_URL}/rest/v1/messages?receiver_pin=eq.${encodeURIComponent(myPin)}&id=gt.${this.lastId}&order=id.asc&limit=20`,
         {
           headers: {
             'apikey': SUPABASE_ANON_KEY,
@@ -217,7 +249,7 @@ window.PingMeCloud = {
         this.ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: 'hb' }));
       }
       this.pollIncoming();
-    }, 1500);
+    }, 1200);
   }
 };
 
