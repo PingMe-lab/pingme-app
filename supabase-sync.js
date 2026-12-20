@@ -79,13 +79,14 @@ window.PingMeCloud = {
     }
   },
 
-  // Sinkronkan struktur & daftar anggota grup ke semua anggota selain pengirim
+  // Sinkronkan struktur, logo grup, & daftar anggota grup ke semua anggota
   async syncGroupToMembers(groupObj) {
     if (!this.isConfigured() || !groupObj || !Array.isArray(groupObj.members)) return;
     const myPin = window.state.activePin;
     const payload = JSON.stringify({
       pin: groupObj.pin,
       name: groupObj.name,
+      photo: groupObj.photo || null,
       inviteCode: groupObj.inviteCode,
       color: groupObj.color || 'bg-indigo-600',
       password: groupObj.password || '',
@@ -100,14 +101,16 @@ window.PingMeCloud = {
     }
   },
 
-  // Kirim pesan obrolan grup ke seluruh anggota grup
+  // Kirim pesan obrolan grup beserta foto profil pengirim ke seluruh anggota grup
   async sendGroupMessage(groupObj, msgObj) {
     if (!this.isConfigured() || !groupObj || !Array.isArray(groupObj.members)) return;
     const myPin = window.state.activePin;
     const payload = JSON.stringify({
       groupPin: groupObj.pin,
       groupName: groupObj.name,
+      groupPhoto: groupObj.photo || null,
       senderName: window.state.myName,
+      senderPhoto: window.state.myPhoto || null,
       text: msgObj.text,
       extraHtml: msgObj.extraHtml || ''
     });
