@@ -1,8 +1,8 @@
 [{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "app.vercel.pingme_app.twa",
-        "sha256_cert_fingerprints": ["AA:FA:ED:6D:90:40:10:8D:E5:C7:12:78:B0:46:BF:1E:2D:12:A7:B5:25:8C:54:73:31:7C:33:AE:F4:8B:AF:69"]
-      }
-    }]
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "app.vercel.pingme_app.twa",
+    "sha256_cert_fingerprints": ["AA:FA:ED:6D:90:40:10:8D:E5:C7:12:78:B0:46:BF:1E:2D:12:A7:B5:25:8C:54:73:31:7C:33:AE:F4:8B:AF:69"]
+  }
+}]
