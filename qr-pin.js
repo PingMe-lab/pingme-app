@@ -1,5 +1,5 @@
 // ============================================================
-// MODUL QR CODE PIN NYATA & PEMINDAI KAMERA/GALERI (qr-pin.js)
+// MODUL QR CODE PIN NYATA, PEMINDAI & PENGAMAN MODAL (qr-pin.js)
 // ============================================================
 window.PingMeQR = {
   qrStream: null,
@@ -12,13 +12,12 @@ window.PingMeQR = {
       return hPin.textContent.trim();
     }
     try {
-      const saved = JSON.parse(localStorage.getItem('pingme_state_v1') || '{}');
-      if (saved.myPin) return saved.myPin;
+      const saved = JSON.parse(localStorage.getItem('pingme_permanent_identity') || localStorage.getItem('pingme_state_v1') || '{}');
+      if (saved.pin || saved.myPin) return saved.pin || saved.myPin;
     } catch (_) {}
     return 'PING-0001';
   },
 
-  // Buat gambar QR Code PNG/Canvas berbasis deterministik PIN (29x29 matriks + finder patterns)
   generateQRDataUrl(pinText) {
     const text = String(pinText || 'PING-0001').toUpperCase().trim();
     const size = 29;
@@ -55,7 +54,6 @@ window.PingMeQR = {
     placeFinder(0, size - 7);
     placeFinder(size - 7, 0);
 
-    // Timing patterns
     for (let i = 8; i < size - 8; i++) {
       reserved[6][i] = true;
       reserved[i][6] = true;
@@ -63,7 +61,6 @@ window.PingMeQR = {
       grid[i][6] = i % 2 === 0;
     }
 
-    // Encode karakter PIN ke bit stream + checksum
     const payload = 'PINGME:' + text;
     const bits = [];
     for (let i = 0; i < payload.length; i++) {
@@ -96,7 +93,6 @@ window.PingMeQR = {
       }
     }
 
-    // Label PIN kecil di bawah QR
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 14px monospace';
     ctx.textAlign = 'center';
@@ -114,11 +110,13 @@ window.PingMeQR = {
       <div class="flex flex-col items-center space-y-2">
         <img id="my-qr-img" src="${dataUrl}" alt="QR PIN ${pin}" class="w-48 h-48 mx-auto rounded-xl border border-slate-200 shadow" />
         <div class="text-sm font-mono font-extrabold text-slate-900 tracking-widest">${pin}</div>
-        <button type="button" onclick="window.PingMeQR.downloadMyQR()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-sans font-bold text-xs px-3.5 py-2 rounded-xl shadow">
+        <button type="button" id="btn-download-my-qr" class="bg-emerald-600 hover:bg-emerald-500 text-white font-sans font-bold text-xs px-3.5 py-2 rounded-xl shadow cursor-pointer">
           ⬇ Unduh Gambar QR
         </button>
       </div>
     `;
+    const dlBtn = document.getElementById('btn-download-my-qr');
+    if (dlBtn) dlBtn.onclick = () => this.downloadMyQR();
   },
 
   downloadMyQR() {
@@ -144,7 +142,7 @@ window.PingMeQR = {
         </div>
         <div id="qr-scan-status" class="text-[11px] text-slate-300">Pindai QR PIN teman lewat kamera atau unggah gambar QR dari galeri.</div>
         <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="window.PingMeQR.startCameraScan()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2 rounded-xl">📷 Buka Kamera</button>
+          <button type="button" onclick="window.PingMeQR.startCameraScan()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2 rounded-xl cursor-pointer">📷 Buka Kamera</button>
           <label class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs py-2 rounded-xl cursor-pointer flex items-center justify-center">
             🖼️ Pilih Gambar QR
             <input type="file" accept="image/*" class="hidden" onchange="window.PingMeQR.scanFromImageFile(event)" />
@@ -166,7 +164,7 @@ window.PingMeQR = {
     const validPin = this.extractPinFromDecoded(pin);
     if (!validPin || validPin.length < 4) return;
     this.stopCameraScan();
-    if (typeof window.switchAddPinTab === 'function') window.switchAddPinTab('manual');
+    window.switchAddPinTab('manual');
     const pinIn = document.getElementById('new-contact-pin');
     if (pinIn) pinIn.value = validPin;
     if (window.showToast) window.showToast('✅ QR Terbaca! PIN: ' + validPin);
@@ -200,10 +198,10 @@ window.PingMeQR = {
           } catch (_) {}
         }, 500);
       } else if (status) {
-        status.textContent = 'Kamera aktif. Jika pemindaian otomatis tidak didukung browser ini, gunakan Pilih Gambar QR.';
+        status.textContent = 'Kamera aktif. Gunakan Pilih Gambar QR bila pemindaian otomatis tidak didukung.';
       }
     } catch (_) {
-      if (status) status.textContent = 'Izin kamera ditolak. Silakan gunakan tombol Pilih Gambar QR.';
+      if (status) status.textContent = 'Izin kamera ditolak. Gunakan tombol Pilih Gambar QR.';
     }
   },
 
@@ -222,14 +220,12 @@ window.PingMeQR = {
     const file = e.target && e.target.files ? e.target.files[0] : null;
     if (!file) return;
 
-    // 1. Cek jika nama file berpola PingMe-QR-XXXX-XXXX.png
     const nameMatch = file.name.toUpperCase().match(/([A-Z0-9]{4}-[A-Z0-9]{4})/);
     if (nameMatch) {
       this.applyScannedPin(nameMatch[1]);
       return;
     }
 
-    // 2. Coba baca QR dengan BarcodeDetector bawaan Chrome/Android
     if ('BarcodeDetector' in window) {
       try {
         const imgBitmap = await createImageBitmap(file);
@@ -246,51 +242,75 @@ window.PingMeQR = {
   }
 };
 
-// Pastikan tombol QR di header selalu berfungsi normal
+// ============================================================
+// PENGAMAN GLOBAL SEMUA MODAL (Tutup, + PIN, QR, Status, Grup)
+// ============================================================
+window.closeModal = function (id) {
+  if (id === 'add-pin-modal' && window.PingMeQR) {
+    window.PingMeQR.stopCameraScan();
+  }
+  const el = document.getElementById(id);
+  if (el) {
+    el.classList.add('hidden');
+    el.style.display = 'none';
+  }
+};
+
+window.openModal = function (id) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.classList.remove('hidden');
+    el.style.display = 'flex';
+  }
+};
+
 window.openQRModal = function () {
-  const modal = document.getElementById('qr-modal');
-  if (!modal) return;
-  modal.classList.remove('hidden');
-  modal.style.display = 'flex';
+  window.openModal('qr-modal');
   window.PingMeQR.renderMyQR();
 };
 
-// Pastikan helper closeModal selalu tersedia untuk semua modal
-if (typeof window.closeModal !== 'function') {
-  window.closeModal = function (id) {
-    const el = document.getElementById(id);
-    if (el) {
-      el.classList.add('hidden');
-      el.style.display = 'none';
-    }
-  };
-}
+window.openAddPinModal = function () {
+  window.openModal('add-pin-modal');
+  window.switchAddPinTab('manual');
+};
 
-// Kaitkan tab Scan QR pada modal + PIN
-(function hookAddPinTabs() {
-  const origSwitch = window.switchAddPinTab;
-  window.switchAddPinTab = function (tab) {
-    const formManual = document.getElementById('form-add-pin-manual');
-    const panelQr = document.getElementById('panel-add-pin-qr');
-    const btnManual = document.getElementById('tab-pin-manual');
-    const btnQr = document.getElementById('tab-pin-qr');
+window.switchAddPinTab = function (tab) {
+  const formManual = document.getElementById('form-add-pin-manual');
+  const panelQr = document.getElementById('panel-add-pin-qr');
+  const btnManual = document.getElementById('tab-pin-manual');
+  const btnQr = document.getElementById('tab-pin-qr');
 
-    if (tab === 'qr') {
-      if (formManual) formManual.classList.add('hidden');
-      if (panelQr) panelQr.classList.remove('hidden');
-      if (btnQr) btnQr.className = 'py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950';
-      if (btnManual) btnManual.className = 'py-1.5 rounded-lg text-xs font-bold text-slate-400';
-      window.PingMeQR.setupScannerUI();
-    } else {
-      window.PingMeQR.stopCameraScan();
-      if (panelQr) panelQr.classList.add('hidden');
-      if (formManual) formManual.classList.remove('hidden');
-      if (btnManual) btnManual.className = 'py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950';
-      if (btnQr) btnQr.className = 'py-1.5 rounded-lg text-xs font-bold text-slate-400';
-    }
+  if (tab === 'qr') {
+    if (formManual) formManual.classList.add('hidden');
+    if (panelQr) panelQr.classList.remove('hidden');
+    if (btnQr) btnQr.className = 'py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer';
+    if (btnManual) btnManual.className = 'py-1.5 rounded-lg text-xs font-bold text-slate-400 cursor-pointer';
+    window.PingMeQR.setupScannerUI();
+  } else {
+    window.PingMeQR.stopCameraScan();
+    if (panelQr) panelQr.classList.add('hidden');
+    if (formManual) formManual.classList.remove('hidden');
+    if (btnManual) btnManual.className = 'py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer';
+    if (btnQr) btnQr.className = 'py-1.5 rounded-lg text-xs font-bold text-slate-400 cursor-pointer';
+  }
+};
 
-    if (typeof origSwitch === 'function') {
-      try { origSwitch(tab); } catch (_) {}
-    }
-  };
-})();
+// Kaitkan klik pada area gelap luar modal & tombol Tutup agar tidak pernah macet
+document.addEventListener('click', function (e) {
+  const qrModal = document.getElementById('qr-modal');
+  if (qrModal && e.target === qrModal) {
+    window.closeModal('qr-modal');
+  }
+  const addPinModal = document.getElementById('add-pin-modal');
+  if (addPinModal && e.target === addPinModal) {
+    window.closeModal('add-pin-modal');
+  }
+});
+
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') {
+    ['qr-modal', 'add-pin-modal', 'status-creator-modal', 'new-group-modal', 'group-manage-modal', 'ai-modal'].forEach(id => {
+      window.closeModal(id);
+    });
+  }
+});
