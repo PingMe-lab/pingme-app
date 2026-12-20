@@ -1,83 +1,94 @@
-const CACHE_NAME = 'pingme-pwa-v9';
-const ASSETS = [
+const CACHE_NAME = 'pingme-pwa-v10';
+const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './app.js',
   './pingme-ai.js',
   './admin-server.js',
   './supabase-sync.js',
+  './identity-lock.js',
+  './receipt-sync.js',
   './manifest.json',
   './icon-192.svg',
   './icon-512.svg'
 ];
 
-self.addEventListener('install', (event) => {
+self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS_TO_CACHE))
   );
   self.skipWaiting();
 });
 
-self.addEventListener('activate', (event) => {
+self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    caches.keys().then(keys =>
+      Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))
     )
   );
   self.clients.claim();
 });
 
-self.addEventListener('fetch', (event) => {
-  if (event.request.url.includes('supabase.co')) return;
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+  const url = event.request.url || '';
+  if (url.includes('supabase.co')) return;
+
   event.respondWith(
     fetch(event.request)
-      .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+      .then(res => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+        }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request).then(cached => cached || caches.match('./index.html')))
   );
 });
 
-// Bersihkan badge dan notifikasi sistem yang menggantung saat aplikasi dibuka
-self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'CLEAR_BADGE_AND_NOTIFS') {
-    event.waitUntil((async () => {
-      try {
-        if (self.registration && self.registration.getNotifications) {
-          const notifs = await self.registration.getNotifications();
-          notifs.forEach((n) => n.close());
-        }
-        if (self.navigator && self.navigator.clearAppBadge) {
-          await self.navigator.clearAppBadge();
-        } else if (self.navigator && self.navigator.setAppBadge) {
-          await self.navigator.setAppBadge(0);
-        }
-      } catch (e) {}
-    })());
+// Pembersih otomatis lencana ikon (App Badge) & notifikasi menggantung
+self.addEventListener('message', event => {
+  if (!event.data) return;
+  if (event.data.type === 'CLEAR_BADGE_AND_NOTIFS') {
+    if (self.navigator && self.navigator.clearAppBadge) {
+      self.navigator.clearAppBadge().catch(() => {});
+    }
+    self.registration.getNotifications().then(list => {
+      list.forEach(n => n.close());
+    });
   }
 });
 
-self.addEventListener('notificationclick', (event) => {
-  const action = event.action || 'open';
-  const notifData = event.notification.data || {};
+// Sinkronisasi latar belakang saat Service Worker dibangunkan oleh OS
+self.addEventListener('sync', event => {
+  if (event.tag === 'pingme-bg-check') {
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
+        clients.forEach(c => c.postMessage({ type: 'FORCE_POLL_NOW' }));
+      })
+    );
+  }
+});
+
+self.addEventListener('notificationclick', event => {
+  const action = event.action;
   event.notification.close();
 
-  event.waitUntil((async () => {
-    try {
-      if (self.navigator && self.navigator.clearAppBadge) {
-        await self.navigator.clearAppBadge();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          if (action === 'accept' || action === 'reject') {
+            client.postMessage({ type: 'CALL_ACTION_FROM_NOTIF', action });
+          }
+          return;
+        }
       }
-    } catch (e) {}
-
-    const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    if (allClients.length > 0) {
-      const client = allClients[0];
-      await client.focus();
-      client.postMessage({ type: 'PINGME_NOTIF_ACTION', action, data: notifData });
-    } else if (self.clients.openWindow) {
-      await self.clients.openWindow('./index.html');
-    }
-  })());
+      if (self.clients.openWindow) {
+        return self.clients.openWindow('./');
+      }
+    })
+  );
 });
