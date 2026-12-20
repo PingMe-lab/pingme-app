@@ -424,7 +424,6 @@ function replyToStatus(e) {
   }
   openChatRoom(chat.id);
 
-  // Sertakan kartu kutipan status (termasuk gambar status jika ada) ke ruang obrolan
   const quoteCardHtml = `
     <div class="mt-1.5 p-2 rounded-xl bg-black/25 border-l-4 border-emerald-300 text-[11px] space-y-1.5">
       <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-200">⭕ Mengomentari Status ${st.author}</div>
@@ -532,6 +531,118 @@ window.receiveCloudMessage = function(row) {
     renderContacts();
   }
   persistChats();
+};
+
+// --- SINKRONISASI GRUP MASUK & PESAN GRUP REAL-TIME ---
+window.receiveRemoteGroupSync = function(senderPin, payloadJson) {
+  try {
+    const data = JSON.parse(payloadJson);
+    if (!data || !data.pin || !Array.isArray(data.members)) return;
+    const myPin = state.activePin;
+    const myMemberEntry = data.members.find(m => m.pin === myPin);
+    if (!myMemberEntry) return; // Bukan anggota grup ini
+
+    let grp = state.chats.find(c => c.type === 'group' && c.pin === data.pin);
+    const isNewGroupForMe = !grp;
+
+    if (!grp) {
+      grp = {
+        id: 'g-' + data.pin + '-' + Date.now(),
+        type: 'group',
+        pin: data.pin,
+        avatar: 'GR',
+        unread: 1,
+        muted: false,
+        blocked: false,
+        messages: [
+          {
+            id: 'm-sys-' + Date.now(),
+            sender: 'them',
+            senderName: 'Sistem Grup',
+            text: `Anda ditambahkan ke "${data.name}" (${data.members.length} anggota).`,
+            time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+            receipt: 'R'
+          }
+        ]
+      };
+      state.chats.unshift(grp);
+    }
+
+    grp.name = data.name;
+    grp.inviteCode = data.inviteCode || grp.inviteCode;
+    grp.color = data.color || 'bg-indigo-600';
+    grp.password = data.password || '';
+    grp.onlyAdminAdd = !!data.onlyAdminAdd;
+    grp.onlyAdminMsg = !!data.onlyAdminMsg;
+    grp.members = data.members;
+    grp.iAmAdmin = !!myMemberEntry.isAdmin;
+    grp.sub = `${grp.members.length} Anggota • ${grp.password ? 'Terkunci Sandi' : 'Grup Terbuka'}`;
+
+    persistChats();
+    renderContacts();
+
+    if (state.activeChatId === grp.id) {
+      document.getElementById('room-name').textContent = grp.name;
+      document.getElementById('room-sub').textContent = grp.sub;
+      applyGroupPermissionsUI(grp);
+    } else if (isNewGroupForMe) {
+      toast(`👥 Anda ditambahkan ke ${grp.name}!`);
+    }
+  } catch (err) {
+    console.error('Gagal sinkronisasi grup masuk:', err);
+  }
+};
+
+window.receiveRemoteGroupMessage = function(senderPin, payloadJson) {
+  try {
+    const data = JSON.parse(payloadJson);
+    if (!data || !data.groupPin) return;
+    let grp = state.chats.find(c => c.type === 'group' && c.pin === data.groupPin);
+    if (!grp) {
+      grp = {
+        id: 'g-' + data.groupPin + '-' + Date.now(),
+        type: 'group',
+        name: data.groupName || `Grup (${data.groupPin})`,
+        pin: data.groupPin,
+        avatar: 'GR',
+        color: 'bg-indigo-600',
+        sub: 'Grup Terhubung',
+        unread: 0,
+        muted: false,
+        blocked: false,
+        password: '',
+        onlyAdminAdd: false,
+        onlyAdminMsg: false,
+        iAmAdmin: false,
+        members: [{ pin: senderPin, name: data.senderName || senderPin, isAdmin: true }, { pin: state.activePin, name: state.myName, isAdmin: false }],
+        messages: []
+      };
+      state.chats.unshift(grp);
+    }
+    if (grp.blocked) return;
+
+    const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    grp.messages.push({
+      id: 'gm-' + Date.now(),
+      sender: 'them',
+      senderName: data.senderName || senderPin,
+      text: data.text,
+      extraHtml: data.extraHtml || '',
+      time: t,
+      receipt: 'R'
+    });
+
+    if (state.activeChatId === grp.id) {
+      renderMessages();
+    } else {
+      grp.unread = (grp.unread || 0) + 1;
+      renderContacts();
+      if (!grp.muted) toast(`👥 ${grp.name}: ${data.senderName}`);
+    }
+    persistChats();
+  } catch (err) {
+    console.error('Gagal menerima pesan grup:', err);
+  }
 };
 
 function quickDeleteContact(id) {
@@ -717,6 +828,8 @@ function pushMessage(msgObj) {
       c.photoSynced = true;
       window.PingMeCloud.sendMessage(c.pin, state.myName, '__PROFILE_SYNC__', false, state.myPhoto);
     }
+  } else if (c.type === 'group' && window.PingMeCloud) {
+    window.PingMeCloud.sendGroupMessage(c, msg);
   }
 
   setTimeout(() => { msg.receipt = 'R'; renderMessages(); }, 700);
@@ -935,7 +1048,7 @@ function copyContactsBackupCode() {
   copyTextValue(code);
 }
 
-// --- GRUP & PENGATURAN ADMIN GRUP ---
+// --- GRUP & PENGATURAN ADMIN GRUP (SINKRON KE SEMUA ANGGOTA) ---
 function makeInviteUrl(code) { return `https://pingme-app.vercel.app/join/${code}`; }
 
 function handleCreateGroup(e) {
@@ -958,7 +1071,7 @@ function handleCreateGroup(e) {
   document.getElementById('group-pass-input').classList.add('hidden');
   closeModal('group-modal');
   renderContacts();
-  toast('Grup baru berhasil dibuat!');
+  toast('Grup dibuat! Klik 👥 Kelola di dalam grup untuk tambah anggota.');
 }
 
 function openGroupAdmin() {
@@ -991,12 +1104,13 @@ function addMemberFromContact() {
   if (!g || !val) return toast('Pilih kontak terlebih dahulu!');
   const [pin, name] = val.split('|');
   g.members.push({ pin, name, isAdmin: false });
-  g.sub = `${g.members.length} Anggota`;
+  g.sub = `${g.members.length} Anggota • ${g.password ? 'Terkunci Sandi' : 'Grup Terbuka'}`;
   document.getElementById('room-sub').textContent = g.sub;
   persistChats();
   populateContactDropdownForGroup(g);
   renderGroupMembers(g);
-  toast(`${name} ditambahkan dari kontak!`);
+  if (window.PingMeCloud) window.PingMeCloud.syncGroupToMembers(g);
+  toast(`${name} ditambahkan & disinkronkan ke HP anggota!`);
 }
 
 function copyGroupInviteLink() { copyTextValue(document.getElementById('group-invite-link').value); }
@@ -1007,6 +1121,7 @@ function resetGroupInviteLink() {
   g.inviteCode = Math.random().toString(36).substring(2, 8).toUpperCase();
   document.getElementById('group-invite-link').value = makeInviteUrl(g.inviteCode);
   persistChats();
+  if (window.PingMeCloud) window.PingMeCloud.syncGroupToMembers(g);
   toast('Tautan undangan grup diperbarui!');
 }
 
@@ -1049,6 +1164,7 @@ function updateGroupPerms() {
   persistChats();
   applyGroupPermissionsUI(g);
   renderGroupMembers(g);
+  if (window.PingMeCloud) window.PingMeCloud.syncGroupToMembers(g);
 }
 
 function toggleMyGroupRole() {
@@ -1081,7 +1197,7 @@ function renderGroupMembers(g) {
           <span class="font-mono text-[10px] text-emerald-400 ml-1">${m.pin}</span>
           ${m.isAdmin ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">ADMIN</span>' : ''}
         </div>
-        ${g.iAmAdmin && idx > 0 ? `<button onclick="toggleMemberAdmin(${idx})" class="text-[10px] bg-slate-800 px-2 py-1 rounded text-indigo-300 font-bold">${m.isAdmin ? 'Turunkan' : 'Jadikan Admin'}</button>` : ''}
+        ${g.iAmAdmin && m.pin !== state.activePin ? `<button onclick="toggleMemberAdmin(${idx})" class="text-[10px] bg-slate-800 px-2 py-1 rounded text-indigo-300 font-bold">${m.isAdmin ? 'Turunkan' : 'Jadikan Admin'}</button>` : ''}
       </div>
     `;
   });
@@ -1093,14 +1209,16 @@ function addGroupMember(e) {
   if (!g) return;
   const pin = document.getElementById('member-pin-in').value.trim().toUpperCase();
   const name = document.getElementById('member-name-in').value.trim();
+  if (g.members.some(m => m.pin === pin)) return toast('PIN sudah tergabung di grup ini!');
   g.members.push({ pin, name, isAdmin: false });
-  g.sub = `${g.members.length} Anggota`;
+  g.sub = `${g.members.length} Anggota • ${g.password ? 'Terkunci Sandi' : 'Grup Terbuka'}`;
   document.getElementById('room-sub').textContent = g.sub;
   document.getElementById('member-pin-in').value = '';
   document.getElementById('member-name-in').value = '';
   persistChats();
   renderGroupMembers(g);
-  toast(`${name} ditambahkan ke grup!`);
+  if (window.PingMeCloud) window.PingMeCloud.syncGroupToMembers(g);
+  toast(`${name} ditambahkan & disinkronkan ke HP anggota!`);
 }
 
 function toggleMemberAdmin(idx) {
@@ -1109,6 +1227,7 @@ function toggleMemberAdmin(idx) {
   g.members[idx].isAdmin = !g.members[idx].isAdmin;
   persistChats();
   renderGroupMembers(g);
+  if (window.PingMeCloud) window.PingMeCloud.syncGroupToMembers(g);
 }
 
 // --- ETALASE PRODUK & ADMIN SERVER ---
