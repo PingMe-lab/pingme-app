@@ -225,7 +225,7 @@ function saveProfile(e) {
   toast('Profil tersimpan & disinkronkan ke kontak!');
 }
 
-// --- STATUS 24 JAM (SIMPAN PERMANEN + SINKRONISASI CLOUD KE KONTAK) ---
+// --- STATUS 24 JAM (INDIKATOR SUDAH/BELUM DILIHAT + BALASAN GAMBAR) ---
 function formatStatusTime(createdAt) {
   if (!createdAt) return 'Baru saja';
   const diffMin = Math.floor((Date.now() - createdAt) / 60000);
@@ -245,19 +245,37 @@ function renderStatuses() {
     </button>
   `;
   state.statuses.forEach(st => {
+    const isUnseen = !st.isMine && !st.seen;
+    const ringStyle = st.isMine
+      ? 'p-0.5 bg-gradient-to-tr from-teal-500 to-emerald-500'
+      : isUnseen
+      ? 'p-[2.5px] bg-gradient-to-tr from-emerald-400 via-teal-300 to-cyan-400 ring-2 ring-emerald-400/50 shadow-md shadow-emerald-500/20'
+      : 'p-0.5 bg-slate-700 opacity-75';
+
+    const labelStyle = isUnseen
+      ? 'text-[10px] font-bold text-emerald-300 truncate w-full text-center'
+      : 'text-[10px] text-slate-400 truncate w-full text-center';
+
+    const unseenDot = isUnseen
+      ? `<span class="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-slate-900"></span>`
+      : '';
+
     const thumb = st.photo
       ? `<img src="${st.photo}" class="w-full h-full object-cover" />`
       : `<span class="text-xs font-bold text-white">${st.author.slice(0, 2).toUpperCase()}</span>`;
+
     const delBadge = st.isMine
-      ? `<span onclick="event.stopPropagation(); deleteStatusById('${st.id}')" title="Hapus Status" class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow">×</span>`
+      ? `<span onclick="event.stopPropagation(); deleteStatusById('${st.id}')" title="Hapus Status" class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow z-10">×</span>`
       : '';
+
     bar.innerHTML += `
-      <div onclick="viewStatus('${st.id}')" class="relative flex flex-col items-center gap-1 shrink-0 max-w-[60px] cursor-pointer">
+      <div onclick="viewStatus('${st.id}')" class="relative flex flex-col items-center gap-1 shrink-0 max-w-[62px] cursor-pointer">
         ${delBadge}
-        <div class="w-12 h-12 rounded-2xl p-0.5 bg-gradient-to-tr from-emerald-400 to-teal-500">
-          <div class="w-full h-full rounded-[14px] bg-gradient-to-br ${st.bg} flex items-center justify-center overflow-hidden">${thumb}</div>
+        ${unseenDot}
+        <div class="w-12 h-12 rounded-2xl ${ringStyle} transition-all">
+          <div class="w-full h-full rounded-[13px] bg-gradient-to-br ${st.bg} flex items-center justify-center overflow-hidden">${thumb}</div>
         </div>
-        <span class="text-[10px] text-slate-300 truncate w-full text-center">${st.isMine ? 'Statusku' : st.author}</span>
+        <span class="${labelStyle}">${st.isMine ? 'Statusku' : st.author}</span>
       </div>
     `;
   });
@@ -298,6 +316,7 @@ function createStatus(e) {
       privacy,
       createdAt: Date.now(),
       isMine: true,
+      seen: true,
       views: 1
     };
     state.statuses.unshift(newStatus);
@@ -307,7 +326,6 @@ function createStatus(e) {
     closeModal('status-modal');
     renderStatuses();
 
-    // Kirim status ke semua kontak PIN yang tersimpan di perangkat ini
     if (window.PingMeCloud) {
       const contactPins = state.chats.filter(c => c.type === 'direct' && !c.blocked).map(c => c.pin);
       window.PingMeCloud.broadcastStatusToContacts(contactPins, newStatus);
@@ -338,7 +356,7 @@ function createStatus(e) {
 
 window.receiveRemoteStatus = function(senderPin, senderName, payloadJson) {
   const contact = state.chats.find(c => c.pin === senderPin);
-  if (!contact || contact.blocked) return; // Hanya tampilkan status dari kontak PIN yang tersimpan
+  if (!contact || contact.blocked) return;
 
   try {
     const data = JSON.parse(payloadJson);
@@ -354,6 +372,7 @@ window.receiveRemoteStatus = function(senderPin, senderName, payloadJson) {
       privacy: data.privacy || 'Kontak PIN',
       createdAt: data.createdAt || Date.now(),
       isMine: false,
+      seen: false,
       views: 1
     });
     persistStatuses();
@@ -374,6 +393,13 @@ function viewStatus(id) {
   const st = state.statuses.find(s => s.id === id);
   if (!st) return;
   state.activeStatusId = id;
+
+  if (!st.seen) {
+    st.seen = true;
+    persistStatuses();
+    renderStatuses();
+  }
+
   document.getElementById('sv-author').textContent = `${st.author} (${st.pin})`;
   document.getElementById('sv-meta').textContent = `${formatStatusTime(st.createdAt)} • ${st.privacy}`;
   const box = document.getElementById('sv-content');
@@ -397,7 +423,20 @@ function replyToStatus(e) {
     state.chats.unshift(chat);
   }
   openChatRoom(chat.id);
-  pushMessage({ text: `↪ Membalas Status "${st.text}": ${replyTxt}` });
+
+  // Sertakan kartu kutipan status (termasuk gambar status jika ada) ke ruang obrolan
+  const quoteCardHtml = `
+    <div class="mt-1.5 p-2 rounded-xl bg-black/25 border-l-4 border-emerald-300 text-[11px] space-y-1.5">
+      <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-200">⭕ Mengomentari Status ${st.author}</div>
+      ${st.photo ? `<img src="${st.photo}" class="max-h-28 rounded-lg object-cover shadow" />` : ''}
+      <div class="italic text-white/90">"${st.text}"</div>
+    </div>
+  `;
+
+  pushMessage({
+    text: replyTxt,
+    extraHtml: quoteCardHtml
+  });
 }
 
 // --- KONTAK, GRUP & TERIMA PESAN REAL-TIME SUPABASE ---
@@ -605,7 +644,7 @@ function renderMessages() {
     } else {
       const senderTag = c.type === 'group' && !me ? `<div class="text-[10px] font-bold text-amber-300 mb-0.5">${m.senderName || 'Anggota'}</div>` : '';
       let extra = m.extraHtml || '';
-      if (extra.includes('<img') && !extra.includes('downloadChatImage')) {
+      if (extra.includes('<img') && !extra.includes('downloadChatImage') && !extra.includes('Mengomentari Status')) {
         extra += `<button onclick="downloadChatImage(this, 'PingMe-Img-${m.id}.jpg')" class="mt-1.5 w-full bg-black/30 hover:bg-black/50 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1">⬇ Simpan Gambar</button>`;
       }
       row.innerHTML = `
