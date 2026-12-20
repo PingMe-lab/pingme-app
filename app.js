@@ -1,5 +1,5 @@
 // ============================================================
-// LOGIKA UTAMA APLIKASI PINGME + CLOUD SYNC + BADGE & CALL (app.js)
+// LOGIKA UTAMA APLIKASI PINGME + CLOUD SYNC + STIKER & CALL (app.js)
 // ============================================================
 
 function createRandomPin() {
@@ -86,6 +86,76 @@ const state = {
   vault: []
 };
 window.state = state;
+
+// --- PAKET 12 STIKER KARAKTER EKSKLUSIF PINGME (PINGBOT / SI PIN) ---
+const PINGME_STICKERS = [
+  { id: 'stk-ping', label: 'PING!!!', bg: '#be123c', visor: '#fecdd3', eyes: '⚡ ⚡', mouth: 'O', badge: 'PING!!!' },
+  { id: 'stk-halo', label: 'Halo PIN!', bg: '#059669', visor: '#d1fae5', eyes: '◠ ◠', mouth: '◡', badge: 'HALO PIN!' },
+  { id: 'stk-siap', label: 'Siap Bos!', bg: '#0284c7', visor: '#e0f2fe', eyes: '★ ★', mouth: 'D', badge: 'SIAP BOS!' },
+  { id: 'stk-otw', label: 'OTW Nih!', bg: '#d97706', visor: '#fef3c7', eyes: '▶ ▶', mouth: '▽', badge: 'OTW NIH!' },
+  { id: 'stk-deal', label: 'Deal PIN!', bg: '#7c3aed', visor: '#ede9fe', eyes: '💎 💎', mouth: '◡', badge: 'DEAL PIN!' },
+  { id: 'stk-wkwk', label: 'Wkwkwk!', bg: '#ea580c', visor: '#ffedd5', eyes: '> <', mouth: 'D', badge: 'WKWKWK!' },
+  { id: 'stk-mantap', label: 'Mantap!', bg: '#0d9488', visor: '#ccfbf1', eyes: '👍 👍', mouth: '◡', badge: 'MANTAP!' },
+  { id: 'stk-kopi', label: 'Ngopi Dulu', bg: '#78350f', visor: '#fef3c7', eyes: '☕ ☕', mouth: '◡', badge: 'NGOPI YUK' },
+  { id: 'stk-sibuk', label: 'Lagi Sibuk', bg: '#475569', visor: '#f1f5f9', eyes: '• •', mouth: '—', badge: 'LAGI SIBUK' },
+  { id: 'stk-makasih', label: 'Makasih Ya', bg: '#db2777', visor: '#fce7f3', eyes: '♥ ♥', mouth: '◡', badge: 'MAKASIH!' },
+  { id: 'stk-aman', label: 'Rahasia Aman', bg: '#1e293b', visor: '#a7f3d0', eyes: '🔐 🔐', mouth: '◡', badge: 'E2EE AMAN' },
+  { id: 'stk-gas', label: 'Gas Terus!', bg: '#16a34a', visor: '#dcfce7', eyes: '🔥 🔥', mouth: 'D', badge: 'GAS TERUS!' }
+];
+
+function buildPingMeStickerSvg(stk) {
+  return `
+    <svg viewBox="0 0 120 120" class="w-24 h-24 mx-auto drop-shadow-lg select-none" xmlns="http://www.w3.org/2000/svg">
+      <line x1="60" y1="8" x2="60" y2="24" stroke="#34d399" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="60" cy="8" r="6" fill="#fbbf24"/>
+      <rect x="20" y="24" width="80" height="66" rx="22" fill="${stk.bg}" stroke="#34d399" stroke-width="3"/>
+      <rect x="12" y="44" width="8" height="24" rx="4" fill="#10b981"/>
+      <rect x="100" y="44" width="8" height="24" rx="4" fill="#10b981"/>
+      <rect x="30" y="36" width="60" height="36" rx="12" fill="#0f172a"/>
+      <text x="60" y="54" text-anchor="middle" fill="${stk.visor}" font-family="sans-serif" font-size="13" font-weight="bold">${stk.eyes}</text>
+      <text x="60" y="67" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="11" font-weight="bold">${stk.mouth}</text>
+      <rect x="16" y="88" width="88" height="24" rx="12" fill="#020617" stroke="#34d399" stroke-width="2.5"/>
+      <text x="60" y="104" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="11" font-weight="900" letter-spacing="0.5">${stk.badge}</text>
+    </svg>
+  `;
+}
+
+function renderStickerDrawer() {
+  const grid = document.getElementById('sticker-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  PINGME_STICKERS.forEach(stk => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.onclick = () => sendPingMeSticker(stk.id);
+    btn.className = 'p-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/50 flex flex-col items-center gap-1 transition';
+    btn.innerHTML = `
+      <div class="w-12 h-12 flex items-center justify-center">${buildPingMeStickerSvg(stk).replace('w-24 h-24', 'w-12 h-12')}</div>
+      <span class="text-[9px] font-bold text-slate-300 truncate w-full text-center">${stk.label}</span>
+    `;
+    grid.appendChild(btn);
+  });
+}
+
+function toggleStickerDrawer() {
+  document.getElementById('attach-drawer')?.classList.add('hidden');
+  const drawer = document.getElementById('sticker-drawer');
+  if (!drawer) return;
+  const willOpen = drawer.classList.contains('hidden');
+  if (willOpen) renderStickerDrawer();
+  drawer.classList.toggle('hidden');
+}
+
+function sendPingMeSticker(stkId) {
+  const stk = PINGME_STICKERS.find(s => s.id === stkId);
+  if (!stk) return;
+  document.getElementById('sticker-drawer')?.classList.add('hidden');
+  pushMessage({
+    text: `[Stiker PingMe: ${stk.label}]`,
+    isSticker: true,
+    extraHtml: `<div class="py-1">${buildPingMeStickerSvg(stk)}</div>`
+  });
+}
 
 function persistChats() {
   try { localStorage.setItem('pingme_saved_chats', JSON.stringify(state.chats)); } catch (e) {}
@@ -662,6 +732,7 @@ window.receiveCloudMessage = function(row) {
   if (c.blocked) return;
 
   const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  const isStk = (row.text || '').startsWith('[Stiker PingMe:') || (row.extra_html || '').includes('<svg');
   c.messages.push({
     id: 'm-' + row.id,
     sender: 'them',
@@ -669,6 +740,7 @@ window.receiveCloudMessage = function(row) {
     senderPhoto: c.photo || null,
     text: row.text,
     isPing: row.is_ping,
+    isSticker: isStk,
     extraHtml: row.extra_html || '',
     time: t,
     receipt: 'R'
@@ -765,6 +837,7 @@ function openChatRoom(id) {
   document.getElementById('room-pin').textContent = c.pin;
   document.getElementById('room-sub').textContent = c.sub;
   document.getElementById('room-contact-menu').classList.add('hidden');
+  document.getElementById('sticker-drawer')?.classList.add('hidden');
   renderRoomAvatar(c);
 
   const act = document.getElementById('room-actions');
@@ -790,6 +863,7 @@ function closeChatRoom() {
   document.getElementById('chat-room-view').classList.add('hidden');
   document.getElementById('chat-list-view').classList.remove('hidden');
   document.getElementById('attach-drawer').classList.add('hidden');
+  document.getElementById('sticker-drawer')?.classList.add('hidden');
   renderContacts();
 }
 
@@ -857,17 +931,21 @@ function renderMessages() {
       ` : '';
       const canDeleteAll = me || (c.type === 'group' && c.iAmAdmin);
       const cleanExtra = (m.extraHtml || '').replace(/<button[^>]*downloadMediaData[^>]*>[\s\S]*?<\/button>/gi, '');
+      const isStickerMsg = !!m.isSticker || (m.text || '').startsWith('[Stiker PingMe:');
+      const bubbleClass = isStickerMsg
+        ? 'relative max-w-[78%] px-2.5 py-1.5 rounded-2xl text-xs cursor-pointer bg-slate-900/90 border border-emerald-500/30 text-slate-100'
+        : `relative max-w-[78%] px-3 py-2 rounded-2xl text-xs cursor-pointer ${me ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}`;
       row.innerHTML = `
         ${incomingAvatar}
-        <div onclick="handleBubbleClick(event, '${m.id}')" class="relative max-w-[78%] px-3 py-2 rounded-2xl text-xs cursor-pointer ${me ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
+        <div onclick="handleBubbleClick(event, '${m.id}')" class="${bubbleClass}">
           ${senderTag}
           ${quoteBlock}
-          <div>${m.text} ${m.edited ? '<span class="text-[9px] opacity-75">(diedit)</span>' : ''}</div>
+          ${isStickerMsg ? '' : `<div>${m.text} ${m.edited ? '<span class="text-[9px] opacity-75">(diedit)</span>' : ''}</div>`}
           ${cleanExtra}
           <div class="text-[9px] opacity-75 text-right mt-1">${m.time} ${me ? `[${m.receipt || 'R'}]` : ''}</div>
           <div id="menu-${m.id}" onclick="event.stopPropagation()" class="hidden absolute ${me ? 'right-2' : 'left-2'} top-6 z-30 bg-slate-950 border border-slate-700 rounded-xl shadow-xl py-1 w-36 text-[11px] text-slate-200">
             <button onclick="replyToMessage('${m.id}')" class="w-full text-left px-3 py-1 hover:bg-slate-800 text-emerald-300 font-semibold">↩️ Balas / Komen</button>
-            ${me ? `<button onclick="editMessage('${m.id}')" class="w-full text-left px-3 py-1 hover:bg-slate-800">✏️ Edit</button>` : ''}
+            ${me && !isStickerMsg ? `<button onclick="editMessage('${m.id}')" class="w-full text-left px-3 py-1 hover:bg-slate-800">✏️ Edit</button>` : ''}
             <button onclick="copyMessage('${m.id}')" class="w-full text-left px-3 py-1 hover:bg-slate-800">📋 Copy</button>
             <button onclick="deleteMsgForMe('${m.id}')" class="w-full text-left px-3 py-1 hover:bg-slate-800 text-amber-300">🗑️ Hapus u/ saya</button>
             ${canDeleteAll ? `<button onclick="deleteMsgForAll('${m.id}')" class="w-full text-left px-3 py-1 hover:bg-slate-800 text-rose-400">🚫 Hapus Pesan</button>` : ''}
@@ -1231,7 +1309,10 @@ function stopVoiceNote(send) {
   if (state.mediaRecorder.state !== 'inactive') state.mediaRecorder.stop();
 }
 
-function toggleAttachDrawer() { document.getElementById('attach-drawer').classList.toggle('hidden'); }
+function toggleAttachDrawer() {
+  document.getElementById('sticker-drawer')?.classList.add('hidden');
+  document.getElementById('attach-drawer').classList.toggle('hidden');
+}
 
 // --- IMAGE LIGHTBOX VIEWER (KLIK GAMBAR = MENGEMBANG PENUH, SIMPAN OPSIONAL) ---
 function openImageViewer(url, filename) {
@@ -1278,6 +1359,7 @@ function downloadMediaData(url, filename) {
 
 function openDirectCamera() {
   document.getElementById('attach-drawer').classList.add('hidden');
+  document.getElementById('sticker-drawer')?.classList.add('hidden');
   openModal('camera-modal');
   startCameraStream();
 }
@@ -1643,9 +1725,10 @@ window.receiveRemoteGroupMessage = function(senderPin, payloadJson) {
     }
     if (g.blocked) return;
     const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    const isStk = (data.text || '').startsWith('[Stiker PingMe:') || (data.extraHtml || '').includes('<svg');
     g.messages.push({
       id: data.msgId || ('m' + Date.now()), sender: 'them', senderName: data.senderName || senderPin,
-      senderPhoto: data.senderPhoto || null, text: data.text, extraHtml: data.extraHtml || '', time: t, receipt: 'R'
+      senderPhoto: data.senderPhoto || null, text: data.text, isSticker: isStk, extraHtml: data.extraHtml || '', time: t, receipt: 'R'
     });
     const isViewingNow = state.activeChatId === g.id && !document.hidden;
     if (!g.muted && !isViewingNow) {
