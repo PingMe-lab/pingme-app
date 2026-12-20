@@ -1,39 +1,32 @@
 // ============================================================
 // MODUL ADMIN SERVER & REKENING PEMBAYARAN IKLAN (admin-server.js)
-// Terhubung dengan index.html & app.js
+// Terhubung dengan index.html, app.js & supabase-sync.js
 // ============================================================
+
+const savedAdminAccounts = JSON.parse(localStorage.getItem('pingme_admin_accounts') || '[]');
+const savedAdminOrders = JSON.parse(localStorage.getItem('pingme_admin_orders') || '[]');
 
 window.PingMeAdmin = {
   adminPin: 'ADMN-0001',
-  adminPasscode: 'admin123', // Ganti dengan kata sandi rahasia Anda sebelum rilis
+  adminPasscode: 'admin123',
   isAuthenticated: false,
 
-  // Daftar Rekening / Metode Pembayaran Milik Admin Server
-  paymentAccounts: [
-    { id: 'acc1', type: 'Bank BCA', number: '8830-4512-9901', holder: 'PT PingMe Teknologi Nusantara', active: true },
-    { id: 'acc2', type: 'Bank Mandiri', number: '132-00-9876543-2', holder: 'PT PingMe Teknologi Nusantara', active: true },
-    { id: 'acc3', type: 'QRIS Server PingMe', number: 'ID1020268899102 (NMID)', holder: 'PingMe Official Ad-Space', active: true }
-  ],
+  // Daftar rekening dimulai dari bersih (kosong) dan tersimpan permanen di perangkat
+  paymentAccounts: savedAdminAccounts,
+  orders: savedAdminOrders,
 
-  // Daftar Pengajuan Sewa Space Iklan dari Pengguna
-  orders: [
-    {
-      id: 'INV-202601',
-      buyerPin: '9K2M-88PL',
-      buyerName: 'Andi R. (Supplier)',
-      pkgName: 'Paket Bisnis — 3 Slot Produk',
-      slots: 3,
-      amount: 'Rp 120.000',
-      method: 'Bank BCA (8830-4512-9901)',
-      proofNote: 'Transfer m-BCA a.n. Andi R. #REF8821',
-      status: 'pending' // pending | approved | rejected
-    }
-  ],
+  saveData() {
+    try {
+      localStorage.setItem('pingme_admin_accounts', JSON.stringify(this.paymentAccounts));
+      localStorage.setItem('pingme_admin_orders', JSON.stringify(this.orders));
+    } catch (e) {}
+  },
 
   openPanel() {
     if (!this.isAuthenticated) {
       const pass = prompt('Masukkan Kata Sandi Admin Server:');
-      if (pass !== this.adminPasscode) {
+      if (pass === null) return;
+      if (pass.trim() !== this.adminPasscode) {
         if (window.toast) window.toast('Sandi Admin Server salah!');
         return;
       }
@@ -44,11 +37,19 @@ window.PingMeAdmin = {
   },
 
   addPaymentAccount(e) {
-    e.preventDefault();
-    const type = document.getElementById('adm-bank-type').value.trim();
-    const number = document.getElementById('adm-bank-num').value.trim();
-    const holder = document.getElementById('adm-bank-holder').value.trim();
-    if (!type || !number || !holder) return;
+    if (e && e.preventDefault) e.preventDefault();
+    const typeEl = document.getElementById('adm-bank-type');
+    const numEl = document.getElementById('adm-bank-num');
+    const holderEl = document.getElementById('adm-bank-holder');
+
+    const type = typeEl ? typeEl.value.trim() : '';
+    const number = numEl ? numEl.value.trim() : '';
+    const holder = holderEl ? holderEl.value.trim() : '';
+
+    if (!type || !number || !holder) {
+      if (window.toast) window.toast('Lengkapi nama bank, nomor rekening, dan pemilik!');
+      return;
+    }
 
     this.paymentAccounts.push({
       id: 'acc' + Date.now(),
@@ -58,21 +59,35 @@ window.PingMeAdmin = {
       active: true
     });
 
-    document.getElementById('adm-bank-type').value = '';
-    document.getElementById('adm-bank-num').value = '';
-    document.getElementById('adm-bank-holder').value = '';
+    this.saveData();
+    if (typeEl) typeEl.value = '';
+    if (numEl) numEl.value = '';
+    if (holderEl) holderEl.value = '';
+
     this.render();
     if (window.renderPaymentMethodsForUser) window.renderPaymentMethodsForUser();
-    if (window.toast) window.toast('Rekening pembayaran server ditambahkan!');
+    if (window.toast) window.toast('✅ Rekening pembayaran berhasil disimpan!');
   },
 
   toggleAccount(id) {
     const acc = this.paymentAccounts.find(a => a.id === id);
     if (acc) {
       acc.active = !acc.active;
+      this.saveData();
       this.render();
       if (window.renderPaymentMethodsForUser) window.renderPaymentMethodsForUser();
     }
+  },
+
+  deleteAccount(id) {
+    const acc = this.paymentAccounts.find(a => a.id === id);
+    if (!acc) return;
+    if (!confirm(`Hapus rekening ${acc.type} (${acc.number})?`)) return;
+    this.paymentAccounts = this.paymentAccounts.filter(a => a.id !== id);
+    this.saveData();
+    this.render();
+    if (window.renderPaymentMethodsForUser) window.renderPaymentMethodsForUser();
+    if (window.toast) window.toast('Rekening dihapus!');
   },
 
   submitUserOrder(buyerPin, buyerName, pkgName, slots, amount, method, proofNote) {
@@ -84,10 +99,11 @@ window.PingMeAdmin = {
       slots,
       amount,
       method,
-      proofNote: proofNote || 'Konfirmasi pembayaran otomatis via aplikasi',
+      proofNote: proofNote || 'Konfirmasi pembayaran via aplikasi',
       status: 'pending'
     };
     this.orders.unshift(newOrder);
+    this.saveData();
     return newOrder;
   },
 
@@ -96,6 +112,7 @@ window.PingMeAdmin = {
     if (!ord || ord.status === 'approved') return;
 
     ord.status = 'approved';
+    this.saveData();
 
     if (window.state && ord.buyerPin === window.state.activePin) {
       window.state.adSlots += ord.slots;
@@ -114,6 +131,7 @@ window.PingMeAdmin = {
     const ord = this.orders.find(o => o.id === orderId);
     if (!ord) return;
     ord.status = 'rejected';
+    this.saveData();
     this.render();
     if (window.toast) window.toast(`Order ${ord.id} ditolak.`);
   },
@@ -122,19 +140,26 @@ window.PingMeAdmin = {
     const accBox = document.getElementById('adm-accounts-list');
     if (accBox) {
       accBox.innerHTML = '';
-      this.paymentAccounts.forEach(acc => {
-        accBox.innerHTML += `
-          <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800 text-[11px]">
-            <div>
-              <div class="font-bold text-white">${acc.type} • <span class="font-mono text-emerald-400">${acc.number}</span></div>
-              <div class="text-[10px] text-slate-400">a.n. ${acc.holder}</div>
+      if (this.paymentAccounts.length === 0) {
+        accBox.innerHTML = '<div class="text-[11px] text-slate-500 bg-slate-950 border border-dashed border-slate-800 rounded-xl p-3 text-center">Belum ada rekening tersimpan. Tambahkan rekening resmi Anda di bawah ini.</div>';
+      } else {
+        this.paymentAccounts.forEach(acc => {
+          accBox.innerHTML += `
+            <div class="flex items-center justify-between gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-[11px]">
+              <div class="min-w-0">
+                <div class="font-bold text-white truncate">${acc.type} • <span class="font-mono text-emerald-400">${acc.number}</span></div>
+                <div class="text-[10px] text-slate-400 truncate">a.n. ${acc.holder}</div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick="PingMeAdmin.toggleAccount('${acc.id}')" class="px-2 py-1 rounded-lg text-[10px] font-bold ${acc.active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-500'}">
+                  ${acc.active ? 'Aktif' : 'Off'}
+                </button>
+                <button type="button" onclick="PingMeAdmin.deleteAccount('${acc.id}')" title="Hapus Rekening" class="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[10px] font-bold">🗑️</button>
+              </div>
             </div>
-            <button onclick="PingMeAdmin.toggleAccount('${acc.id}')" class="px-2 py-1 rounded-lg text-[10px] font-bold ${acc.active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-500'}">
-              ${acc.active ? 'Aktif' : 'Nonaktif'}
-            </button>
-          </div>
-        `;
-      });
+          `;
+        });
+      }
     }
 
     const ordBox = document.getElementById('adm-orders-list');
@@ -162,8 +187,8 @@ window.PingMeAdmin = {
             <div class="text-[10px] text-amber-300/90 bg-slate-900 px-2 py-1 rounded">Bukti: ${o.proofNote}</div>
             ${o.status === 'pending' ? `
               <div class="flex gap-1.5 pt-1">
-                <button onclick="PingMeAdmin.approveOrder('${o.id}')" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-1 rounded-lg text-[10px]">✓ Verifikasi & Beri ${o.slots} Slot</button>
-                <button onclick="PingMeAdmin.rejectOrder('${o.id}')" class="px-2.5 bg-rose-500/20 text-rose-300 font-bold py-1 rounded-lg text-[10px]">✕</button>
+                <button type="button" onclick="PingMeAdmin.approveOrder('${o.id}')" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-1 rounded-lg text-[10px]">✓ Verifikasi & Beri ${o.slots} Slot</button>
+                <button type="button" onclick="PingMeAdmin.rejectOrder('${o.id}')" class="px-2.5 bg-rose-500/20 text-rose-300 font-bold py-1 rounded-lg text-[10px]">✕</button>
               </div>
             ` : ''}
           </div>
