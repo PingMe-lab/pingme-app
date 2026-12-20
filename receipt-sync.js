@@ -1,10 +1,10 @@
-# receipt-sync.js — Tanda Terima Pesan Nyata (D, R & X Merah)
-
-// ============================================================// MODUL TANDA TERIMA PESAN NYATA: [⏳] -> [D] -> [R] atau [✗] MERAH// ============================================================
+// ============================================================
+// MODUL TANDA TERIMA PESAN NYATA: [⏳] -> [✓] -> [D] -> [R] atau [✗] MERAH
+// ============================================================
 (function () {
   if (!window.state || !window.PingMeCloud) return;
 
-  // 1. Timpa fungsi pushMessage agar menggunakan status nyata (bukan R palsu 700ms)
+  // 1. Timpa pushMessage & matikan timer R palsu dari app.js
   window.pushMessage = async function (msgObj) {
     const c = window.state.chats.find(x => x.id === window.state.activeChatId);
     if (!c || c.blocked) return;
@@ -25,7 +25,10 @@
 
     if (c.type === 'direct') {
       const ok = await sendTrackedCloudMessage(c.pin, window.state.myName, msg);
-      msg.receipt = ok ? '✓' : 'X';
+      // Jika sudah sempat dibalas D atau R saat menunggu respons, pertahankan; jika belum, set ✓ atau X
+      if (msg.receipt === '⏳') {
+        msg.receipt = ok ? '✓' : 'X';
+      }
       if (window.persistChats) window.persistChats();
       if (window.renderMessages) window.renderMessages();
     } else if (c.type === 'group') {
@@ -79,7 +82,32 @@
     );
   }
 
-  // 2. Tangkap pesan masuk & kirim konfirmasi [D] saat masuk atau [R] saat sedang dibaca
+  // 2. Pastikan pengiriman pesan di dalam ruang obrolan selalu memakai pushMessage versi receipt-sync
+  function bindReceiptFormHandler() {
+    const form = document.getElementById('chat-input-form');
+    if (form && !form._receiptBound) {
+      form._receiptBound = true;
+      form.onsubmit = function (e) {
+        e.preventDefault();
+        const inp = document.getElementById('msg-input');
+        if (!inp || !inp.value.trim()) return;
+        const txt = inp.value.trim();
+        inp.value = '';
+        if (window.activeReplyQuote) {
+          const q = window.activeReplyQuote;
+          if (window.cancelReplyMessage) window.cancelReplyMessage();
+          window.pushMessage({
+            text: txt,
+            extraHtml: `<div class="mt-1 p-1.5 rounded-lg bg-black/25 border-l-2 border-emerald-300 text-[10px] text-slate-200"><strong>↩ ${q.author}:</strong> ${q.text}</div>`
+          });
+        } else {
+          window.pushMessage({ text: txt });
+        }
+      };
+    }
+  }
+
+  // 3. Tangkap pesan masuk & bedakan ketat antara [D] (sekadar masuk) dan [R] (benar-benar dibuka & aktif dibaca)
   const origReceiveCloud = window.receiveCloudMessage;
   window.receiveCloudMessage = function (row) {
     if (row.text === '__RECEIPT_ACK__') {
@@ -90,8 +118,11 @@
           let changed = false;
           c.messages.forEach(m => {
             if (m.sender === 'me' && ack.ids.includes(m.id)) {
-              if (ack.status === 'R' || (ack.status === 'D' && m.receipt !== 'R')) {
-                m.receipt = ack.status;
+              if (ack.status === 'R' && m.receipt !== 'R') {
+                m.receipt = 'R';
+                changed = true;
+              } else if (ack.status === 'D' && m.receipt !== 'R' && m.receipt !== 'D') {
+                m.receipt = 'D';
                 changed = true;
               }
             }
@@ -107,7 +138,6 @@
       return;
     }
 
-    // Ekstrak ID pesan asli pengirim dari metadata
     let remoteMid = null;
     const match = (row.extra_html || '').match(/data-mid="([^"]+)"/);
     if (match) remoteMid = match[1];
@@ -117,10 +147,17 @@
     const c = window.state.chats.find(x => x.pin === row.sender_pin);
     if (c && remoteMid) {
       const lastMsg = c.messages[c.messages.length - 1];
-      if (lastMsg) lastMsg.remoteMid = remoteMid;
+      if (lastMsg) {
+        lastMsg.remoteMid = remoteMid;
+        lastMsg.ackReadSent = false;
+      }
 
-      const isActivelyReading = (window.state.activeChatId === c.id) && !document.hidden;
+      const roomView = document.getElementById('chat-room-view');
+      const isRoomVisible = roomView && !roomView.classList.contains('hidden');
+      const isActivelyReading = (window.state.activeChatId === c.id) && isRoomVisible && !document.hidden && document.hasFocus();
+
       if (isActivelyReading) {
+        if (lastMsg) lastMsg.ackReadSent = true;
         sendReceiptAck(row.sender_pin, 'R', [remoteMid]);
       } else {
         sendReceiptAck(row.sender_pin, 'D', [remoteMid]);
@@ -128,10 +165,15 @@
     }
   };
 
-  // 3. Saat pengguna membuka ruang obrolan kontak, kirim sinyal [R] untuk semua pesan yang belum dibaca
+  // 4. Kirim sinyal [R] HANYA saat pengguna benar-benar membuka ruang obrolan & layar fokus
   function markActiveChatAsReadOnServer() {
+    const roomView = document.getElementById('chat-room-view');
+    const isRoomVisible = roomView && !roomView.classList.contains('hidden');
+    if (!isRoomVisible || document.hidden) return;
+
     const c = window.state.chats.find(x => x.id === window.state.activeChatId);
-    if (!c || c.type !== 'direct' || document.hidden) return;
+    if (!c || c.type !== 'direct') return;
+
     const unreadRemoteIds = [];
     c.messages.forEach(m => {
       if (m.sender === 'them' && m.remoteMid && !m.ackReadSent) {
@@ -148,14 +190,16 @@
   const origOpenChatRoom = window.openChatRoom;
   window.openChatRoom = function (id) {
     if (origOpenChatRoom) origOpenChatRoom(id);
-    setTimeout(markActiveChatAsReadOnServer, 150);
+    bindReceiptFormHandler();
+    setTimeout(markActiveChatAsReadOnServer, 200);
   };
 
+  window.addEventListener('focus', markActiveChatAsReadOnServer);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) markActiveChatAsReadOnServer();
   });
 
-  // 4. Warnai tanda [X] merah terang & [R] biru/emerald agar sangat jelas
+  // 5. Warnai tanda [X] merah terang, [D] putih/abu, dan [R] biru cyan terang
   const origRenderMessages = window.renderMessages;
   window.renderMessages = function () {
     if (origRenderMessages) origRenderMessages();
@@ -180,6 +224,7 @@
       }
     });
   };
+
+  window.addEventListener('DOMContentLoaded', bindReceiptFormHandler);
+  bindReceiptFormHandler();
 })();
-
-
