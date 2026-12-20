@@ -1,5 +1,5 @@
 // ============================================================
-// SINKRONISASI REAL-TIME PESAN & PROFIL VIA SUPABASE
+// SINKRONISASI REAL-TIME PESAN, PROFIL & STATUS VIA SUPABASE
 // ============================================================
 const SUPABASE_URL = 'https://mrpplokhcoyphapawtmd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd';
@@ -50,11 +50,32 @@ window.PingMeCloud = {
     }
   },
 
-  // Kirim pembaruan foto profil & nama ke kontak PIN tertentu
   async broadcastProfileToContacts(contactPins, myName, myPhoto) {
     if (!this.isConfigured() || !Array.isArray(contactPins) || contactPins.length === 0) return;
     for (const pin of contactPins) {
       await this.sendMessage(pin, myName, '__PROFILE_SYNC__', false, myPhoto || '');
+    }
+  },
+
+  async broadcastStatusToContacts(contactPins, statusObj) {
+    if (!this.isConfigured() || !Array.isArray(contactPins) || contactPins.length === 0) return;
+    const payload = JSON.stringify({
+      id: statusObj.id,
+      text: statusObj.text,
+      photo: statusObj.photo || null,
+      bg: statusObj.bg,
+      privacy: statusObj.privacy,
+      createdAt: statusObj.createdAt || Date.now()
+    });
+    for (const pin of contactPins) {
+      await this.sendMessage(pin, statusObj.author, '__STATUS_SYNC__', false, payload);
+    }
+  },
+
+  async broadcastDeleteStatus(contactPins, statusId) {
+    if (!this.isConfigured() || !Array.isArray(contactPins) || contactPins.length === 0) return;
+    for (const pin of contactPins) {
+      await this.sendMessage(pin, window.state.myName, '__STATUS_DELETE__', false, statusId);
     }
   },
 
@@ -78,6 +99,14 @@ window.PingMeCloud = {
             if (row.text === '__PROFILE_SYNC__') {
               if (window.applyRemoteProfile) {
                 window.applyRemoteProfile(row.sender_pin, row.sender_name, row.extra_html);
+              }
+            } else if (row.text === '__STATUS_SYNC__') {
+              if (window.receiveRemoteStatus) {
+                window.receiveRemoteStatus(row.sender_pin, row.sender_name, row.extra_html);
+              }
+            } else if (row.text === '__STATUS_DELETE__') {
+              if (window.deleteRemoteStatus) {
+                window.deleteRemoteStatus(row.sender_pin, row.extra_html);
               }
             } else if (window.receiveCloudMessage) {
               window.receiveCloudMessage(row);
