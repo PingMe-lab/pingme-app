@@ -19,16 +19,25 @@
   <!-- KONTAINER UTAMA APLIKASI -->
   <div id="app-shell" class="w-full max-w-md bg-slate-900/95 border-x border-slate-800 flex flex-col h-[100dvh] relative shadow-2xl">
 
+    <!-- BANNER PANGGILAN MENGAMBANG -->
+    <div id="floating-call-banner" class="hidden bg-emerald-600 text-white px-4 py-2.5 flex items-center justify-between z-50 animate-pulse shadow-lg">
+      <div class="text-xs font-extrabold" id="floating-call-text">📞 Panggilan Masuk...</div>
+      <div class="flex space-x-2">
+        <button type="button" onclick="acceptIncomingCall()" class="bg-white text-emerald-700 font-black text-[11px] px-2.5 py-1 rounded-lg cursor-pointer">✓ Terima</button>
+        <button type="button" onclick="endActiveCall()" class="bg-rose-600 text-white font-black text-[11px] px-2.5 py-1 rounded-lg cursor-pointer">✕ Tolak</button>
+      </div>
+    </div>
+
     <!-- HEADER UTAMA -->
     <header class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
       <div class="flex items-center space-x-3">
-        <div id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 font-black flex items-center justify-center text-sm shadow">
+        <div id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 font-black flex items-center justify-center text-sm shadow overflow-hidden">
           PM
         </div>
         <div>
           <div class="flex items-center space-x-1.5">
             <h1 id="header-name" class="font-extrabold text-sm text-white leading-tight">CEO Fresh</h1>
-            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">CLOUD</span>
+            <span id="cloud-status-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">CLOUD</span>
           </div>
           <div class="flex items-center space-x-1.5 mt-0.5">
             <span class="text-[11px] font-mono text-emerald-400 font-bold">PIN: <span id="header-pin">H7FQ-W6MM</span></span>
@@ -37,7 +46,7 @@
         </div>
       </div>
       <div class="flex items-center space-x-1.5">
-        <button type="button" onclick="openAIModal()" class="px-2.5 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 text-xs font-bold flex items-center space-x-1 cursor-pointer">
+        <button type="button" onclick="openModal('ai-modal')" class="px-2.5 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 text-xs font-bold flex items-center space-x-1 cursor-pointer">
           <span>🤖</span><span>AI</span>
         </button>
         <button type="button" onclick="openQRModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
@@ -57,9 +66,7 @@
             <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM</span>
             <button type="button" onclick="openStatusCreator()" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
-          <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1">
-            <!-- Diisi otomatis oleh renderStatusBar() -->
-          </div>
+          <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
         </div>
 
         <!-- PENCARIAN & TOMBOL +PIN / +GRUP -->
@@ -70,9 +77,7 @@
         </div>
 
         <!-- DAFTAR KONTAK & GRUP -->
-        <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60">
-          <!-- Diisi otomatis oleh renderChatList() -->
-        </div>
+        <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
       </section>
 
       <!-- TAB 2: ETALASE -->
@@ -83,15 +88,19 @@
             <p class="text-[11px] text-slate-400">Promosi langsung antar pengguna PingMe</p>
           </div>
           <div class="flex space-x-1.5">
-            <button type="button" onclick="openModal('ad-rent-modal')" class="bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold px-2.5 py-1.5 rounded-xl cursor-pointer">📢 Sewa Space</button>
-            <button type="button" onclick="openModal('new-product-modal')" class="bg-emerald-500 text-slate-950 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl cursor-pointer">+ Jual</button>
+            <button type="button" onclick="openAdRentModal()" class="bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold px-2.5 py-1.5 rounded-xl cursor-pointer">📢 Sewa Space</button>
+            <button type="button" onclick="openNewProductModal()" class="bg-emerald-500 text-slate-950 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl cursor-pointer">+ Jual</button>
           </div>
+        </div>
+        <div id="ad-quota-banner" class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-300 flex items-center justify-between">
+          <span>Kuota Tayang Produk Anda:</span>
+          <span id="my-ad-slots" class="font-extrabold text-emerald-400">1 Slot Aktif</span>
         </div>
         <div id="etalase-list" class="space-y-3 pb-4"></div>
       </section>
 
-      <!-- TAB 3: KANAL -->
-      <section id="tab-kanal" class="hidden flex-1 min-h-0 flex-col overflow-y-auto p-4 space-y-3">
+      <!-- TAB 3: KANAL & BOT -->
+      <section id="tab-kanal" class="hidden flex-1 min-h-0 flex-col overflow-y-auto p-4 space-y-4">
         <div class="flex items-center justify-between">
           <div>
             <h2 class="text-sm font-extrabold text-white">📡 Kanal Siaran Publik</h2>
@@ -100,6 +109,18 @@
           <button type="button" onclick="openModal('new-channel-modal')" class="bg-emerald-500 text-slate-950 text-[11px] font-extrabold px-3 py-1.5 rounded-xl cursor-pointer">+ Kanal</button>
         </div>
         <div id="channel-list" class="space-y-2.5"></div>
+
+        <!-- BOT OTOMATIS PIN -->
+        <div class="bg-slate-900 border border-indigo-500/30 rounded-2xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-xs font-extrabold text-indigo-300">🤖 Bot Otomatis PIN</h3>
+              <p class="text-[10px] text-slate-400">Balasan otomatis kata kunci untuk bisnis Anda</p>
+            </div>
+            <button type="button" onclick="openModal('new-bot-modal')" class="bg-indigo-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-xl cursor-pointer">+ Bot</button>
+          </div>
+          <div id="bot-list" class="space-y-1.5 text-xs"></div>
+        </div>
       </section>
 
       <!-- TAB 4: BRANKAS AES-256 -->
@@ -121,48 +142,95 @@
         <div id="vault-list" class="space-y-2"></div>
       </section>
 
-      <!-- TAB 5: PRIVASI & PROFIL -->
-      <section id="tab-privasi" class="hidden flex-1 min-h-0 flex-col overflow-y-auto p-4 space-y-3">
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <!-- TAB 5: PRIVASI, NADA NOTIFIKASI & ADMIN -->
+      <section id="tab-privasi" class="hidden flex-1 min-h-0 flex-col overflow-y-auto p-4 space-y-3 pb-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
           <h2 class="text-sm font-extrabold text-white">🛡️ Profil & Identitas PIN Permanen</h2>
-          <div class="space-y-2">
-            <label class="block text-[11px] text-slate-400">Nama Tampilan</label>
-            <input id="profile-name-input" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-            <label class="block text-[11px] text-slate-400">Bio Singkat</label>
-            <input id="profile-bio-input" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-            <label class="block text-[11px] text-slate-400">Ganti Foto Profil</label>
-            <input type="file" accept="image/*" onchange="updateMyProfilePhoto(event)" class="text-xs text-slate-300" />
-            <button type="button" onclick="saveMyProfile()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">💾 Simpan Profil</button>
-          </div>
+          <label class="block text-[11px] text-slate-400">Nama Tampilan</label>
+          <input id="profile-name-input" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+          <label class="block text-[11px] text-slate-400">Bio Singkat</label>
+          <input id="profile-bio-input" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+          <label class="block text-[11px] text-slate-400">Ganti Foto Profil</label>
+          <input type="file" accept="image/*" onchange="updateMyProfilePhoto(event)" class="text-xs text-slate-300" />
+          <button type="button" onclick="saveMyProfile()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">💾 Simpan Profil</button>
         </div>
 
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
-          <div class="text-xs font-bold text-amber-400">🔑 12-Word Recovery Seed (Pindah HP)</div>
-          <p id="privacy-recovery-seed" class="text-[11px] font-mono bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-slate-300 select-all">elang bintang samudra gunung cahaya angin hutan awan permata surya bulan pelangi</p>
-          <div class="grid grid-cols-2 gap-2 pt-1">
-            <button type="button" onclick="copyRecoverySeed()" class="bg-slate-800 hover:bg-slate-700 text-xs font-bold py-2 rounded-xl cursor-pointer">📋 Salin Seed</button>
-            <button type="button" onclick="syncAccountNowToCloud()" class="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold py-2 rounded-xl cursor-pointer">☁️ Cadangkan Cloud</button>
+        <!-- PENGATURAN SUARA & NOTIFIKASI -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-extrabold text-white">🔔 Pengaturan Suara & Notifikasi</h3>
+            <button type="button" onclick="requestSystemNotificationPermission()" class="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer">Aktifkan Notifikasi</button>
           </div>
-        </div>
-
-        <button type="button" onclick="openModal('admin-server-modal')" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Panel Admin Server & Rekening Iklan</button>
-      </section>
-
-      <!-- RUANG OBROLAN AKTIF (OVERLAY SLIDE) -->
-      <div id="chat-room-view" class="hidden absolute inset-0 bg-slate-950 z-30 flex flex-col">
-        <div class="px-3 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
-          <div class="flex items-center space-x-2.5">
-            <button type="button" onclick="closeChatRoom()" class="p-1.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold cursor-pointer">←</button>
-            <div id="room-avatar" class="w-9 h-9 rounded-full bg-emerald-500 text-slate-950 font-bold flex items-center justify-center text-xs">CT</div>
-            <div>
-              <div id="room-title" class="text-xs font-extrabold text-white">Nama Kontak</div>
-              <div id="room-subtitle" class="text-[10px] font-mono text-emerald-400">PIN: ----</div>
+          <div class="grid grid-cols-1 gap-2 text-xs">
+            <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
+              <span class="text-slate-300">Nada Pesan & PING</span>
+              <div class="flex items-center space-x-1">
+                <select id="tone-msg-select" onchange="saveNotificationTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
+                  <option value="crystal">Ting Kristal</option>
+                  <option value="beep">Beep Modern</option>
+                  <option value="chime">Chime Lembut</option>
+                  <option value="silent">Hening</option>
+                </select>
+                <button type="button" onclick="previewTone('msg')" class="bg-slate-800 px-2 py-1 rounded-lg text-[10px] cursor-pointer">▶</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
+              <span class="text-slate-300">Nada Voice Call</span>
+              <div class="flex items-center space-x-1">
+                <select id="tone-voice-select" onchange="saveNotificationTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
+                  <option value="classic">Klasik Retro</option>
+                  <option value="digital">Melodi Digital</option>
+                  <option value="pulse">Pulse Lembut</option>
+                  <option value="silent">Hening</option>
+                </select>
+                <button type="button" onclick="previewTone('voice')" class="bg-slate-800 px-2 py-1 rounded-lg text-[10px] cursor-pointer">▶</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
+              <span class="text-slate-300">Nada Video Call</span>
+              <div class="flex items-center space-x-1">
+                <select id="tone-video-select" onchange="saveNotificationTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
+                  <option value="harmony">Harmoni Kristal</option>
+                  <option value="classic">Klasik Retro</option>
+                  <option value="pulse">Pulse Cepat</option>
+                  <option value="silent">Hening</option>
+                </select>
+                <button type="button" onclick="previewTone('video')" class="bg-slate-800 px-2 py-1 rounded-lg text-[10px] cursor-pointer">▶</button>
+              </div>
             </div>
           </div>
-          <div class="flex items-center space-x-1.5">
-            <button type="button" onclick="sendPingAlert()" class="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[10px] tracking-wider cursor-pointer">PING!!!</button>
-            <button type="button" onclick="startCall('voice')" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs cursor-pointer">📞</button>
-            <button type="button" onclick="startCall('video')" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs cursor-pointer">📹</button>
+        </div>
+
+        <!-- 12-WORD SEED & PINDAH HP -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+          <div class="text-xs font-bold text-amber-400">🔑 12-Word Recovery Seed (Pindah HP)</div>
+          <p id="privacy-recovery-seed" class="text-[11px] font-mono bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-slate-300 select-all">langit cahaya pusaka abadi elang nadi lestari perisai jejak sinar embun rajawali</p>
+          <div class="grid grid-cols-3 gap-1.5 pt-1">
+            <button type="button" onclick="copyRecoverySeed()" class="bg-slate-800 hover:bg-slate-700 text-[11px] font-bold py-2 rounded-xl cursor-pointer">📋 Salin</button>
+            <button type="button" onclick="syncAccountNowToCloud()" class="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold py-2 rounded-xl cursor-pointer">☁️ Cadangkan</button>
+            <button type="button" onclick="openModal('recover-modal')" class="bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold py-2 rounded-xl cursor-pointer">📲 Pindah HP</button>
+          </div>
+        </div>
+
+        <button type="button" onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Panel Admin Server & Rekening Iklan</button>
+      </section>
+
+      <!-- RUANG OBROLAN AKTIF -->
+      <div id="chat-room-view" class="hidden absolute inset-0 bg-slate-950 z-30 flex flex-col">
+        <div class="px-3 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
+          <div class="flex items-center space-x-2.5 min-w-0">
+            <button type="button" onclick="closeChatRoom()" class="p-1.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold cursor-pointer">←</button>
+            <div id="room-avatar" class="w-9 h-9 rounded-full bg-emerald-500 text-slate-950 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden">CT</div>
+            <div class="min-w-0">
+              <div id="room-title" class="text-xs font-extrabold text-white truncate">Nama Kontak</div>
+              <div id="room-subtitle" class="text-[10px] font-mono text-emerald-400 truncate">PIN: ----</div>
+            </div>
+          </div>
+          <div class="flex items-center space-x-1 shrink-0">
+            <button id="btn-manage-group" type="button" onclick="openGroupManageModal()" class="hidden px-2 py-1.5 rounded-xl bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 text-[10px] font-bold cursor-pointer">👥 Kelola</button>
+            <button type="button" onclick="sendPingAlert()" class="px-2 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[10px] cursor-pointer">PING!!!</button>
+            <button type="button" onclick="startCall('voice')" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs cursor-pointer">📞</button>
+            <button type="button" onclick="startCall('video')" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs cursor-pointer">📹</button>
           </div>
         </div>
 
@@ -176,38 +244,42 @@
         </div>
 
         <!-- LACI LAMPIRAN + -->
-        <div id="attach-drawer" class="hidden px-3 py-2 bg-slate-900 border-t border-slate-800 grid grid-cols-4 gap-2 text-center text-[11px]">
+        <div id="attach-drawer" class="hidden px-3 py-2 bg-slate-900 border-t border-slate-800 grid grid-cols-5 gap-1.5 text-center text-[10px]">
+          <button type="button" onclick="openLiveCameraModal()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
+            <span class="text-sm">📸</span><span>Kamera</span>
+          </button>
           <label class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
-            <span>🖼️</span><span>Gambar</span>
+            <span class="text-sm">🖼️</span><span>Galeri</span>
             <input type="file" accept="image/*" class="hidden" onchange="sendMediaMessage(event, 'image')" />
           </label>
           <label class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
-            <span>🎬</span><span>Video</span>
+            <span class="text-sm">🎬</span><span>Video</span>
             <input type="file" accept="video/*" class="hidden" onchange="sendMediaMessage(event, 'video')" />
           </label>
           <label class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
-            <span>📄</span><span>Dokumen</span>
+            <span class="text-sm">📄</span><span>File</span>
             <input type="file" class="hidden" onchange="sendMediaMessage(event, 'file')" />
           </label>
           <button type="button" onclick="toggleStickerDrawer()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
-            <span>😊</span><span>Stiker</span>
+            <span class="text-sm">😊</span><span>Stiker</span>
           </button>
         </div>
 
         <!-- LACI STIKER -->
         <div id="sticker-drawer" class="hidden px-3 py-2 bg-slate-900 border-t border-slate-800 grid grid-cols-4 gap-2 max-h-36 overflow-y-auto"></div>
 
-        <!-- INPUT PESAN -->
-        <form onsubmit="handleSendMessage(event)" class="p-2.5 bg-slate-900 border-t border-slate-800 flex items-center space-x-2 shrink-0">
-          <button type="button" onclick="toggleAttachDrawer()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-base flex items-center justify-center cursor-pointer">+</button>
-          <input id="chat-input" type="text" placeholder="Ketik pesan terenkripsi..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500" />
-          <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs cursor-pointer">➤</button>
+        <!-- INPUT PESAN + VOICE NOTE -->
+        <form onsubmit="handleSendMessage(event)" class="p-2 bg-slate-900 border-t border-slate-800 flex items-center space-x-1.5 shrink-0">
+          <button type="button" onclick="toggleAttachDrawer()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-base flex items-center justify-center shrink-0 cursor-pointer">+</button>
+          <button id="btn-voice-note" type="button" onclick="toggleVoiceNoteRecord()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center justify-center shrink-0 cursor-pointer">🎙️</button>
+          <input id="chat-input" type="text" placeholder="Ketik pesan..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 min-w-0" />
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shrink-0 cursor-pointer">➤</button>
         </form>
       </div>
 
     </main>
 
-    <!-- BILAH NAVIGASI BAWAH (DIPERBESAR & RAPI) -->
+    <!-- BILAH NAVIGASI BAWAH -->
     <nav class="bg-slate-900 border-t border-slate-800 px-2 py-2 grid grid-cols-5 gap-1 shrink-0">
       <button type="button" data-tab="chats" onclick="switchTab('chats')" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-emerald-400 cursor-pointer">
         <span class="text-lg leading-none">💬</span>
@@ -263,7 +335,7 @@
 
   <!-- MODAL 2: BUAT GRUP BARU (+ GRUP) -->
   <div id="new-group-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-extrabold text-white">👥 Buat Grup Obrolan Baru</h3>
         <button type="button" onclick="closeModal('new-group-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
@@ -271,18 +343,41 @@
       <form onsubmit="createNewGroup(event)" class="space-y-3">
         <div>
           <label class="block text-[11px] text-slate-400 mb-1">Nama Grup *</label>
-          <input id="new-group-name" type="text" required placeholder="Contoh: Tim Bisnis PingMe" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white" />
+          <input id="new-group-name" type="text" required placeholder="Contoh: Tim Bisnis PingMe" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Logo Grup (Opsional)</label>
+          <input id="new-group-logo" type="file" accept="image/*" class="text-xs text-slate-300" />
         </div>
         <div>
           <label class="block text-[11px] text-slate-400 mb-1">Pilih Anggota dari Kontak PIN</label>
-          <div id="group-member-checkboxes" class="max-h-36 overflow-y-auto space-y-1.5 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs"></div>
+          <div id="group-member-checkboxes" class="max-h-32 overflow-y-auto space-y-1 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs"></div>
         </div>
         <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">🚀 Buat Grup Sekarang</button>
       </form>
     </div>
   </div>
 
-  <!-- MODAL 3: QR PIN SAYA -->
+  <!-- MODAL 3: KELOLA GRUP -->
+  <div id="group-manage-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-white">👥 Kelola Anggota & Logo Grup</h3>
+        <button type="button" onclick="closeModal('group-manage-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-2 text-xs">
+        <label class="block text-[11px] text-slate-400">Ganti Logo Grup</label>
+        <input type="file" accept="image/*" onchange="updateGroupLogo(event)" class="text-xs text-slate-300" />
+        <div class="flex space-x-1.5 pt-1">
+          <input id="add-member-pin-input" type="text" placeholder="Tambah PIN Anggota..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+          <button type="button" onclick="addMemberToActiveGroup()" class="bg-emerald-500 text-slate-950 font-extrabold px-3 py-2 rounded-xl cursor-pointer">+ Tambah</button>
+        </div>
+        <div id="active-group-members-list" class="max-h-36 overflow-y-auto space-y-1.5 bg-slate-950 p-2.5 rounded-xl border border-slate-800"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: QR PIN SAYA -->
   <div id="qr-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-xs p-5 text-center space-y-3">
       <h3 class="text-sm font-extrabold text-white">Identitas QR PIN Anda</h3>
@@ -292,7 +387,7 @@
     </div>
   </div>
 
-  <!-- MODAL 4: BUAT STATUS 24 JAM -->
+  <!-- MODAL 5: BUAT STATUS 24 JAM -->
   <div id="status-creator-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -310,12 +405,12 @@
     </div>
   </div>
 
-  <!-- MODAL 5: VIEWER STATUS -->
+  <!-- MODAL 6: VIEWER STATUS -->
   <div id="status-viewer-modal" class="hidden fixed inset-0 bg-black/95 z-50 flex-col justify-between p-5">
     <div class="flex items-center justify-between">
       <div>
         <div id="viewer-status-author" class="text-sm font-extrabold text-white">Nama</div>
-        <div id="viewer-status-time" class="text-[11px] text-slate-400">Baru saja</div>
+        <div id="viewer-status-time" class="text-[11px] text-slate-400">Aktif 24 Jam</div>
       </div>
       <button type="button" onclick="closeModal('status-viewer-modal')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">✕ Tutup</button>
     </div>
@@ -329,7 +424,47 @@
     </form>
   </div>
 
-  <!-- MODAL 6: ASISTEN AI PINGME -->
+  <!-- MODAL 7: IMAGE LIGHTBOX VIEWER -->
+  <div id="image-viewer-modal" class="hidden fixed inset-0 bg-black/95 z-[60] flex-col justify-between p-4">
+    <div class="flex items-center justify-between">
+      <span class="text-xs font-bold text-slate-300">Pratinjau Gambar</span>
+      <div class="flex space-x-2">
+        <a id="lightbox-download-btn" href="#" download="PingMe-Image.png" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs">⬇ Simpan Gambar</a>
+        <button type="button" onclick="closeModal('image-viewer-modal')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white font-bold text-xs cursor-pointer">✕ Tutup</button>
+      </div>
+    </div>
+    <img id="lightbox-img" src="" class="max-h-[82vh] max-w-full mx-auto my-auto rounded-xl object-contain" />
+  </div>
+
+  <!-- MODAL 8: KAMERA LANGSUNG -->
+  <div id="live-camera-modal" class="hidden fixed inset-0 bg-black/95 z-50 flex-col justify-between p-4">
+    <div class="flex items-center justify-between">
+      <span class="text-xs font-extrabold text-white">📸 Kamera Langsung PingMe</span>
+      <button type="button" onclick="closeLiveCameraModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">✕ Tutup</button>
+    </div>
+    <video id="live-cam-video" autoplay playsinline class="w-full max-h-[65vh] rounded-2xl bg-black object-cover my-auto"></video>
+    <button type="button" onclick="captureAndSendLivePhoto()" class="w-full bg-emerald-500 text-slate-950 font-black text-sm py-3 rounded-2xl cursor-pointer">📸 Jepret & Kirim Foto</button>
+  </div>
+
+  <!-- MODAL 9: VOICE & VIDEO CALL -->
+  <div id="call-modal" class="hidden fixed inset-0 bg-slate-950/95 z-50 flex-col justify-between p-6 text-center">
+    <div class="space-y-1 pt-4">
+      <div id="call-mode-badge" class="text-[11px] font-bold text-emerald-400 uppercase tracking-widest">VOICE CALL TERENKRIPSI</div>
+      <h3 id="call-peer-name" class="text-lg font-black text-white">Lawan Bicara</h3>
+      <p id="call-status-text" class="text-xs text-slate-400">Menghubungkan...</p>
+    </div>
+    <div class="relative w-full max-w-xs mx-auto h-64 bg-slate-900 rounded-3xl border border-slate-800 overflow-hidden flex items-center justify-center">
+      <video id="call-remote-video" autoplay playsinline class="w-full h-full object-cover"></video>
+      <video id="call-local-video" autoplay playsinline muted class="w-24 h-32 object-cover rounded-2xl border-2 border-emerald-400 absolute bottom-3 right-3 bg-black"></video>
+      <audio id="call-remote-audio" autoplay playsinline></audio>
+    </div>
+    <div class="flex items-center justify-center space-x-3 pb-4">
+      <button id="btn-loudspeaker" type="button" onclick="toggleLoudspeaker()" class="px-3.5 py-2.5 rounded-2xl bg-slate-800 text-white text-xs font-bold cursor-pointer">🔊 Loudspeaker</button>
+      <button type="button" onclick="endActiveCall()" class="px-5 py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-black cursor-pointer">📵 Akhiri</button>
+    </div>
+  </div>
+
+  <!-- MODAL 10: ASISTEN AI PINGME -->
   <div id="ai-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-indigo-500/40 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -348,7 +483,7 @@
     </div>
   </div>
 
-  <!-- MODAL 7: TAMBAH PRODUK ETALASE -->
+  <!-- MODAL 11: TAMBAH PRODUK ETALASE -->
   <div id="new-product-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -365,36 +500,31 @@
     </div>
   </div>
 
-  <!-- MODAL 8: SEWA SPACE IKLAN -->
+  <!-- MODAL 12: SEWA SPACE IKLAN -->
   <div id="ad-rent-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3 max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-extrabold text-amber-400">📢 Sewa Space Iklan Etalase</h3>
         <button type="button" onclick="closeModal('ad-rent-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
-      <div id="ad-bank-accounts" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs space-y-1 text-slate-300">
-        <div>Rekening Admin Server:</div>
-        <div class="font-mono text-emerald-400 font-bold">Silakan cek di Panel Admin Server</div>
-      </div>
+      <div id="ad-rent-content" class="space-y-3 text-xs text-slate-300"></div>
       <button type="button" onclick="closeModal('ad-rent-modal')" class="w-full bg-slate-800 text-white text-xs font-bold py-2 rounded-xl cursor-pointer">Tutup</button>
     </div>
   </div>
 
-  <!-- MODAL 9: ADMIN SERVER -->
+  <!-- MODAL 13: ADMIN SERVER -->
   <div id="admin-server-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3 max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-extrabold text-white">⚙️ Panel Admin Server</h3>
         <button type="button" onclick="closeModal('admin-server-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
-      <div id="admin-server-body" class="text-xs text-slate-300 space-y-2">
-        <p>Kelola rekening pembayaran iklan & persetujuan slot Etalase.</p>
-      </div>
+      <div id="admin-server-content" class="space-y-3 text-xs text-slate-300"></div>
       <button type="button" onclick="closeModal('admin-server-modal')" class="w-full bg-slate-800 text-white text-xs font-bold py-2 rounded-xl cursor-pointer">Tutup</button>
     </div>
   </div>
 
-  <!-- MODAL 10: BUAT KANAL -->
+  <!-- MODAL 14: BUAT KANAL & BOT -->
   <div id="new-channel-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -409,24 +539,54 @@
     </div>
   </div>
 
-  <!-- TOAST NOTIFIKASI -->
-  <div id="toast-box" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[60] bg-emerald-500 text-slate-950 font-extrabold text-xs px-4 py-2 rounded-full shadow-lg"></div>
+  <div id="new-bot-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-indigo-300">🤖 Tambah Aturan Bot Otomatis</h3>
+        <button type="button" onclick="closeModal('new-bot-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
+      </div>
+      <form onsubmit="createBotRule(event)" class="space-y-2.5">
+        <input id="bot-keyword" type="text" required placeholder="Kata Kunci (mis: harga)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+        <textarea id="bot-reply" rows="2" required placeholder="Balasan otomatis bot..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
+        <button type="submit" class="w-full bg-indigo-500 text-white font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">Simpan Bot</button>
+      </form>
+    </div>
+  </div>
 
-  <!-- SKRIP INTI MANDIRI + MODUL PENDUKUNG -->
+  <!-- MODAL 15: PINDAH HP / PULIHKAN AKUN -->
+  <div id="recover-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-amber-400">📲 Pindah HP / Pulihkan Akun Lama</h3>
+        <button type="button" onclick="closeModal('recover-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
+      </div>
+      <form onsubmit="recoverExistingAccount(event)" class="space-y-2.5">
+        <input id="recover-pin-input" type="text" required placeholder="Masukkan PIN Lama (mis: QTXK-FSKN)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+        <textarea id="recover-seed-input" rows="2" required placeholder="Masukkan 12-Word Recovery Seed Anda..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
+        <button type="submit" class="w-full bg-amber-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">🔑 Pulihkan Akun & Data</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFIKASI -->
+  <div id="toast-box" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[70] bg-emerald-500 text-slate-950 font-extrabold text-xs px-4 py-2 rounded-full shadow-lg"></div>
+
+  <!-- SKRIP INTI TERPADU -->
   <script>
     window.state = JSON.parse(localStorage.getItem('pingme_state_v1') || 'null') || {
       myPin: 'H7FQ-W6MM',
       myName: 'CEO Fresh',
       myBio: 'Online di PingMe...',
       myPhoto: '',
+      adSlots: 1,
       contacts: [],
       groups: [],
       statuses: [],
       etalase: [],
-      channels: [
-        { id: 'ch-1', name: 'Info Resmi PingMe', desc: 'Pembaruan fitur & keamanan PIN', subs: 128 }
-      ],
+      channels: [{ id: 'ch-1', name: 'Info Resmi PingMe', desc: 'Pembaruan fitur & keamanan PIN', subs: 128 }],
+      bots: [{ keyword: 'halo', reply: 'Halo! Terima kasih telah menghubungi PIN saya.' }],
       vault: [],
+      tones: { msg: 'crystal', voice: 'classic', video: 'harmony' },
       activeChatId: null,
       replyTo: null
     };
@@ -471,28 +631,21 @@
     window.switchTab = function (tabName) {
       ['chats', 'etalase', 'kanal', 'brankas', 'privasi'].forEach(t => {
         const sec = document.getElementById('tab-' + t);
-        if (sec) {
-          sec.classList.add('hidden');
-          sec.classList.remove('flex');
-        }
+        if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); }
       });
       const activeSec = document.getElementById('tab-' + tabName);
-      if (activeSec) {
-        activeSec.classList.remove('hidden');
-        activeSec.classList.add('flex');
-      }
+      if (activeSec) { activeSec.classList.remove('hidden'); activeSec.classList.add('flex'); }
       document.querySelectorAll('.nav-btn').forEach(btn => {
-        if (btn.dataset.tab === tabName) {
-          btn.className = 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-emerald-400 cursor-pointer';
-        } else {
-          btn.className = 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer';
-        }
+        btn.className = btn.dataset.tab === tabName
+          ? 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-emerald-400 cursor-pointer'
+          : 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer';
       });
       if (tabName === 'privasi') {
-        const nIn = document.getElementById('profile-name-input');
-        const bIn = document.getElementById('profile-bio-input');
-        if (nIn) nIn.value = window.state.myName || '';
-        if (bIn) bIn.value = window.state.myBio || '';
+        document.getElementById('profile-name-input').value = window.state.myName || '';
+        document.getElementById('profile-bio-input').value = window.state.myBio || '';
+      }
+      if (tabName === 'etalase') {
+        document.getElementById('my-ad-slots').textContent = (window.state.adSlots || 1) + ' Slot Aktif';
       }
     };
 
@@ -507,18 +660,13 @@
     };
 
     window.renderHeader = function () {
-      const hName = document.getElementById('header-name');
-      const hPin = document.getElementById('header-pin');
+      document.getElementById('header-name').textContent = window.state.myName || 'CEO Fresh';
+      document.getElementById('header-pin').textContent = window.state.myPin || 'H7FQ-W6MM';
       const hAv = document.getElementById('header-avatar');
-      if (hName) hName.textContent = window.state.myName || 'CEO Fresh';
-      if (hPin) hPin.textContent = window.state.myPin || 'H7FQ-W6MM';
-      if (hAv) {
-        if (window.state.myPhoto) {
-          hAv.innerHTML = `<img src="${window.state.myPhoto}" class="w-full h-full object-cover rounded-2xl" />`;
-        } else {
-          const initials = (window.state.myName || 'PM').slice(0, 2).toUpperCase();
-          hAv.textContent = initials;
-        }
+      if (window.state.myPhoto) {
+        hAv.innerHTML = `<img src="${window.state.myPhoto}" class="w-full h-full object-cover" />`;
+      } else {
+        hAv.textContent = (window.state.myName || 'PM').slice(0, 2).toUpperCase();
       }
     };
 
@@ -556,7 +704,7 @@
         ...(window.state.contacts || []).map(c => ({ ...c, isGroup: false }))
       ].filter(item => !q || (item.name || '').toLowerCase().includes(q) || (item.pin || '').toLowerCase().includes(q));
 
-      if (items.length === 0) {
+      if (!items.length) {
         list.innerHTML = `
           <div class="text-center py-12 px-5 space-y-2">
             <div class="text-2xl">💬</div>
@@ -569,7 +717,7 @@
 
       list.innerHTML = items.map(item => {
         const id = item.isGroup ? item.id : item.pin;
-        const lastMsg = item.messages && item.messages.length ? item.messages[item.messages.length - 1].text : (item.isGroup ? 'Grup PIN aktif' : 'PIN: ' + item.pin);
+        const lastMsg = item.messages && item.messages.length ? (item.messages[item.messages.length - 1].text || '📎 Media') : (item.isGroup ? 'Grup PIN aktif' : 'PIN: ' + item.pin);
         const badge = item.unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px]">${item.unread}</span>` : '';
         return `
           <div onclick="openChatRoom('${id}', ${item.isGroup})" class="px-4 py-3 hover:bg-slate-800/60 flex items-center justify-between cursor-pointer transition">
@@ -593,9 +741,13 @@
 
     window.addNewContact = function (e) {
       e.preventDefault();
-      const pin = (document.getElementById('new-contact-pin')?.value || '').toUpperCase().trim();
-      const name = (document.getElementById('new-contact-name')?.value || '').trim();
-      if (!pin || !name) return;
+      const pinEl = document.getElementById('new-contact-pin');
+      const nameEl = document.getElementById('new-contact-name');
+      const pin = (pinEl?.value || '').toUpperCase().trim();
+      const name = (nameEl?.value || '').trim() || ('PIN ' + pin);
+      if (!pin) return;
+
+      if (!Array.isArray(window.state.contacts)) window.state.contacts = [];
       const exists = window.state.contacts.find(c => c.pin === pin);
       if (exists) {
         exists.name = name;
@@ -605,9 +757,9 @@
       saveState();
       renderChatList();
       closeModal('add-pin-modal');
-      document.getElementById('new-contact-pin').value = '';
-      document.getElementById('new-contact-name').value = '';
-      showToast('Kontak ' + name + ' (' + pin + ') ditambahkan!');
+      if (pinEl) pinEl.value = '';
+      if (nameEl) nameEl.value = '';
+      showToast('✅ Kontak ' + name + ' (' + pin + ') tersimpan!');
     };
 
     window.renderGroupMemberOptions = function () {
@@ -628,22 +780,33 @@
 
     window.createNewGroup = function (e) {
       e.preventDefault();
-      const name = (document.getElementById('new-group-name')?.value || '').trim();
+      const name = document.getElementById('new-group-name').value.trim();
       if (!name) return;
       const members = Array.from(document.querySelectorAll('.grp-member-chk:checked')).map(el => el.value);
-      const grp = {
-        id: 'GRP-' + Math.random().toString(36).slice(2, 7).toUpperCase(),
-        name,
-        members: [window.state.myPin, ...members],
-        unread: 0,
-        messages: [{ sender: 'Sistem', text: 'Grup "' + name + '" dibuat.', time: 'Baru saja', mine: false }]
+      const logoFile = document.getElementById('new-group-logo')?.files?.[0];
+      const finishCreate = (photoUrl) => {
+        const grp = {
+          id: 'GRP-' + Math.random().toString(36).slice(2, 7).toUpperCase(),
+          name,
+          photo: photoUrl || '',
+          members: [window.state.myPin, ...members],
+          unread: 0,
+          messages: [{ sender: 'Sistem', text: 'Grup "' + name + '" dibuat.', time: 'Baru saja', mine: false }]
+        };
+        window.state.groups.unshift(grp);
+        saveState();
+        renderChatList();
+        closeModal('new-group-modal');
+        document.getElementById('new-group-name').value = '';
+        showToast('Grup "' + name + '" berhasil dibuat!');
       };
-      window.state.groups.unshift(grp);
-      saveState();
-      renderChatList();
-      closeModal('new-group-modal');
-      document.getElementById('new-group-name').value = '';
-      showToast('Grup "' + name + '" berhasil dibuat!');
+      if (logoFile) {
+        const r = new FileReader();
+        r.onload = () => finishCreate(r.result);
+        r.readAsDataURL(logoFile);
+      } else {
+        finishCreate('');
+      }
     };
 
     window.openChatRoom = function (id, isGroup) {
@@ -659,7 +822,11 @@
 
       document.getElementById('room-title').textContent = item.name;
       document.getElementById('room-subtitle').textContent = isGroup ? (item.members?.length || 1) + ' Anggota' : 'PIN: ' + item.pin;
-      document.getElementById('room-avatar').textContent = isGroup ? '👥' : item.name.slice(0, 2).toUpperCase();
+      const rAv = document.getElementById('room-avatar');
+      rAv.innerHTML = item.photo ? `<img src="${item.photo}" class="w-full h-full object-cover" />` : (isGroup ? '👥' : item.name.slice(0, 2).toUpperCase());
+      const btnManage = document.getElementById('btn-manage-group');
+      if (btnManage) btnManage.classList.toggle('hidden', !isGroup);
+
       document.getElementById('chat-room-view').classList.remove('hidden');
       renderMessages();
     };
@@ -667,6 +834,46 @@
     window.closeChatRoom = function () {
       window.state.activeChatId = null;
       document.getElementById('chat-room-view').classList.add('hidden');
+    };
+
+    window.openGroupManageModal = function () {
+      const grp = window.state.groups.find(g => g.id === window.state.activeChatId);
+      if (!grp) return;
+      const list = document.getElementById('active-group-members-list');
+      list.innerHTML = (grp.members || []).map(m => `<div class="font-mono text-slate-300">• ${m}</div>`).join('');
+      openModal('group-manage-modal');
+    };
+
+    window.addMemberToActiveGroup = function () {
+      const grp = window.state.groups.find(g => g.id === window.state.activeChatId);
+      const pin = (document.getElementById('add-member-pin-input')?.value || '').toUpperCase().trim();
+      if (!grp || !pin) return;
+      if (!grp.members.includes(pin)) grp.members.push(pin);
+      saveState();
+      openGroupManageModal();
+      document.getElementById('add-member-pin-input').value = '';
+      showToast('Anggota ' + pin + ' ditambahkan ke grup!');
+    };
+
+    window.updateGroupLogo = function (e) {
+      const grp = window.state.groups.find(g => g.id === window.state.activeChatId);
+      const f = e.target?.files?.[0];
+      if (!grp || !f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        grp.photo = r.result;
+        saveState();
+        renderChatList();
+        openChatRoom(grp.id, true);
+        showToast('Logo grup diperbarui!');
+      };
+      r.readAsDataURL(f);
+    };
+
+    window.openImageLightbox = function (src) {
+      document.getElementById('lightbox-img').src = src;
+      document.getElementById('lightbox-download-btn').href = src;
+      openModal('image-viewer-modal');
     };
 
     window.renderMessages = function () {
@@ -682,9 +889,10 @@
           <div onclick="selectMsgAction(${idx})" class="max-w-[78%] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
             ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${m.replyText}</div>` : ''}
             ${!m.mine && window.state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${m.sender || 'Anggota'}</div>` : ''}
-            ${m.mediaUrl && m.mediaType === 'image' ? `<img src="${m.mediaUrl}" class="rounded-xl max-h-48 mb-1" />` : ''}
-            ${m.mediaUrl && m.mediaType === 'video' ? `<video src="${m.mediaUrl}" controls class="rounded-xl max-h-48 mb-1"></video>` : ''}
-            ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${m.mediaUrl}" download="${m.fileName || 'dokumen'}" class="block underline font-bold mb-1">📄 ${m.fileName || 'Unduh File'}</a>` : ''}
+            ${m.mediaUrl && m.mediaType === 'image' ? `<img src="${m.mediaUrl}" onclick="event.stopPropagation(); openImageLightbox('${m.mediaUrl}')" class="rounded-xl max-h-48 mb-1 cursor-zoom-in" />` : ''}
+            ${m.mediaUrl && m.mediaType === 'video' ? `<video src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="rounded-xl max-h-48 mb-1"></video>` : ''}
+            ${m.mediaUrl && m.mediaType === 'audio' ? `<audio src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="w-48 h-8 mb-1"></audio>` : ''}
+            ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${m.mediaUrl}" download="${m.fileName || 'dokumen'}" onclick="event.stopPropagation()" class="block underline font-bold mb-1">📄 Unduh ${m.fileName || 'Dokumen'}</a>` : ''}
             <div>${m.text || ''}</div>
             <div class="text-[9px] opacity-75 text-right mt-1">${m.time || ''} ${m.mine ? (m.status || '[D]') : ''}</div>
           </div>
@@ -698,7 +906,7 @@
         ? window.state.groups.find(g => g.id === window.state.activeChatId)
         : window.state.contacts.find(c => c.pin === window.state.activeChatId);
       if (!item || !item.messages[idx]) return;
-      window.state.replyTo = item.messages[idx].text || 'Media';
+      window.state.replyTo = item.messages[idx].text || item.messages[idx].fileName || 'Media';
       document.getElementById('reply-preview-text').textContent = '↩ Membalas: ' + window.state.replyTo;
       document.getElementById('reply-preview-bar').classList.remove('hidden');
       document.getElementById('chat-input').focus();
@@ -727,7 +935,7 @@
         replyText: window.state.replyTo || '',
         time: nowStr,
         mine: true,
-        status: '[D]'
+        status: navigator.onLine ? '[D]' : '✗ Gagal'
       });
 
       if (!window.state.activeIsGroup && window.PingMeCloud && typeof window.PingMeCloud.sendMessage === 'function') {
@@ -796,20 +1004,116 @@
       reader.readAsDataURL(file);
     };
 
+    window.openLiveCameraModal = async function () {
+      openModal('live-camera-modal');
+      try {
+        window._liveCamStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        document.getElementById('live-cam-video').srcObject = window._liveCamStream;
+      } catch (_) {
+        showToast('Izin kamera belum aktif.');
+      }
+    };
+
+    window.closeLiveCameraModal = function () {
+      if (window._liveCamStream) {
+        window._liveCamStream.getTracks().forEach(t => t.stop());
+        window._liveCamStream = null;
+      }
+      closeModal('live-camera-modal');
+    };
+
+    window.captureAndSendLivePhoto = function () {
+      const video = document.getElementById('live-cam-video');
+      if (!video || !video.videoWidth) return;
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth;
+      c.height = video.videoHeight;
+      c.getContext('2d').drawImage(video, 0, 0);
+      const dataUrl = c.toDataURL('image/jpeg', 0.85);
+      closeLiveCameraModal();
+
+      const item = window.state.activeIsGroup
+        ? window.state.groups.find(g => g.id === window.state.activeChatId)
+        : window.state.contacts.find(c => c.pin === window.state.activeChatId);
+      if (!item) return;
+      const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      item.messages.push({ sender: window.state.myName, text: '📸 Foto Kamera', mediaType: 'image', mediaUrl: dataUrl, time: nowStr, mine: true, status: '[D]' });
+      saveState();
+      renderMessages();
+      renderChatList();
+    };
+
+    window.toggleVoiceNoteRecord = async function () {
+      const btn = document.getElementById('btn-voice-note');
+      if (window._vnRecorder && window._vnRecorder.state === 'recording') {
+        window._vnRecorder.stop();
+        btn.classList.remove('bg-rose-600');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const chunks = [];
+        const rec = new MediaRecorder(stream);
+        window._vnRecorder = rec;
+        rec.ondataavailable = e => chunks.push(e.data);
+        rec.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(chunks, { type: 'audio/webm' });
+          const r = new FileReader();
+          r.onload = () => {
+            const item = window.state.activeIsGroup
+              ? window.state.groups.find(g => g.id === window.state.activeChatId)
+              : window.state.contacts.find(c => c.pin === window.state.activeChatId);
+            if (!item) return;
+            const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            item.messages.push({ sender: window.state.myName, text: '🎙️ Voice Note', mediaType: 'audio', mediaUrl: r.result, time: nowStr, mine: true, status: '[D]' });
+            saveState();
+            renderMessages();
+          };
+          r.readAsDataURL(blob);
+        };
+        rec.start();
+        btn.classList.add('bg-rose-600');
+        showToast('🎙️ Merekam suara... Tekan lagi untuk kirim.');
+      } catch (_) {
+        showToast('Izin mikrofon diperlukan untuk Voice Note.');
+      }
+    };
+
+    window.startCall = async function (mode) {
+      const item = window.state.contacts.find(c => c.pin === window.state.activeChatId);
+      document.getElementById('call-peer-name').textContent = item ? item.name : 'Kontak PIN';
+      document.getElementById('call-mode-badge').textContent = mode === 'video' ? 'VIDEO CALL TERENKRIPSI' : 'VOICE CALL TERENKRIPSI';
+      document.getElementById('call-status-text').textContent = 'Memanggil...';
+      openModal('call-modal');
+      try {
+        window._callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' });
+        if (mode === 'video') document.getElementById('call-local-video').srcObject = window._callStream;
+      } catch (_) {}
+    };
+
+    window.endActiveCall = function () {
+      if (window._callStream) {
+        window._callStream.getTracks().forEach(t => t.stop());
+        window._callStream = null;
+      }
+      closeModal('call-modal');
+      closeModal('floating-call-banner');
+    };
+
+    window.toggleLoudspeaker = function () {
+      const audio = document.getElementById('call-remote-audio');
+      if (audio) audio.volume = 1.0;
+      showToast('🔊 Loudspeaker Aktif (Volume Maksimal)');
+    };
+
     window.openStatusCreator = function () { openModal('status-creator-modal'); };
     window.publishStatus = function (e) {
       e.preventDefault();
       const text = (document.getElementById('status-text-input')?.value || '').trim();
       const file = document.getElementById('status-img-input')?.files?.[0];
       const pushIt = (imgUrl) => {
-        window.state.statuses.unshift({
-          author: window.state.myName,
-          pin: window.state.myPin,
-          text,
-          img: imgUrl || '',
-          ts: Date.now(),
-          seen: false
-        });
+        window.state.statuses.unshift({ author: window.state.myName, pin: window.state.myPin, text, img: imgUrl || '', ts: Date.now(), seen: false });
         saveState();
         renderStatusBar();
         closeModal('status-creator-modal');
@@ -820,9 +1124,7 @@
         const r = new FileReader();
         r.onload = () => pushIt(r.result);
         r.readAsDataURL(file);
-      } else {
-        pushIt('');
-      }
+      } else { pushIt(''); }
     };
 
     window.viewStatus = function (idx) {
@@ -835,12 +1137,7 @@
       document.getElementById('viewer-status-author').textContent = st.author;
       document.getElementById('viewer-status-text').textContent = st.text;
       const img = document.getElementById('viewer-status-img');
-      if (st.img) {
-        img.src = st.img;
-        img.classList.remove('hidden');
-      } else {
-        img.classList.add('hidden');
-      }
+      if (st.img) { img.src = st.img; img.classList.remove('hidden'); } else { img.classList.add('hidden'); }
       openModal('status-viewer-modal');
     };
 
@@ -853,11 +1150,32 @@
       showToast('Balasan status terkirim!');
     };
 
+    window.openNewProductModal = function () { openModal('new-product-modal'); };
+    window.publishProduct = function (e) {
+      e.preventDefault();
+      const title = document.getElementById('prod-title').value.trim();
+      const price = document.getElementById('prod-price').value.trim();
+      const desc = document.getElementById('prod-desc').value.trim();
+      const file = document.getElementById('prod-img').files?.[0];
+      const saveProd = (imgUrl) => {
+        window.state.etalase.unshift({ title, price, desc, img: imgUrl || '', sellerName: window.state.myName, sellerPin: window.state.myPin });
+        saveState();
+        renderEtalase();
+        closeModal('new-product-modal');
+        showToast('Produk tayang di Etalase!');
+      };
+      if (file) {
+        const r = new FileReader();
+        r.onload = () => saveProd(r.result);
+        r.readAsDataURL(file);
+      } else { saveProd(''); }
+    };
+
     window.renderEtalase = function () {
       const box = document.getElementById('etalase-list');
       if (!box) return;
       if (!window.state.etalase.length) {
-        box.innerHTML = '<div class="text-center text-xs text-slate-500 py-8">Belum ada produk di Etalase. Tekan <span class="text-emerald-400 font-bold">+ Jual</span> untuk menayangkan produk pertama Anda.</div>';
+        box.innerHTML = '<div class="text-center text-xs text-slate-500 py-8">Belum ada produk tayang. Sewa Space Iklan atau tekan <span class="text-emerald-400 font-bold">+ Jual</span> untuk memajang produk Anda.</div>';
         return;
       }
       box.innerHTML = window.state.etalase.map(p => `
@@ -873,29 +1191,17 @@
       `).join('');
     };
 
-    window.publishProduct = function (e) {
-      e.preventDefault();
-      const title = document.getElementById('prod-title').value.trim();
-      const price = document.getElementById('prod-price').value.trim();
-      const desc = document.getElementById('prod-desc').value.trim();
-      const file = document.getElementById('prod-img').files?.[0];
-      const saveProd = (imgUrl) => {
-        window.state.etalase.unshift({
-          title, price, desc, img: imgUrl || '',
-          sellerName: window.state.myName,
-          sellerPin: window.state.myPin
-        });
-        saveState();
-        renderEtalase();
-        closeModal('new-product-modal');
-        showToast('Produk tayang di Etalase!');
-      };
-      if (file) {
-        const r = new FileReader();
-        r.onload = () => saveProd(r.result);
-        r.readAsDataURL(file);
-      } else {
-        saveProd('');
+    window.openAdRentModal = function () {
+      openModal('ad-rent-modal');
+      if (window.AdminServer && typeof window.AdminServer.renderAdRentUI === 'function') {
+        window.AdminServer.renderAdRentUI();
+      }
+    };
+
+    window.openAdminServerModal = function () {
+      openModal('admin-server-modal');
+      if (window.AdminServer && typeof window.AdminServer.renderAdminUI === 'function') {
+        window.AdminServer.renderAdminUI();
       }
     };
 
@@ -922,6 +1228,34 @@
       renderChannels();
       closeModal('new-channel-modal');
       showToast('Kanal dibuat!');
+    };
+
+    window.renderBots = function () {
+      const box = document.getElementById('bot-list');
+      if (!box) return;
+      box.innerHTML = (window.state.bots || []).map((b, i) => `
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between">
+          <div><span class="font-mono text-indigo-300 font-bold">"${b.keyword}"</span> → <span class="text-slate-300">${b.reply}</span></div>
+          <button type="button" onclick="deleteBotRule(${i})" class="text-rose-400 font-bold cursor-pointer">✕</button>
+        </div>
+      `).join('');
+    };
+
+    window.createBotRule = function (e) {
+      e.preventDefault();
+      const keyword = document.getElementById('bot-keyword').value.trim().toLowerCase();
+      const reply = document.getElementById('bot-reply').value.trim();
+      window.state.bots.unshift({ keyword, reply });
+      saveState();
+      renderBots();
+      closeModal('new-bot-modal');
+      showToast('Aturan Bot disimpan!');
+    };
+
+    window.deleteBotRule = function (idx) {
+      window.state.bots.splice(idx, 1);
+      saveState();
+      renderBots();
     };
 
     window.renderVault = function () {
@@ -979,8 +1313,45 @@
       r.readAsDataURL(f);
     };
 
-    window.startCall = function (mode) {
-      showToast(mode === 'video' ? '📹 Memulai Video Call...' : '📞 Memanggil suara...');
+    window.saveNotificationTones = function () {
+      window.state.tones = {
+        msg: document.getElementById('tone-msg-select').value,
+        voice: document.getElementById('tone-voice-select').value,
+        video: document.getElementById('tone-video-select').value
+      };
+      saveState();
+      showToast('Pengaturan suara notifikasi disimpan!');
+    };
+
+    window.previewTone = function (type) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = type === 'msg' ? 880 : (type === 'voice' ? 520 : 660);
+        gain.gain.value = 0.2;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 300);
+      } catch (_) {}
+    };
+
+    window.requestSystemNotificationPermission = function () {
+      if ('Notification' in window) {
+        Notification.requestPermission().then(p => showToast('Status Notifikasi: ' + p));
+      }
+    };
+
+    window.copyRecoverySeed = function () {
+      const txt = document.getElementById('privacy-recovery-seed')?.textContent || '';
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('12-Word Seed disalin!');
     };
 
     window.askPingMeAI = function (e) {
@@ -992,9 +1363,9 @@
       box.innerHTML += `<div class="bg-slate-800 text-white p-2.5 rounded-xl ml-6">${q}</div>`;
       inp.value = '';
       setTimeout(() => {
-        box.innerHTML += `<div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl mr-6">Untuk PIN Anda (${window.state.myPin}), gunakan tombol <b>+ PIN</b> untuk menambah kontak, <b>+ Grup</b> untuk obrolan tim, atau tab <b>Etalase</b> untuk memasang iklan produk.</div>`;
+        box.innerHTML += `<div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl mr-6">Halo ${window.state.myName}! Untuk PIN Anda (${window.state.myPin}), gunakan <b>+ PIN</b> untuk menambah kontak lewat input manual atau Scan QR, dan tab <b>Etalase</b> untuk promosi produk.</div>`;
         box.scrollTop = box.scrollHeight;
-      }, 300);
+      }, 250);
     };
 
     window.renderAll = function () {
@@ -1003,6 +1374,7 @@
       renderChatList();
       renderEtalase();
       renderChannels();
+      renderBots();
       renderVault();
     };
 
@@ -1014,8 +1386,10 @@
     });
   </script>
 
-  <!-- MODUL EKSTERNAL PENDUKUNG -->
+  <!-- SELURUH MODUL EKSTERNAL ANDA -->
   <script src="supabase-sync.js"></script>
+  <script src="admin-server.js"></script>
+  <script src="pingme-ai.js"></script>
   <script src="identity-lock.js"></script>
   <script src="receipt-sync.js"></script>
   <script src="qr-pin.js"></script>
