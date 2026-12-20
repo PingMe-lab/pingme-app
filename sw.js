@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pingme-pwa-v7';
+const CACHE_NAME = 'pingme-pwa-v8';
 const ASSETS = [
   './',
   './index.html',
@@ -39,17 +39,18 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Menangani ketukan pada Notifikasi Sistem (Pesan / Call / Video Call saat aplikasi tertutup)
+// Menangani klik pada Banner Notifikasi Panggilan saat aplikasi tertutup/minimized
 self.addEventListener('notificationclick', (event) => {
+  const action = event.action || 'focus_call';
+  const notifData = event.notification.data || {};
   event.notification.close();
-  const action = event.action || 'open';
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
           client.focus();
-          client.postMessage({ type: 'PINGME_NOTIF_ACTION', action, data: event.notification.data || {} });
+          client.postMessage({ type: 'PINGME_NOTIF_ACTION', action, data: notifData });
           return;
         }
       }
