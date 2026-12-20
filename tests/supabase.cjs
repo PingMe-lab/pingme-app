@@ -39,7 +39,7 @@ async function confirm(email){
   }
   throw Error('Local confirmation email missing')
 }
-async function device(browser,email,signup){
+async function device(browser,email,signup,scanned){
   const ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}})
   await ctx.route('**/*',async route=>{
     const url=new URL(route.request().url())
@@ -72,9 +72,19 @@ async function device(browser,email,signup){
     }
   })
   const localPin=await p.locator('#header-pin').innerText()
-  await p.locator('[data-tab="privasi"]').click()
+  if(scanned) {
+    await p.evaluate(pin=>{openAddPinModal();applyScannedQrCode('PINGME:'+pin)},scanned)
+    assert.match(await p.locator('#account-status').textContent(),/QR terbaca/)
+  } else await p.locator('[data-tab="privasi"]').click()
   const form=p.locator('#account-form')
-  await form.locator('[name=email]').fill(email)
+  if(signup) {
+    await p.evaluate(address=>{
+      Object.defineProperty(navigator,'contacts',{value:{getProperties:async()=>['email'],select:async()=>[{email:[address]}]}})
+      prepareEmail()
+    },email)
+    await p.locator('#pick-email').click()
+    assert.equal(await form.locator('[name=email]').inputValue(),email)
+  } else await form.locator('[name=email]').fill(email)
   if(signup){
     await form.locator('[name=password]').fill(password)
     await form.locator('[value=signup]').click()
@@ -96,10 +106,13 @@ async function device(browser,email,signup){
   if (!signup) {
     await p.locator('#transfer-account').waitFor()
     assert.equal(await p.evaluate(async()=> (await client().from('pingme_inbox').select('id')).data.length),0)
+    await form.locator('[name=password]').fill('invalid-password-123')
+    await p.locator('#transfer-account').click()
+    await p.waitForFunction(()=>document.querySelector('#account-status').textContent.includes('belum dapat dipindahkan'))
     await form.locator('[name=password]').fill(password)
     await p.locator('#transfer-account').click()
   }
-  await p.waitForFunction(()=>/^[0-9]{6}$/.test(document.querySelector('#header-pin').textContent))
+  await p.waitForFunction(()=>/^[0-9]{6}$/.test(document.querySelector('#header-pin')?.textContent))
   const pin=await p.locator('#header-pin').innerText()
   return {p,pin,localPin}
 }
@@ -113,7 +126,10 @@ async function main(){
   const browser=await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling']})
   try{
     const a=await device(browser,'alice@example.com',true)
-    const b=await device(browser,'bob@example.com',true)
+    const b=await device(browser,'bob@example.com',true,a.pin)
+    assert.equal(await b.p.locator('#new-contact-pin').inputValue(),a.pin)
+    await b.p.evaluate(()=>closeModal('add-pin-modal'))
+    console.log('PASS email picker, QR before registration and PIN after sign-in')
     assert.notEqual(a.pin,b.pin)
     const A=a.p,B=b.p
     await A.evaluate(pin=>{

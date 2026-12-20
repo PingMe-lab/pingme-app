@@ -392,7 +392,7 @@
       </div>
       <input type="file" accept="image/*" onchange="updateGroupLogo(event)" class="text-xs text-slate-300" />
       <div class="flex space-x-1.5">
-        <input id="add-member-pin-input" type="text" placeholder="Tambah PIN Anggota..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+        <input id="add-member-pin-input" type="text" inputmode="numeric" placeholder="PIN anggota 6 angka" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
         <button type="button" onclick="addMemberToActiveGroup()" class="bg-emerald-500 text-slate-950 font-extrabold px-3 py-2 rounded-xl text-xs cursor-pointer">+ Tambah</button>
       </div>
       <div id="active-group-members-list" class="max-h-36 overflow-y-auto space-y-1 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs"></div>
@@ -679,6 +679,7 @@
       });
     }
     async function transferAccount(button) {
+      if (button.disabled) return;
       const status=document.getElementById('account-status');
       const form=document.getElementById('account-form');
       if (!form.reportValidity()) return;
@@ -1124,7 +1125,7 @@
       const contact = state.contacts.find(c => c.pin === pin || c.contactPin === pin);
       if (contact) {
         closeModal('add-pin-modal');
-        openChatRoom(pin,false);
+        openChatRoom(contact.pin,false);
         return true;
       }
       document.getElementById('new-contact-pin').value = pin;
@@ -1284,7 +1285,7 @@
         return showAccountLogin();
       }
       const ex = state.contacts.find(c => c.pin === pin);
-      if (ex) ex.name = name;
+      if (ex) {ex.name = name; if (contactPin) ex.contactPin=contactPin;}
       else state.contacts.unshift({ pin, contactPin, name, photo: '', unread: 0, messages: [] });
       saveState();
       renderChatList();
@@ -1734,14 +1735,22 @@
     function openGroupManageModal() {
       const grp = state.groups.find(g => g.id === state.activeChatId);
       if (!grp) return;
-      document.getElementById('active-group-members-list').innerHTML = (grp.members || []).map(m => `<div class="font-mono text-slate-300">• ${m}</div>`).join('');
+      document.getElementById('active-group-members-list').innerHTML = (grp.members || []).map(m => `<div class="font-mono text-slate-300">• ${escapeText(m===state.myPin ? myNumber() : (grp.numbers?.[m] || labelPin(state.contacts.find(c=>c.pin===m) || {pin:m})))}</div>`).join('');
       openModal('group-manage-modal');
     }
 
-    function addMemberToActiveGroup() {
+    async function addMemberToActiveGroup() {
       const grp = state.groups.find(g => g.id === state.activeChatId);
-      const pin = document.getElementById('add-member-pin-input').value.toUpperCase().trim();
+      let pin = document.getElementById('add-member-pin-input').value.toUpperCase().trim();
       if (!grp || !pin) return;
+      if (account) {
+        try {
+          const data=await resolveContact(pin);
+          pin=data.pin;
+          grp.numbers ??= {};
+          grp.numbers[pin]=data.contact_pin;
+        } catch (_) { return showToast('PIN anggota belum ditemukan.'); }
+      }
       if (!grp.members.includes(pin)) grp.members.push(pin);
       saveState();
       openGroupManageModal();
@@ -2028,7 +2037,7 @@
             document.getElementById('account-status').textContent='Akun sudah terhubung ke perangkat lain. Verifikasi ulang dengan kata sandi untuk mengeluarkan perangkat lama. Riwayat lokal tetap di perangkat asal.';
             return;
           }
-          document.getElementById('account-status').textContent = 'PIN terverifikasi belum dapat dimuat. Periksa koneksi dan konfirmasi email. Masuk kembali atau kembali ke PIN lokal.';
+          document.getElementById('account-status').textContent = 'PIN terverifikasi belum dapat dimuat. Periksa koneksi dan konfirmasi email. Silakan masuk kembali.';
           return;
         }
         shell.inert = false;
