@@ -1,5 +1,5 @@
 // ============================================================
-// MODUL IDENTITAS PERMANEN: 1 HP = 1 PIN & PINDAH PERANGKAT
+// MODUL IDENTITAS PERMANEN: 1 HP = 1 PIN & ANTI-RESET REFRESH
 // (identity-lock.js)
 // ============================================================
 window.PingMeIdentity = {
@@ -40,7 +40,7 @@ window.PingMeIdentity = {
         this.DEVICE_HASH = 'DEV_' + Math.abs(h).toString(16).toUpperCase();
       }
     } catch (_) {
-      this.DEVICE_HASH = 'DEV_FALLBACK_' + Date.now();
+      this.DEVICE_HASH = 'DEV_FIXED_LOCAL';
     }
     return this.DEVICE_HASH;
   },
@@ -64,10 +64,107 @@ window.PingMeIdentity = {
     ];
     const picked = [];
     for (let i = 0; i < 12; i++) {
-      const idx = Math.floor(Math.random() * words.length);
-      picked.push(words[idx]);
+      picked.push(words[Math.floor(Math.random() * words.length)]);
     }
     return picked.join(' ');
+  },
+
+  // Cari identitas yang sudah tersimpan di semua kemungkinan kunci localStorage
+  readSavedIdentity() {
+    const keysToCheck = [
+      'pingme_permanent_identity',
+      'pingme_state_v1',
+      'pingme_state',
+      'pingme_user_profile'
+    ];
+    for (const k of keysToCheck) {
+      try {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        const obj = JSON.parse(raw);
+        const pin = obj.myPin || obj.pin;
+        const name = obj.myName || obj.name;
+        if (pin && name && !String(pin).includes('----')) {
+          return {
+            pin: String(pin).toUpperCase().trim(),
+            name: String(name).trim(),
+            bio: obj.myBio || obj.bio || 'Online di PingMe...',
+            photo: obj.myPhoto || obj.photo || ''
+          };
+        }
+      } catch (_) {}
+    }
+
+    // Pemindaian seluruh localStorage bila kunci memakai nama lain
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.toLowerCase().includes('pingme')) continue;
+        const obj = JSON.parse(localStorage.getItem(key) || '{}');
+        const pin = obj.myPin || obj.pin;
+        const name = obj.myName || obj.name;
+        if (pin && name && !String(pin).includes('----')) {
+          return {
+            pin: String(pin).toUpperCase().trim(),
+            name: String(name).trim(),
+            bio: obj.myBio || obj.bio || 'Online di PingMe...',
+            photo: obj.myPhoto || obj.photo || ''
+          };
+        }
+      }
+    } catch (_) {}
+
+    return null;
+  },
+
+  persistPermanentIdentity(data) {
+    try {
+      localStorage.setItem('pingme_permanent_identity', JSON.stringify(data));
+      const existingState = JSON.parse(localStorage.getItem('pingme_state_v1') || '{}');
+      existingState.myPin = data.pin;
+      existingState.myName = data.name;
+      existingState.myBio = data.bio || existingState.myBio || 'Online di PingMe...';
+      if (data.photo) existingState.myPhoto = data.photo;
+      localStorage.setItem('pingme_state_v1', JSON.stringify(existingState));
+    } catch (_) {}
+  },
+
+  hideOnboardingImmediately() {
+    const modal = document.getElementById('onboarding-modal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.style.display = 'none';
+    }
+  },
+
+  applyIdentityToApp(saved) {
+    if (!saved || !saved.pin) return;
+    this.hideOnboardingImmediately();
+    this.persistPermanentIdentity(saved);
+
+    if (window.state) {
+      window.state.myPin = saved.pin;
+      window.state.myName = saved.name;
+      window.state.myBio = saved.bio || 'Online di PingMe...';
+      if (saved.photo) window.state.myPhoto = saved.photo;
+      if (typeof window.saveState === 'function') {
+        try { window.saveState(); } catch (_) {}
+      }
+      if (typeof window.renderAll === 'function') {
+        try { window.renderAll(); } catch (_) {}
+      }
+    }
+
+    const hName = document.getElementById('header-name');
+    const hPin = document.getElementById('header-pin');
+    if (hName) hName.textContent = saved.name;
+    if (hPin) hPin.textContent = saved.pin;
+
+    if (!localStorage.getItem('pingme_recovery_seed')) {
+      localStorage.setItem('pingme_recovery_seed', this.generateSeedPhrase());
+    }
+    const seedBox = document.getElementById('privacy-recovery-seed');
+    if (seedBox) seedBox.textContent = localStorage.getItem('pingme_recovery_seed');
   },
 
   async init() {
@@ -80,41 +177,19 @@ window.PingMeIdentity = {
     if (previewEl) previewEl.textContent = derivedPin;
     if (statusEl) statusEl.textContent = '✓ Perangkat terkunci ke PIN permanen ini.';
 
-    // 1. Cek apakah akun sudah tersimpan di memori perangkat (localStorage)
-    const savedRaw = localStorage.getItem('pingme_state_v1') || localStorage.getItem('pingme_user_profile');
-    if (savedRaw) {
-      try {
-        const parsed = JSON.parse(savedRaw);
-        const existingPin = parsed.myPin || parsed.pin;
-        const existingName = parsed.myName || parsed.name;
-        if (existingPin && existingName) {
-          const modal = document.getElementById('onboarding-modal');
-          if (modal) {
-            modal.classList.add('hidden');
-            modal.style.display = 'none';
-          }
-          if (!localStorage.getItem('pingme_recovery_seed')) {
-            localStorage.setItem('pingme_recovery_seed', this.generateSeedPhrase());
-          }
-          const seedBox = document.getElementById('privacy-recovery-seed');
-          if (seedBox) seedBox.textContent = localStorage.getItem('pingme_recovery_seed');
-          return;
-        }
-      } catch (_) {}
+    // 1. Cek langsung memori lokal — jika sudah pernah daftar, JANGAN PERNAH tampilkan onboarding lagi
+    const saved = this.readSavedIdentity();
+    if (saved) {
+      this.applyIdentityToApp(saved);
+      return;
     }
 
-    // 2. Jika localStorage kosong (misal buka di browser lain pada HP yang sama), cek ke Cloud
+    // 2. Jika localStorage bersih (misal buka di browser lain di HP sama), cek Supabase Cloud
     if (window.PingMeCloud && typeof window.PingMeCloud.findIdentityByDeviceHash === 'function') {
       try {
         const cloudAcc = await window.PingMeCloud.findIdentityByDeviceHash(hash);
         if (cloudAcc && cloudAcc.pin) {
           this.applyRecoveredState(cloudAcc);
-          const modal = document.getElementById('onboarding-modal');
-          if (modal) {
-            modal.classList.add('hidden');
-            modal.style.display = 'none';
-          }
-          if (window.showToast) window.showToast('Akun PIN perangkat dipulihkan otomatis: ' + cloudAcc.pin);
           return;
         }
       } catch (_) {}
@@ -125,26 +200,45 @@ window.PingMeIdentity = {
     let backup = {};
     try { backup = JSON.parse(acc.backup_json || '{}'); } catch (_) {}
 
+    const idData = {
+      pin: acc.pin,
+      name: acc.display_name || 'PingMe User',
+      bio: acc.bio || 'Online di PingMe...',
+      photo: acc.photo_url || ''
+    };
+    this.persistPermanentIdentity(idData);
+
     if (window.state) {
-      window.state.myPin = acc.pin;
-      window.state.myName = acc.display_name || 'PingMe User';
-      window.state.myBio = acc.bio || 'Online di PingMe...';
-      if (acc.photo_url) window.state.myPhoto = acc.photo_url;
+      window.state.myPin = idData.pin;
+      window.state.myName = idData.name;
+      window.state.myBio = idData.bio;
+      if (idData.photo) window.state.myPhoto = idData.photo;
       if (Array.isArray(backup.contacts)) window.state.contacts = backup.contacts;
       if (Array.isArray(backup.groups)) window.state.groups = backup.groups;
       if (typeof window.saveState === 'function') window.saveState();
       if (typeof window.renderAll === 'function') window.renderAll();
     }
 
+    this.hideOnboardingImmediately();
     localStorage.setItem('pingme_recovery_seed', acc.recovery_seed || this.generateSeedPhrase());
+
     const hName = document.getElementById('header-name');
     const hPin = document.getElementById('header-pin');
-    if (hName) hName.textContent = acc.display_name || 'PingMe User';
-    if (hPin) hPin.textContent = acc.pin;
+    const seedBox = document.getElementById('privacy-recovery-seed');
+    if (hName) hName.textContent = idData.name;
+    if (hPin) hPin.textContent = idData.pin;
+    if (seedBox) seedBox.textContent = localStorage.getItem('pingme_recovery_seed');
   }
 };
 
-// Switch Tab Daftar vs Pindah HP Lama
+// Jalankan pengecekan identitas secepat mungkin sebelum render selesai
+(function immediateBootCheck() {
+  const saved = window.PingMeIdentity.readSavedIdentity();
+  if (saved) {
+    window.PingMeIdentity.hideOnboardingImmediately();
+  }
+})();
+
 window.switchOnboardMode = function (mode) {
   const formNew = document.getElementById('onboard-form-new');
   const formRec = document.getElementById('onboard-form-recover');
@@ -165,62 +259,41 @@ window.switchOnboardMode = function (mode) {
   }
 };
 
-// Pastikan tombol 'Aktifkan PIN & Masuk ke PingMe' langsung menutup layar awal dan menyimpan akun
-(function hookOnboardingSubmit() {
-  const origComplete = window.completeOnboarding;
-  window.completeOnboarding = async function (e) {
-    if (e && e.preventDefault) e.preventDefault();
-    const nameInput = document.getElementById('onboard-name');
-    const bioInput = document.getElementById('onboard-bio');
-    const nameVal = (nameInput?.value || '').trim();
-    if (!nameVal) return;
+window.completeOnboarding = async function (e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const nameVal = (document.getElementById('onboard-name')?.value || '').trim();
+  if (!nameVal) return;
 
-    const pin = window.PingMeIdentity.GENERATED_PIN || window.PingMeIdentity.derivePinFromHash(await window.PingMeIdentity.computeDeviceHash());
-    const bioVal = (bioInput?.value || '').trim() || 'Online di PingMe...';
-    const seed = localStorage.getItem('pingme_recovery_seed') || window.PingMeIdentity.generateSeedPhrase();
-    localStorage.setItem('pingme_recovery_seed', seed);
+  const hash = await window.PingMeIdentity.computeDeviceHash();
+  const pin = window.PingMeIdentity.GENERATED_PIN || window.PingMeIdentity.derivePinFromHash(hash);
+  const bioVal = (document.getElementById('onboard-bio')?.value || '').trim() || 'Online di PingMe...';
+  const seed = localStorage.getItem('pingme_recovery_seed') || window.PingMeIdentity.generateSeedPhrase();
+  localStorage.setItem('pingme_recovery_seed', seed);
 
-    if (window.state) {
-      window.state.myPin = pin;
-      window.state.myName = nameVal;
-      window.state.myBio = bioVal;
-      if (typeof window.saveState === 'function') window.saveState();
-      if (typeof window.renderAll === 'function') window.renderAll();
-    } else if (typeof origComplete === 'function') {
-      origComplete(e);
-    }
-
-    const hName = document.getElementById('header-name');
-    const hPin = document.getElementById('header-pin');
-    const seedBox = document.getElementById('privacy-recovery-seed');
-    if (hName) hName.textContent = nameVal;
-    if (hPin) hPin.textContent = pin;
-    if (seedBox) seedBox.textContent = seed;
-
-    const modal = document.getElementById('onboarding-modal');
-    if (modal) {
-      modal.classList.add('hidden');
-      modal.style.display = 'none';
-    }
-
-    if (window.PingMeCloud && typeof window.PingMeCloud.registerPinIdentity === 'function') {
-      window.PingMeCloud.registerPinIdentity({
-        pin,
-        device_hash: window.PingMeIdentity.DEVICE_HASH,
-        display_name: nameVal,
-        photo_url: (window.state && window.state.myPhoto) || '',
-        bio: bioVal,
-        recovery_seed: seed,
-        backup_json: JSON.stringify({
-          contacts: (window.state && window.state.contacts) || [],
-          groups: (window.state && window.state.groups) || []
-        })
-      }).catch(() => {});
-    }
+  const idData = {
+    pin,
+    name: nameVal,
+    bio: bioVal,
+    photo: (window.state && window.state.myPhoto) || ''
   };
-})();
+  window.PingMeIdentity.applyIdentityToApp(idData);
 
-// Pulihkan akun saat pindah HP baru
+  if (window.PingMeCloud && typeof window.PingMeCloud.registerPinIdentity === 'function') {
+    window.PingMeCloud.registerPinIdentity({
+      pin,
+      device_hash: hash,
+      display_name: nameVal,
+      photo_url: idData.photo,
+      bio: bioVal,
+      recovery_seed: seed,
+      backup_json: JSON.stringify({
+        contacts: (window.state && window.state.contacts) || [],
+        groups: (window.state && window.state.groups) || []
+      })
+    }).catch(() => {});
+  }
+};
+
 window.recoverExistingAccount = async function (e) {
   if (e && e.preventDefault) e.preventDefault();
   const pin = (document.getElementById('recover-pin-input')?.value || '').trim().toUpperCase();
@@ -236,11 +309,6 @@ window.recoverExistingAccount = async function (e) {
       const acc = await window.PingMeCloud.recoverPinIdentity(pin, seed, hash);
       if (acc && acc.pin) {
         window.PingMeIdentity.applyRecoveredState(acc);
-        const modal = document.getElementById('onboarding-modal');
-        if (modal) {
-          modal.classList.add('hidden');
-          modal.style.display = 'none';
-        }
         if (window.showToast) window.showToast('✅ Akun berhasil dipindahkan ke perangkat ini!');
         return;
       }
@@ -254,22 +322,25 @@ window.recoverExistingAccount = async function (e) {
 };
 
 window.syncAccountNowToCloud = async function () {
-  if (!window.state || !window.state.myPin) return;
+  const saved = window.PingMeIdentity.readSavedIdentity();
+  const pin = (window.state && window.state.myPin) || (saved && saved.pin);
+  if (!pin) return;
+
   const seed = localStorage.getItem('pingme_recovery_seed') || window.PingMeIdentity.generateSeedPhrase();
   localStorage.setItem('pingme_recovery_seed', seed);
   const hash = await window.PingMeIdentity.computeDeviceHash();
 
   if (window.PingMeCloud && typeof window.PingMeCloud.syncFullAccountToCloud === 'function') {
     await window.PingMeCloud.syncFullAccountToCloud({
-      pin: window.state.myPin,
+      pin,
       device_hash: hash,
-      display_name: window.state.myName,
-      photo_url: window.state.myPhoto || '',
-      bio: window.state.myBio || '',
+      display_name: (window.state && window.state.myName) || saved?.name || 'PingMe User',
+      photo_url: (window.state && window.state.myPhoto) || saved?.photo || '',
+      bio: (window.state && window.state.myBio) || saved?.bio || '',
       recovery_seed: seed,
       backup_json: JSON.stringify({
-        contacts: window.state.contacts || [],
-        groups: window.state.groups || []
+        contacts: (window.state && window.state.contacts) || [],
+        groups: (window.state && window.state.groups) || []
       })
     });
     if (window.showToast) window.showToast('☁️ Akun & kontak berhasil dicadangkan ke Cloud!');
@@ -290,4 +361,8 @@ window.copyRecoverySeed = function () {
 
 window.addEventListener('DOMContentLoaded', () => {
   window.PingMeIdentity.init();
+});
+window.addEventListener('load', () => {
+  const saved = window.PingMeIdentity.readSavedIdentity();
+  if (saved) window.PingMeIdentity.applyIdentityToApp(saved);
 });
