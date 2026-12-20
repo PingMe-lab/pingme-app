@@ -201,6 +201,10 @@ window.applyRemoteProfile = function(senderPin, senderName, photoDataUrl) {
     if (photoDataUrl && photoDataUrl.startsWith('data:image')) {
       c.photo = photoDataUrl;
     }
+    if (state.activeChatId === c.id) {
+      document.getElementById('room-name').textContent = c.name;
+      updateRoomHeaderAvatar(c);
+    }
   }
   // Perbarui juga foto profil anggota di dalam semua grup
   state.chats.filter(g => g.type === 'group' && Array.isArray(g.members)).forEach(g => {
@@ -613,7 +617,6 @@ window.receiveRemoteGroupMessage = function(senderPin, payloadJson) {
     }
     if (grp.blocked) return;
 
-    // Simpan/perbarui foto profil anggota pengirim di dalam data grup
     if (data.senderPhoto && Array.isArray(grp.members)) {
       const mem = grp.members.find(m => m.pin === senderPin);
       if (mem) {
@@ -776,25 +779,38 @@ function renderMessages() {
     } else if (m.deleted) {
       row.innerHTML = `<span class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-500 italic text-xs">🚫 Pesan dihapus</span>`;
     } else {
-      const isGroupIncoming = c.type === 'group' && !me;
-      let groupAvatarHtml = '';
-      if (isGroupIncoming) {
-        const sPhoto = resolveGroupSenderPhoto(c, m);
-        const initials = (m.senderName || 'AG').slice(0, 2).toUpperCase();
-        groupAvatarHtml = `
-          <div class="w-7 h-7 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-[10px] text-white shrink-0 overflow-hidden shadow">
-            ${sPhoto ? `<img src="${sPhoto}" class="w-full h-full object-cover" />` : initials}
-          </div>
-        `;
+      let incomingAvatarHtml = '';
+      if (!me) {
+        if (c.type === 'group') {
+          const sPhoto = resolveGroupSenderPhoto(c, m);
+          const initials = (m.senderName || 'AG').slice(0, 2).toUpperCase();
+          incomingAvatarHtml = `
+            <div class="w-7 h-7 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-[10px] text-white shrink-0 overflow-hidden shadow">
+              ${sPhoto ? `<img src="${sPhoto}" class="w-full h-full object-cover" />` : initials}
+            </div>
+          `;
+        } else {
+          // Chat pribadi: tampilkan foto profil atau inisial kontak lawan bicara
+          const dPhoto = c.photo;
+          const dInitials = (c.avatar || c.name || 'PM').slice(0, 2).toUpperCase();
+          incomingAvatarHtml = `
+            <div class="w-7 h-7 rounded-xl ${c.color || 'bg-emerald-600'} flex items-center justify-center font-bold text-[10px] text-white shrink-0 overflow-hidden shadow">
+              ${dPhoto ? `<img src="${dPhoto}" class="w-full h-full object-cover" />` : dInitials}
+            </div>
+          `;
+        }
       }
 
-      const senderTag = isGroupIncoming ? `<div class="text-[10px] font-bold text-amber-300 mb-0.5">${m.senderName || 'Anggota'}</div>` : '';
+      const senderTag = !me
+        ? `<div class="text-[10px] font-bold ${c.type === 'group' ? 'text-amber-300' : 'text-emerald-300'} mb-0.5">${c.type === 'group' ? (m.senderName || 'Anggota') : c.name}</div>`
+        : '';
+
       let extra = m.extraHtml || '';
       if (extra.includes('<img') && !extra.includes('downloadChatImage') && !extra.includes('Mengomentari Status')) {
         extra += `<button onclick="downloadChatImage(this, 'PingMe-Img-${m.id}.jpg')" class="mt-1.5 w-full bg-black/30 hover:bg-black/50 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1">⬇ Simpan Gambar</button>`;
       }
       row.innerHTML = `
-        ${groupAvatarHtml}
+        ${incomingAvatarHtml}
         <div class="relative group max-w-[78%] px-3 py-2 rounded-2xl text-xs ${me ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
           <button onclick="toggleMsgMenu('${m.id}')" class="float-right ml-2 text-[10px] opacity-75 hover:opacity-100 font-bold">▾</button>
           ${senderTag}
