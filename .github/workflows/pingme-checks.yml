@@ -32,7 +32,7 @@ jobs:
             $$select (auth.jwt()->>'sub')::uuid$$;
           grant usage on schema auth to anon, authenticated;
           SQL
-          sudo -u postgres psql -X -v ON_ERROR_STOP=1 pingme_test < supabase/migrations/20261220140000_verified_inbox.sql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 pingme_test < supabase/migrations/20261220131246_verified_inbox.sql
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 pingme_test < tests/verified-rls.sql
       - name: Verify bidirectional WebRTC in Chrome
         run: |
