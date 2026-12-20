@@ -34,6 +34,8 @@ async function device(browser,pin) {
         getSession:async()=>({data:{session:{user,access_token:'fake-'+pin}}})},
       from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{pin}})})})})
     })}
+    window.testVibrations=[]
+    Object.defineProperty(navigator,'vibrate',{value:pattern=>{testVibrations.push(pattern);return true}})
     window.testPeers=[]
     window.RTCPeerConnection=class extends RTCPeerConnection {
       constructor(){super({iceServers:[]});window.testPeers.push(this)}
@@ -76,6 +78,11 @@ async function main(){
     await B.locator('#chat-list > div').first().click()
     assert.equal(await B.locator('#chat-messages').getByText('Halo PingMe').count(),1)
     console.log('PASS message and reload')
+    await A.locator('[onclick="sendPingAlert()"]').click()
+    await B.waitForFunction(()=>window.testVibrations.length===1)
+    assert.deepEqual(await B.evaluate(()=>testVibrations),[[220,110,220]])
+    assert.equal(await A.evaluate(()=>testVibrations.length),0)
+    console.log('PASS PING vibrates only on recipient')
     for (const mode of ['voice','video']){
       await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
       await B.locator('#incoming-call-banner button').first().click()

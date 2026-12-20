@@ -30,6 +30,28 @@ function boot(){
  let tag;await c.loadAttachment({isConnected:true,replaceWith:el=>tag=el.tag},102);assert.equal(tag,'img')
  c=boot();await c.pollCloudIncoming();assert.equal(c.state.contacts[0].messages.length,1031)
  rows.push({...rows[0],id:1100});await c.pollCloudIncoming();assert.equal(c.state.contacts[0].messages.length,1032)
+ const vibrations=[], sounds=[]
+ c.navigator.vibrate=p=>{vibrations.push(Array.from(p));return true}
+ c.playTone=type=>sounds.push(type)
+ async function receive(ping=true, age=0){
+   rows.push({...rows[0],id:rows.at(-1).id+1,is_ping:ping,created_at:new Date(Date.now()-age).toISOString()})
+   await c.pollCloudIncoming()
+ }
+ await receive(false);await receive(true,60000)
+ assert.equal(vibrations.length,0)
+ await receive();await c.pollCloudIncoming()
+ assert.deepEqual(vibrations,[[220,110,220]])
+ c.state.pingVibrate=false;await receive()
+ assert.equal(vibrations.length,1)
+ assert.equal(c.vibratePing(true),true)
+ c.state.pingVibrate=true;c.document.hidden=true;await receive()
+ assert.equal(vibrations.length,2)
+ c.document.hidden=false;c.navigator.vibrate=()=>{throw Error('blocked')}
+ await receive()
+ delete c.navigator.vibrate;await receive()
+ assert.equal(sounds.length,6)
+ assert.equal(c.state.inbox.lastId,rows.at(-1).id)
+ console.log('PASS: fresh PING vibration, sound, no replays, settings, test button, unsupported or blocked device')
  assert.equal(posts,0)
  console.log('PASS: 1083 rows, overlap, failure/retry, stale calls, legacy IDs, reload, media, new ID after gap, no sends')
 })()

@@ -166,6 +166,10 @@
           </div>
           <div class="grid grid-cols-1 gap-2 text-xs">
             <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
+              <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" id="ping-vibrate" checked class="accent-emerald-500" onchange="state.pingVibrate=this.checked;saveState()">Getar saat PING</label>
+              <button type="button" onclick="vibratePing(true)" class="bg-slate-800 px-3 py-2 rounded-lg text-emerald-300">Tes Getar</button>
+            </div>
+            <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
               <span class="text-slate-300">Nada Pesan & PING</span>
               <div class="flex items-center space-x-1">
                 <select id="tone-msg-select" onchange="saveTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
@@ -759,6 +763,7 @@
           : 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer';
       });
       if (tabName === 'privasi') {
+        document.getElementById('ping-vibrate').checked = state.pingVibrate !== false;
         document.getElementById('profile-name-input').value = state.myName || '';
         document.getElementById('profile-bio-input').value = state.myBio || '';
       }
@@ -857,7 +862,7 @@
         if (!rows.length) return;
         if (rows.some(row => !Number.isSafeInteger(row.id) || row.id <= after)) throw new Error('Invalid message ID');
         let changed = false;
-        let notify = false;
+        let notify = false, pingReceived = false;
         const receipts = new Set();
         for (const row of rows) {
           if (seenIds.has(String(row.id))) continue;
@@ -914,6 +919,7 @@
             }
             changed = true;
             notify ||= recent;
+            pingReceived ||= recent && row.is_ping === true;
           }
         }
         state.inbox = { pin: myPin, lastId: rows[rows.length - 1].id };
@@ -923,6 +929,7 @@
           if (state.activeChatId) renderMessages();
           updateAppBadgeCount();
           if (notify) playTone('msg');
+          if (pingReceived) vibratePing();
           for (const pin of receipts) cloudSendRow(pin, '__RECEIPT_READ__', false, '');
         }
       } catch (_) {
@@ -1112,7 +1119,7 @@
       box.scrollTop = box.scrollHeight;
     }
 
-    async function sendTextMessage(e) {
+    async function sendTextMessage(e, isPing = false) {
       if (e) e.preventDefault();
       const input = document.getElementById('chat-input');
       const text = (input?.value || '').trim();
@@ -1136,11 +1143,11 @@
       if (state.activeIsGroup) {
         const targets = (item.members || []).filter(p => p && p !== state.myPin);
         for (const tPin of targets) {
-          if (await cloudSendRow(tPin, `[GRUP:${item.name}] ${text}`, false, '')) ok = true;
+          if (await cloudSendRow(tPin, `[GRUP:${item.name}] ${text}`, isPing, '')) ok = true;
         }
         if (!targets.length) ok = true;
       } else {
-        ok = await cloudSendRow(item.pin, text, text.includes('PING!!!'), '');
+        ok = await cloudSendRow(item.pin, text, isPing, '');
       }
 
       msgObj.status = ok ? '[D]' : '✗ Gagal';
@@ -1152,7 +1159,7 @@
 
     function sendPingAlert() {
       document.getElementById('chat-input').value = '🚨 PING!!!';
-      sendTextMessage();
+      return sendTextMessage(null, true);
     }
 
     function sendMediaFile(e, type) {
@@ -1627,6 +1634,22 @@
     function saveTones() {
       state.tones = { msg: document.getElementById('tone-msg-select').value, voice: document.getElementById('tone-voice-select').value, video: document.getElementById('tone-video-select').value };
       saveState();
+    }
+
+    function vibratePing(test = false) {
+      if (!test && (state.pingVibrate === false || document.hidden)) return false;
+      if (typeof navigator.vibrate !== 'function') {
+        if (test) showToast('Browser ini tidak menyediakan fitur getar.');
+        return false;
+      }
+      try {
+        if (navigator.vibrate([220, 110, 220])) {
+          if (test) showToast('Cek apakah HP bergetar dua kali.');
+          return true;
+        }
+      } catch (_) { /* A blocked vibration must not interrupt message delivery. */ }
+      if (test) showToast('Getaran ditolak. Periksa pengaturan getar HP.');
+      return false;
     }
 
     function playTone(type) {
