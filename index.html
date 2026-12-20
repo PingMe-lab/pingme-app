@@ -564,8 +564,19 @@
     const savedRaw = localStorage.getItem('pingme_state_v1') || localStorage.getItem('pingme_state');
     const savedParsed = savedRaw ? JSON.parse(savedRaw) : null;
 
-    window.state = savedParsed || {
-      myPin: generatePermanentPin(),
+    // Older identity-lock.js stored a partial profile without chat arrays.
+    const prior = savedParsed || {};
+    let identity = {};
+    if (!prior.myPin || prior.myPin === '---- ----') {
+      try {
+        identity = JSON.parse(localStorage.getItem('pingme_permanent_identity') || '{}') || {};
+      } catch (_) {
+        // Keep the original record intact and check the older PIN key.
+      }
+    }
+    const legacyPin = identity.pin || localStorage.getItem('pingme_user_pin');
+    const defaults = {
+      myPin: legacyPin || generatePermanentPin(),
       myName: 'Pengguna PingMe',
       myBio: 'Online di PingMe...',
       myPhoto: '',
@@ -586,9 +597,19 @@
       replyTo: null
     };
 
-    if (!window.state.myPin || window.state.myPin === '---- ----') {
-      window.state.myPin = generatePermanentPin();
+    window.state = { ...defaults, ...prior, activeChatId: null, activeIsGroup: false, replyTo: null };
+    if (!prior.myPin && legacyPin) {
+      state.myPin = legacyPin;
+      state.myName = identity.name || localStorage.getItem('pingme_user_name') || defaults.myName;
+      state.myBio = identity.bio || localStorage.getItem('pingme_user_bio') || defaults.myBio;
     }
+    for (const key of Object.keys(defaults)) {
+      if (Array.isArray(defaults[key]) && state[key] == null) state[key] = defaults[key];
+    }
+    const needsPin = !window.state.myPin || window.state.myPin === '---- ----';
+    if (needsPin) window.state.myPin = legacyPin || generatePermanentPin();
+    if (!prior.myPin || needsPin) saveState();
+
     if (!window.state.recoverySeed) {
       window.state.recoverySeed = 'langit cahaya pusaka abadi elang nadi lestari perisai jejak sinar embun rajawali';
     }
@@ -596,7 +617,9 @@
     function saveState() {
       try {
         localStorage.setItem('pingme_state_v1', JSON.stringify(window.state));
-      } catch (_) {}
+      } catch (_) {
+        showToast('Penyimpanan gagal. PIN atau perubahan mungkin hilang saat halaman dimuat ulang.');
+      }
     }
 
     function showToast(msg) {
