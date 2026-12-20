@@ -1,0 +1,36 @@
+name: PingMe isolated checks
+on:
+  push:
+    branches: [fix/persist-device-pin]
+    paths: ['index.html', 'tests/**', 'supabase/migrations/**', '.github/workflows/pingme-checks.yml']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inbox and call regression tests
+        run: |
+          node tests/inbox.cjs
+          node tests/verified.cjs
+      - name: Verify RLS in disposable PostgreSQL
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb pingme_test
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 pingme_test <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create schema auth;
+          create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz);
+          create function auth.jwt() returns jsonb language sql stable as
+            $$select current_setting('request.jwt.claims', true)::jsonb$$;
+          create function auth.uid() returns uuid language sql stable as
+            $$select (auth.jwt()->>'sub')::uuid$$;
+          grant usage on schema auth to anon, authenticated;
+          SQL
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 pingme_test < supabase/migrations/20261220140000_verified_inbox.sql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 pingme_test < tests/verified-rls.sql
