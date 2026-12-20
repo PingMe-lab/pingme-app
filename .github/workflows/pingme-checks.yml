@@ -20,6 +20,7 @@ jobs:
         run: |
           node tests/inbox.cjs
           node tests/verified.cjs
+          node tests/turnix.cjs
       - name: Verify RLS in disposable PostgreSQL
         run: |
           sudo systemctl start postgresql
