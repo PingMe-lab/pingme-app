@@ -1219,13 +1219,47 @@ function stopVoiceNote(send) {
 
 function toggleAttachDrawer() { document.getElementById('attach-drawer').classList.toggle('hidden'); }
 
+// --- IMAGE LIGHTBOX VIEWER (KLIK GAMBAR = LIHAT SAJA, DOWNLOAD OPSIONAL) ---
+function openImageViewer(url, filename) {
+  let modal = document.getElementById('pingme-image-lightbox');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'pingme-image-lightbox';
+    modal.className = 'fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex flex-col justify-between p-4';
+    modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
+    modal.innerHTML = `
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <span id="lb-img-title" class="text-xs font-bold text-slate-200 truncate">Pratinjau Gambar</span>
+        <div class="flex items-center gap-2">
+          <button id="lb-download-btn" type="button" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs px-3 py-1.5 rounded-xl">⬇ Simpan Gambar</button>
+          <button type="button" onclick="document.getElementById('pingme-image-lightbox').classList.add('hidden')" class="bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs px-3 py-1.5 rounded-xl">✕ Tutup</button>
+        </div>
+      </div>
+      <div class="my-auto flex items-center justify-center overflow-auto py-3" onclick="document.getElementById('pingme-image-lightbox').classList.add('hidden')">
+        <img id="lb-img-el" onclick="event.stopPropagation()" src="" class="max-h-[78vh] max-w-full rounded-2xl object-contain shadow-2xl" />
+      </div>
+      <div class="text-center text-[10px] text-slate-400">Ketuk area gelap untuk menutup • Gunakan tombol Simpan Gambar di atas jika ingin mengunduh</div>
+    `;
+    document.body.appendChild(modal);
+  }
+  const fname = filename || `PingMe_${Date.now()}.jpg`;
+  document.getElementById('lb-img-title').textContent = fname;
+  document.getElementById('lb-img-el').src = url;
+  document.getElementById('lb-download-btn').onclick = (e) => {
+    e.stopPropagation();
+    downloadMediaData(url, fname);
+  };
+  modal.classList.remove('hidden');
+}
+
 function downloadMediaData(url, filename) {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename || `PingMe_${Date.now()}`;
-  a.target = '_blank';
+  document.body.appendChild(a);
   a.click();
-  toast('Mengunduh media...');
+  document.body.removeChild(a);
+  toast('Menyimpan media ke perangkat...');
 }
 
 function openDirectCamera() {
@@ -1281,8 +1315,7 @@ function sendImageMessagePayload(dataUrl, cap) {
   pushMessage({
     text: `🖼️ ${cap}`,
     extraHtml: `
-      <img onclick="downloadMediaData('${dataUrl}', '${fname}')" src="${dataUrl}" class="mt-1.5 rounded-xl max-h-48 object-cover cursor-pointer" />
-      <button type="button" onclick="downloadMediaData('${dataUrl}', '${fname}')" class="mt-1 w-full bg-black/25 hover:bg-black/40 py-1 rounded-lg text-[10px] font-bold">⬇ Simpan Gambar</button>
+      <img onclick="event.stopPropagation(); openImageViewer('${dataUrl}', '${fname}')" src="${dataUrl}" class="mt-1.5 rounded-xl max-h-48 object-cover cursor-pointer hover:opacity-95 transition" title="Klik untuk melihat gambar penuh" />
     `
   });
 }
@@ -1358,8 +1391,8 @@ async function sendAttachVideo() {
   pushMessage({
     text: `🎬 ${cap}`,
     extraHtml: `
-      <video controls playsinline src="${videoUrl}" class="mt-1.5 rounded-xl max-h-52 w-full bg-black"></video>
-      <button type="button" onclick="downloadMediaData('${videoUrl}', '${fname}')" class="mt-1 w-full bg-black/25 hover:bg-black/40 py-1 rounded-lg text-[10px] font-bold">⬇ Simpan Video</button>
+      <video controls playsinline onclick="event.stopPropagation()" src="${videoUrl}" class="mt-1.5 rounded-xl max-h-52 w-full bg-black"></video>
+      <button type="button" onclick="event.stopPropagation(); downloadMediaData('${videoUrl}', '${fname}')" class="mt-1 w-full bg-black/25 hover:bg-black/40 py-1 rounded-lg text-[10px] font-bold">⬇ Simpan Video</button>
     `
   });
   toast('Video terkirim!');
@@ -1403,7 +1436,7 @@ function sendAttachPin() {
   const p = document.getElementById('att-pin-val').value.toUpperCase();
   const n = document.getElementById('att-pin-name').value;
   closeModal('attach-tool-modal');
-  pushMessage({ text: `👤 Kontak PIN: ${n} (${p})`, extraHtml: `<button onclick="copyTextValue('${p}')" class="mt-1 bg-black/25 px-2.5 py-1 rounded-lg text-[10px] font-bold">Salin PIN ${p}</button>` });
+  pushMessage({ text: `👤 Kontak PIN: ${n} (${p})`, extraHtml: `<button onclick="event.stopPropagation(); copyTextValue('${p}')" class="mt-1 bg-black/25 px-2.5 py-1 rounded-lg text-[10px] font-bold">Salin PIN ${p}</button>` });
 }
 function sendAttachAIImg() {
   const pr = document.getElementById('att-ai-prompt').value.trim() || 'Ilustrasi AI';
@@ -1414,7 +1447,7 @@ function sendAttachEvent() {
   const t = document.getElementById('att-ev-title').value.trim() || 'Rapat PIN';
   const w = document.getElementById('att-ev-time').value;
   closeModal('attach-tool-modal');
-  pushMessage({ text: `📅 Undangan: ${t} (${w})`, extraHtml: `<div class="mt-1.5 flex gap-1.5"><button onclick="toast('Hadir')" class="flex-1 bg-emerald-400 text-slate-950 font-bold py-1 rounded-lg text-[10px]">✓ Hadir</button><button onclick="toast('Tolak')" class="flex-1 bg-black/30 py-1 rounded-lg text-[10px]">✕ Tolak</button></div>` });
+  pushMessage({ text: `📅 Undangan: ${t} (${w})`, extraHtml: `<div class="mt-1.5 flex gap-1.5"><button onclick="event.stopPropagation(); toast('Hadir')" class="flex-1 bg-emerald-400 text-slate-950 font-bold py-1 rounded-lg text-[10px]">✓ Hadir</button><button onclick="event.stopPropagation(); toast('Tolak')" class="flex-1 bg-black/30 py-1 rounded-lg text-[10px]">✕ Tolak</button></div>` });
 }
 
 // --- TAMBAH KONTAK PIN & SCAN QR ---
