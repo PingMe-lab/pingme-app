@@ -12,6 +12,8 @@ async function device(browser,pin) {
     const req = route.request()
     const u = new URL(req.url())
     if (u.href === 'https://pingme.test/') return route.fulfill({contentType:'text/html',body:html})
+    if(u.pathname.endsWith('/jsQR.js')) return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('node_modules/jsqr/dist/jsQR.js')})
+    if(u.pathname.endsWith('/qrcode.js')) return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('node_modules/qrcodejs/qrcode.js')})
     if (req.resourceType()==='script') return route.fulfill({contentType:'text/javascript',body:''})
     if (u.pathname !== '/rest/v1/pingme_inbox') return route.abort()
     assert.equal(req.headers().authorization, 'Bearer fake-'+pin)
@@ -64,6 +66,36 @@ async function main(){
   ]})
   try {
     const A=await device(browser,alice),B=await device(browser,bob)
+    await A.locator('[onclick="openQRModal()"]').click()
+    const qr=await A.locator('#qr-canvas-box canvas').evaluate(canvas=>canvas.toDataURL())
+    await A.locator('[onclick="closeModal(\'qr-modal\')"]').click()
+    await B.evaluate(async data=>{
+      const img=new Image();img.src=data;await img.decode()
+      const c=document.createElement('canvas')
+      c.width=640;c.height=480
+      const ctx=c.getContext('2d')
+      ctx.fillStyle='white';ctx.fillRect(0,0,640,480);ctx.drawImage(img,200,120)
+      window.testQrCanvas=c
+      navigator.mediaDevices.getUserMedia=async()=>window.testStream=c.captureStream(10)
+      window.BarcodeDetector=undefined
+    },qr)
+    await B.locator('[onclick="openAddPinModal()"]').click()
+    await B.locator('#tab-pin-qr').click()
+    await B.waitForFunction(pin=>document.querySelector('#new-contact-pin').value===pin,alice)
+    assert(await B.evaluate(()=>testStream.getTracks().every(t=>t.readyState==='ended')))
+    await B.locator('#form-add-pin-manual button').click()
+    await B.evaluate(()=>{
+      delete navigator.mediaDevices.getUserMedia
+      openAddPinModal()
+      switchAddPinTab('qr')
+    })
+    await B.locator('#panel-add-pin-qr input[type=file]').setInputFiles({
+      name:'pin.png',mimeType:'image/png',buffer:Buffer.from(qr.split(',')[1],'base64')
+    })
+    await B.waitForFunction(pin=>state.activeChatId===pin,alice)
+    assert.equal(await B.evaluate(()=>state.contacts.length),1)
+    await B.evaluate(()=>closeChatRoom())
+    console.log('PASS QR camera, PNG upload, existing contact and camera release')
     await A.evaluate(pin=>{
       document.querySelector('#new-contact-pin').value=pin
       document.querySelector('#new-contact-name').value='Bob'

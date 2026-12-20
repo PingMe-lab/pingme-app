@@ -18,13 +18,14 @@
   </script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    #qr-canvas-box img, #qr-canvas-box canvas { max-width:100%; height:auto; }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 flex justify-center min-h-[100dvh] overflow-hidden">
@@ -82,6 +83,7 @@
           <button type="button" onclick="openNewGroupModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs px-3 py-2 rounded-xl border border-slate-700 shrink-0 cursor-pointer">+ Grup</button>
         </div>
 
+        <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Pakai PIN lokal · Masuk ke akun terverifikasi</button>
         <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
       </section>
 
@@ -309,7 +311,7 @@
 
   <!-- MODAL TAMBAH KONTAK PIN -->
   <div id="add-pin-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-4 max-h-[90dvh] overflow-y-auto">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-extrabold text-white">➕ Tambah Kontak PIN</h3>
         <button type="button" onclick="closeModal('add-pin-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
@@ -337,17 +339,18 @@
             <input type="file" accept="image/*" class="hidden" onchange="scanQrFromImageFile(event)" />
           </label>
         </div>
-        <video id="qr-cam-preview" autoplay playsinline class="hidden w-full h-48 rounded-2xl bg-black object-cover"></video>
-        <p id="qr-scan-status" class="text-[11px] text-slate-400 text-center">Pindai QR PIN teman lewat kamera atau unggah gambar QR.</p>
+        <video id="qr-cam-preview" autoplay muted playsinline class="hidden w-full h-56 rounded-2xl bg-black object-contain"></video>
+        <p id="qr-scan-status" role="status" class="text-[11px] text-slate-400 text-center">Pindai QR PIN teman lewat kamera atau unggah gambar QR.</p>
       </div>
     </div>
   </div>
 
   <!-- MODAL QR PIN SAYA -->
-  <div id="qr-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
+  <div id="qr-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-2">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-xs p-5 text-center space-y-3">
-      <h3 class="text-sm font-extrabold text-white">Identitas QR PIN Anda</h3>
-      <div id="qr-canvas-box" class="bg-white p-4 rounded-2xl flex items-center justify-center mx-auto w-fit"></div>
+      <h3 class="text-sm font-extrabold text-white">QR kontak saya</h3>
+      <div id="qr-canvas-box" style="padding:36px;max-width:100%" class="bg-white rounded-2xl flex items-center justify-center mx-auto w-fit"></div>
+      <p class="text-xs text-slate-300">Di perangkat lain pilih + PIN lalu Scan QR.</p>
       <div id="qr-pin-text" class="font-mono text-sm font-black text-emerald-400"></div>
       <div class="grid grid-cols-2 gap-2">
         <button type="button" onclick="downloadMyQrPng()" class="bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">⬇ Simpan QR</button>
@@ -948,23 +951,38 @@
       document.title = total > 0 ? `(${total}) PingMe` : 'PingMe — Pesan Privat Berbasis PIN';
     }
 
+    function showAccountLogin() {
+      closeModal('add-pin-modal');
+      closeModal('qr-modal');
+      switchTab('privasi');
+      document.getElementById('account-form').scrollIntoView({block:'center'});
+    }
+
     function openQRModal() {
       const box = document.getElementById('qr-canvas-box');
-      box.innerHTML = '';
+      box.replaceChildren();
       document.getElementById('qr-pin-text').textContent = state.myPin;
-      if (typeof QRCode !== 'undefined') {
-        new QRCode(box, { text: 'PINGME:' + state.myPin, width: 180, height: 180, colorDark: '#020617', colorLight: '#ffffff' });
-      } else {
-        box.textContent = state.myPin;
-      }
       openModal('qr-modal');
+      try {
+        new QRCode(box, {text:'PINGME:' + state.myPin, width:216, height:216,
+          correctLevel:QRCode.CorrectLevel.M, colorDark:'#000000',colorLight:'#ffffff'});
+      } catch (_) {
+        box.textContent = 'QR belum dimuat. Coba muat ulang halaman.';
+        box.style.color = '#111';
+      }
     }
 
     function downloadMyQrPng() {
       const canvas = document.querySelector('#qr-canvas-box canvas');
-      if (!canvas) return;
+      if (!canvas) return showToast('QR belum tersedia.');
+      const out = document.createElement('canvas');
+      out.width = out.height = canvas.width + 80;
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0,0,out.width,out.height);
+      ctx.drawImage(canvas,40,40);
       const a = document.createElement('a');
-      a.href = canvas.toDataURL('image/png');
+      a.href = out.toDataURL('image/png');
       a.download = 'QR-PIN-' + state.myPin + '.png';
       a.click();
     }
@@ -978,83 +996,158 @@
       const isQr = mode === 'qr';
       document.getElementById('form-add-pin-manual').classList.toggle('hidden', isQr);
       document.getElementById('panel-add-pin-qr').classList.toggle('hidden', !isQr);
-      document.getElementById('tab-pin-manual').className = !isQr ? 'py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer' : 'py-1.5 rounded-lg text-xs font-bold text-slate-400 cursor-pointer';
-      document.getElementById('tab-pin-qr').className = isQr ? 'py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer' : 'py-1.5 rounded-lg text-xs font-bold text-slate-400 cursor-pointer';
-      if (!isQr) stopQrCameraScan();
+      for (const tab of ['manual','qr']) {
+        document.getElementById('tab-pin-'+tab).className = 'py-2 rounded-lg text-xs font-bold cursor-pointer ' +
+          (tab===mode ? 'bg-emerald-500 text-slate-950' : 'text-slate-400');
+      }
+      if (isQr) startQrCameraScan();
+      else stopQrCameraScan();
     }
 
-    function applyScannedQrCode(rawText) {
-      const cleanPin = String(rawText || '').replace(/^PINGME:/i, '').trim().toUpperCase();
-      if (!cleanPin) return;
-      stopQrCameraScan();
+    let qrGeneration = 0;
+    let qrStream, qrTimer;
+    const scanStatus = text => { document.getElementById('qr-scan-status').textContent = text; };
+    function stopQrCameraScan() {
+      ++qrGeneration;
+      clearTimeout(qrTimer);
+      qrStream?.getTracks().forEach(t=>t.stop());
+      qrStream = null;
+      const video = document.getElementById('qr-cam-preview');
+      if (video) { video.srcObject=null; video.classList.add('hidden'); }
+    }
+    window.addEventListener('pagehide',stopQrCameraScan);
+    window.addEventListener('visibilitychange',()=>{
+      if (document.hidden && qrStream) {
+        stopQrCameraScan();
+        scanStatus('Kamera dijeda. Tekan Buka Kamera untuk melanjutkan.');
+      }
+    });
+
+    function applyScannedQrCode(raw) {
+      const pin = String(raw).trim().replace(/^PINGME:/i,'').trim().toUpperCase();
+      if (!verifiedPin.test(pin) && !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(pin)) {
+        scanStatus('Gunakan QR kontak dari tombol QR di bagian atas PingMe, bukan QR tautan aplikasi.');
+        return false;
+      }
+      if (pin === state.myPin) {
+        scanStatus('Ini PIN Anda sendiri. Pindai QR akun lain.');
+        return false;
+      }
+      if (verifiedPin.test(pin) !== Boolean(account)) {
+        scanStatus(account ? 'Perangkat lain masih memakai PIN lokal. Masuk di sana dahulu.' :
+          'Masuk ke akun terverifikasi di HP ini dahulu.');
+        return false;
+      }
       switchAddPinTab('manual');
-      document.getElementById('new-contact-pin').value = cleanPin;
-      document.getElementById('new-contact-name').value = 'Teman ' + cleanPin.slice(0, 4);
-      document.getElementById('new-contact-name').focus();
-      showToast('✅ QR PIN terbaca: ' + cleanPin);
+      const contact = state.contacts.find(c => c.pin === pin);
+      if (contact) {
+        closeModal('add-pin-modal');
+        openChatRoom(pin,false);
+        return true;
+      }
+      document.getElementById('new-contact-pin').value = pin;
+      document.getElementById('new-contact-name').value = 'Teman ' + pin.slice(-4);
+      showToast('QR terbaca. Periksa nama lalu simpan kontak.');
+      return true;
+    }
+
+    async function qrReader() {
+      let native;
+      try {
+        if (window.BarcodeDetector) native = new BarcodeDetector({formats:['qr_code']});
+      } catch (_) {}
+      if (!native && typeof window.jsQR !== 'function') throw Error('NoReader');
+      const c = document.createElement('canvas');
+      const ctx = c.getContext('2d',{willReadFrequently:true});
+      return async (source,w,h) => {
+        const scale = Math.min(1,1440/Math.max(w,h));
+        c.width=Math.round(w*scale); c.height=Math.round(h*scale);
+        ctx.drawImage(source,0,0,c.width,c.height);
+        if (native) {
+          try {
+            const [hit]=await native.detect(c);
+            if (hit?.rawValue) return hit.rawValue;
+          } catch (_) { native=null; }
+        }
+        if (typeof window.jsQR !== 'function') {
+          if (!native) throw Error('NoReader');
+          return '';
+        }
+        const pixels=ctx.getImageData(0,0,c.width,c.height);
+        return window.jsQR(pixels.data,c.width,c.height,{inversionAttempts:'dontInvert'})?.data || '';
+      };
+    }
+
+    function scanError(e) {
+      if (e.message==='NoReader') return 'Pembaca QR belum dimuat. Periksa internet lalu muat ulang.';
+      if (e.name==='NotAllowedError') return 'Izinkan kamera di Chrome atau pilih gambar QR.';
+      return 'Kamera tidak tersedia. Tutup aplikasi kamera lain atau pilih gambar QR.';
     }
 
     async function startQrCameraScan() {
-      const video = document.getElementById('qr-cam-preview');
-      const statusEl = document.getElementById('qr-scan-status');
+      stopQrCameraScan();
+      const token=qrGeneration;
+      const video=document.getElementById('qr-cam-preview');
+      scanStatus('Menyiapkan kamera…');
       try {
-        window._qrCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        video.srcObject = window._qrCamStream;
+        const read=await qrReader();
+        if (token!==qrGeneration) return;
+        const stream=await navigator.mediaDevices.getUserMedia({
+          video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false
+        });
+        if (token!==qrGeneration) {stream.getTracks().forEach(t=>t.stop());return;}
+        qrStream=stream;
+        video.muted=true;
+        video.srcObject=stream;
         video.classList.remove('hidden');
-        statusEl.textContent = 'Arahkan kamera ke kode QR PIN...';
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        window._qrScanTimer = setInterval(() => {
-          if (!video.videoWidth || typeof jsQR === 'undefined') return;
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const code = jsQR(imgData.data, imgData.width, imgData.height);
-          if (code && code.data) applyScannedQrCode(code.data);
-        }, 350);
-      } catch (_) {
-        statusEl.textContent = 'Kamera tidak tersedia, gunakan tombol Pilih Gambar QR.';
-      }
-    }
-
-    function stopQrCameraScan() {
-      clearInterval(window._qrScanTimer);
-      if (window._qrCamStream) {
-        window._qrCamStream.getTracks().forEach(t => t.stop());
-        window._qrCamStream = null;
-      }
-      const video = document.getElementById('qr-cam-preview');
-      if (video) video.classList.add('hidden');
-    }
-
-    function scanQrFromImageFile(e) {
-      const file = e.target?.files?.[0];
-      if (!file) return;
-      const img = new Image();
-      const r = new FileReader();
-      r.onload = () => {
-        img.onload = () => {
-          const c = document.createElement('canvas');
-          c.width = img.width;
-          c.height = img.height;
-          const ctx = c.getContext('2d');
-          ctx.drawImage(img, 0, 0);
-          const imgData = ctx.getImageData(0, 0, c.width, c.height);
-          if (typeof jsQR !== 'undefined') {
-            const code = jsQR(imgData.data, imgData.width, imgData.height);
-            if (code && code.data) { applyScannedQrCode(code.data); return; }
+        await video.play();
+        if (token!==qrGeneration) return;
+        scanStatus('Arahkan ke QR kontak di layar perangkat lain. Pastikan seluruh kotak terlihat.');
+        async function frame(){
+          if (token!==qrGeneration) return;
+          try {
+            if (video.readyState>=2 && video.videoWidth) {
+              const raw=await read(video,video.videoWidth,video.videoHeight);
+              if (token!==qrGeneration) return;
+              if (raw && applyScannedQrCode(raw)) return;
+            }
+          } catch (e) {
+            if (token===qrGeneration) {stopQrCameraScan();scanStatus(scanError(e));}
+            return;
           }
-          showToast('⚠️ Kode QR tidak terdeteksi pada gambar.');
-        };
-        img.src = r.result;
-      };
-      r.readAsDataURL(file);
+          qrTimer=setTimeout(frame,280);
+        }
+        frame();
+      } catch (e) {
+        if (token===qrGeneration) {stopQrCameraScan();scanStatus(scanError(e));}
+      }
+    }
+
+    async function scanQrFromImageFile(e) {
+      const file=e.target.files?.[0];
+      if (!file) return;
+      e.target.value='';
+      stopQrCameraScan();
+      const token=qrGeneration;
+      const src=URL.createObjectURL(file);
+      scanStatus('Membaca QR…');
+      try {
+        const image=new Image();
+        image.src=src;
+        await image.decode();
+        const read=await qrReader();
+        const raw=await read(image,image.naturalWidth,image.naturalHeight);
+        if (token!==qrGeneration) return;
+        if (raw) applyScannedQrCode(raw);
+        else scanStatus('QR tidak terbaca. Pilih gambar yang lebih jelas dan lengkap.');
+      } catch (err) {
+        if (token===qrGeneration) scanStatus(err.message==='NoReader'?scanError(err):'Gagal membuka gambar. Gunakan PNG atau JPG.');
+      } finally { URL.revokeObjectURL(src); }
     }
 
     function addNewContact(e) {
       e.preventDefault();
-      const pin = document.getElementById('new-contact-pin').value.toUpperCase().trim();
+      const pin = document.getElementById('new-contact-pin').value.toUpperCase().trim().replace(/^PINGME:/,'');
       const name = document.getElementById('new-contact-name').value.trim() || ('PIN ' + pin);
       if (!/^[A-Z0-9_-]{1,64}$/.test(pin) || pin === state.myPin) return showToast('Masukkan PIN kontak yang valid.');
       if (verifiedPin.test(pin) !== Boolean(account)) return showToast('Gunakan PIN dengan jenis akun yang sama.');
@@ -1066,7 +1159,7 @@
       closeModal('add-pin-modal');
       document.getElementById('new-contact-pin').value = '';
       document.getElementById('new-contact-name').value = '';
-      showToast('✅ Kontak ' + name + ' (' + pin + ') tersimpan!');
+      showToast('Kontak tersimpan.');
     }
 
     function openChatRoom(id, isGroup) {
@@ -1684,6 +1777,7 @@
     function renderHeader() {
       document.getElementById('header-name').textContent = state.myName;
       document.getElementById('header-pin').textContent = state.myPin;
+      document.getElementById('local-login').hidden = !!account;
       const hAv = document.getElementById('header-avatar');
       hAv.innerHTML = state.myPhoto ? `<img src="${state.myPhoto}" class="w-full h-full object-cover" />` : (state.myName || 'PM').slice(0, 2).toUpperCase();
     }

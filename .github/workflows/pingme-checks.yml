@@ -39,7 +39,7 @@ jobs:
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 pingme_test < tests/verified-rls.sql
       - name: Verify bidirectional WebRTC in Chrome
         run: |
-          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.55.1
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.55.1 jsqr@1.4.0 qrcodejs@1.0.0
           node tests/browser.cjs
   integration:
     runs-on: ubuntu-24.04
