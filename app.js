@@ -93,6 +93,24 @@ function downloadChatImage(btnEl, filename) {
   toast('Gambar berhasil disimpan ke perangkat!');
 }
 
+function compressImageFile(file, maxDim, quality, cb) {
+  if (!file) return cb(null);
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(maxDim / img.width, maxDim / img.height, 1);
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      cb(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
 // --- ONBOARDING & AKSES ADMIN RAHASIA ---
 function initIdentityUI() {
   document.getElementById('header-pin').textContent = state.activePin;
@@ -175,16 +193,26 @@ function syncMyProfileToAllContacts() {
 
 window.applyRemoteProfile = function(senderPin, senderName, photoDataUrl) {
   const c = state.chats.find(x => x.pin === senderPin);
-  if (!c) return;
-  if (senderName) {
-    c.name = senderName;
-    c.avatar = senderName.slice(0, 2).toUpperCase();
+  if (c) {
+    if (senderName) {
+      c.name = senderName;
+      c.avatar = senderName.slice(0, 2).toUpperCase();
+    }
+    if (photoDataUrl && photoDataUrl.startsWith('data:image')) {
+      c.photo = photoDataUrl;
+    }
   }
-  if (photoDataUrl && photoDataUrl.startsWith('data:image')) {
-    c.photo = photoDataUrl;
-  }
+  // Perbarui juga foto profil anggota di dalam semua grup
+  state.chats.filter(g => g.type === 'group' && Array.isArray(g.members)).forEach(g => {
+    const m = g.members.find(mem => mem.pin === senderPin);
+    if (m) {
+      if (senderName) m.name = senderName;
+      if (photoDataUrl && photoDataUrl.startsWith('data:image')) m.photo = photoDataUrl;
+    }
+  });
   persistChats();
   renderContacts();
+  if (state.activeChatId) renderMessages();
 };
 
 function saveProfile(e) {
@@ -199,24 +227,12 @@ function saveProfile(e) {
   const fileInput = document.getElementById('edit-photo-in');
   const avBox = document.getElementById('header-avatar');
   if (fileInput.files && fileInput.files[0]) {
-    const reader = new FileReader();
-    reader.onload = ev => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const max = 140;
-        const scale = Math.min(max / img.width, max / img.height, 1);
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        state.myPhoto = canvas.toDataURL('image/jpeg', 0.72);
-        try { localStorage.setItem('pingme_user_photo', state.myPhoto); } catch (err) {}
-        avBox.innerHTML = `<img src="${state.myPhoto}" class="w-full h-full object-cover" />`;
-        syncMyProfileToAllContacts();
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(fileInput.files[0]);
+    compressImageFile(fileInput.files[0], 140, 0.72, (dataUrl) => {
+      state.myPhoto = dataUrl;
+      try { localStorage.setItem('pingme_user_photo', state.myPhoto); } catch (err) {}
+      avBox.innerHTML = `<img src="${state.myPhoto}" class="w-full h-full object-cover" />`;
+      syncMyProfileToAllContacts();
+    });
   } else {
     if (!state.myPhoto) avBox.textContent = state.myName.slice(0, 2).toUpperCase();
     syncMyProfileToAllContacts();
@@ -225,7 +241,7 @@ function saveProfile(e) {
   toast('Profil tersimpan & disinkronkan ke kontak!');
 }
 
-// --- STATUS 24 JAM (INDIKATOR SUDAH/BELUM DILIHAT + BALASAN GAMBAR) ---
+// --- STATUS 24 JAM ---
 function formatStatusTime(createdAt) {
   if (!createdAt) return 'Baru saja';
   const diffMin = Math.floor((Date.now() - createdAt) / 60000);
@@ -307,17 +323,7 @@ function createStatus(e) {
 
   const finalize = (photoData) => {
     const newStatus = {
-      id: 'st-' + Date.now(),
-      author: state.myName,
-      pin: state.activePin,
-      text,
-      photo: photoData,
-      bg,
-      privacy,
-      createdAt: Date.now(),
-      isMine: true,
-      seen: true,
-      views: 1
+      id: 'st-' + Date.now(), author: state.myName, pin: state.activePin, text, photo: photoData, bg, privacy, createdAt: Date.now(), isMine: true, seen: true, views: 1
     };
     state.statuses.unshift(newStatus);
     persistStatuses();
@@ -334,21 +340,7 @@ function createStatus(e) {
   };
 
   if (fileIn.files && fileIn.files[0]) {
-    const reader = new FileReader();
-    reader.onload = ev => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const max = 600;
-        const scale = Math.min(max / img.width, max / img.height, 1);
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        finalize(canvas.toDataURL('image/jpeg', 0.75));
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(fileIn.files[0]);
+    compressImageFile(fileIn.files[0], 600, 0.75, finalize);
   } else {
     finalize(null);
   }
@@ -432,10 +424,7 @@ function replyToStatus(e) {
     </div>
   `;
 
-  pushMessage({
-    text: replyTxt,
-    extraHtml: quoteCardHtml
-  });
+  pushMessage({ text: replyTxt, extraHtml: quoteCardHtml });
 }
 
 // --- KONTAK, GRUP & TERIMA PESAN REAL-TIME SUPABASE ---
@@ -540,7 +529,7 @@ window.receiveRemoteGroupSync = function(senderPin, payloadJson) {
     if (!data || !data.pin || !Array.isArray(data.members)) return;
     const myPin = state.activePin;
     const myMemberEntry = data.members.find(m => m.pin === myPin);
-    if (!myMemberEntry) return; // Bukan anggota grup ini
+    if (!myMemberEntry) return;
 
     let grp = state.chats.find(c => c.type === 'group' && c.pin === data.pin);
     const isNewGroupForMe = !grp;
@@ -569,6 +558,7 @@ window.receiveRemoteGroupSync = function(senderPin, payloadJson) {
     }
 
     grp.name = data.name;
+    if (data.photo !== undefined) grp.photo = data.photo;
     grp.inviteCode = data.inviteCode || grp.inviteCode;
     grp.color = data.color || 'bg-indigo-600';
     grp.password = data.password || '';
@@ -584,6 +574,7 @@ window.receiveRemoteGroupSync = function(senderPin, payloadJson) {
     if (state.activeChatId === grp.id) {
       document.getElementById('room-name').textContent = grp.name;
       document.getElementById('room-sub').textContent = grp.sub;
+      updateRoomHeaderAvatar(grp);
       applyGroupPermissionsUI(grp);
     } else if (isNewGroupForMe) {
       toast(`👥 Anda ditambahkan ke ${grp.name}!`);
@@ -604,6 +595,7 @@ window.receiveRemoteGroupMessage = function(senderPin, payloadJson) {
         type: 'group',
         name: data.groupName || `Grup (${data.groupPin})`,
         pin: data.groupPin,
+        photo: data.groupPhoto || null,
         avatar: 'GR',
         color: 'bg-indigo-600',
         sub: 'Grup Terhubung',
@@ -614,18 +606,29 @@ window.receiveRemoteGroupMessage = function(senderPin, payloadJson) {
         onlyAdminAdd: false,
         onlyAdminMsg: false,
         iAmAdmin: false,
-        members: [{ pin: senderPin, name: data.senderName || senderPin, isAdmin: true }, { pin: state.activePin, name: state.myName, isAdmin: false }],
+        members: [{ pin: senderPin, name: data.senderName || senderPin, photo: data.senderPhoto || null, isAdmin: true }, { pin: state.activePin, name: state.myName, photo: state.myPhoto || null, isAdmin: false }],
         messages: []
       };
       state.chats.unshift(grp);
     }
     if (grp.blocked) return;
 
+    // Simpan/perbarui foto profil anggota pengirim di dalam data grup
+    if (data.senderPhoto && Array.isArray(grp.members)) {
+      const mem = grp.members.find(m => m.pin === senderPin);
+      if (mem) {
+        mem.photo = data.senderPhoto;
+        if (data.senderName) mem.name = data.senderName;
+      }
+    }
+
     const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     grp.messages.push({
       id: 'gm-' + Date.now(),
       sender: 'them',
+      senderPin: senderPin,
       senderName: data.senderName || senderPin,
+      senderPhoto: data.senderPhoto || null,
       text: data.text,
       extraHtml: data.extraHtml || '',
       time: t,
@@ -686,6 +689,13 @@ function deleteActiveContact() {
   quickDeleteContact(id);
 }
 
+function updateRoomHeaderAvatar(c) {
+  const box = document.getElementById('room-header-avatar');
+  if (!box) return;
+  box.className = `w-8 h-8 rounded-xl ${c.color || 'bg-indigo-600'} flex items-center justify-center font-bold text-xs text-white shrink-0 overflow-hidden`;
+  box.innerHTML = c.photo ? `<img src="${c.photo}" class="w-full h-full object-cover" />` : c.avatar;
+}
+
 function openChatRoom(id) {
   const c = state.chats.find(x => x.id === id);
   if (!c) return;
@@ -703,6 +713,7 @@ function openChatRoom(id) {
   document.getElementById('room-pin').textContent = c.pin;
   document.getElementById('room-sub').textContent = c.sub;
   document.getElementById('room-contact-menu').classList.add('hidden');
+  updateRoomHeaderAvatar(c);
 
   const act = document.getElementById('room-actions');
   if (c.type === 'group') {
@@ -737,6 +748,18 @@ function startCall(mode) {
   openModal('call-modal');
 }
 
+function resolveGroupSenderPhoto(c, m) {
+  if (m.senderPhoto) return m.senderPhoto;
+  if (m.senderPin) {
+    const mem = c.members?.find(x => x.pin === m.senderPin);
+    if (mem && mem.photo) return mem.photo;
+    const contact = state.chats.find(x => x.pin === m.senderPin);
+    if (contact && contact.photo) return contact.photo;
+  }
+  const byName = c.members?.find(x => x.name === m.senderName);
+  return byName ? byName.photo : null;
+}
+
 function renderMessages() {
   const c = state.chats.find(x => x.id === state.activeChatId);
   const box = document.getElementById('messages-container');
@@ -746,20 +769,33 @@ function renderMessages() {
   c.messages.forEach(m => {
     const me = m.sender === 'me';
     const row = document.createElement('div');
-    row.className = 'flex ' + (me ? 'justify-end' : 'justify-start');
+    row.className = 'flex items-end gap-2 ' + (me ? 'justify-end' : 'justify-start');
 
     if (m.isPing) {
       row.innerHTML = `<span class="px-3 py-1 rounded-xl bg-rose-500/20 border border-rose-500 text-rose-400 font-extrabold text-xs">PING!!! • ${m.time}</span>`;
     } else if (m.deleted) {
       row.innerHTML = `<span class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-500 italic text-xs">🚫 Pesan dihapus</span>`;
     } else {
-      const senderTag = c.type === 'group' && !me ? `<div class="text-[10px] font-bold text-amber-300 mb-0.5">${m.senderName || 'Anggota'}</div>` : '';
+      const isGroupIncoming = c.type === 'group' && !me;
+      let groupAvatarHtml = '';
+      if (isGroupIncoming) {
+        const sPhoto = resolveGroupSenderPhoto(c, m);
+        const initials = (m.senderName || 'AG').slice(0, 2).toUpperCase();
+        groupAvatarHtml = `
+          <div class="w-7 h-7 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-[10px] text-white shrink-0 overflow-hidden shadow">
+            ${sPhoto ? `<img src="${sPhoto}" class="w-full h-full object-cover" />` : initials}
+          </div>
+        `;
+      }
+
+      const senderTag = isGroupIncoming ? `<div class="text-[10px] font-bold text-amber-300 mb-0.5">${m.senderName || 'Anggota'}</div>` : '';
       let extra = m.extraHtml || '';
       if (extra.includes('<img') && !extra.includes('downloadChatImage') && !extra.includes('Mengomentari Status')) {
         extra += `<button onclick="downloadChatImage(this, 'PingMe-Img-${m.id}.jpg')" class="mt-1.5 w-full bg-black/30 hover:bg-black/50 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1">⬇ Simpan Gambar</button>`;
       }
       row.innerHTML = `
-        <div class="relative group max-w-[82%] px-3 py-2 rounded-2xl text-xs ${me ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
+        ${groupAvatarHtml}
+        <div class="relative group max-w-[78%] px-3 py-2 rounded-2xl text-xs ${me ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
           <button onclick="toggleMsgMenu('${m.id}')" class="float-right ml-2 text-[10px] opacity-75 hover:opacity-100 font-bold">▾</button>
           ${senderTag}
           <div>${m.text} ${m.edited ? '<span class="text-[9px] opacity-75">(diedit)</span>' : ''}</div>
@@ -919,26 +955,13 @@ function sendAttachImage() {
   const cap = document.getElementById('att-img-cap').value.trim() || 'Gambar Terenkripsi';
   closeModal('attach-tool-modal');
   if (f) {
-    const r = new FileReader();
-    r.onload = ev => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const max = 800;
-        const scale = Math.min(max / img.width, max / img.height, 1);
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.78);
-        const fname = f.name ? f.name.replace(/\.[^/.]+$/, '.jpg') : `PingMe-Img-${Date.now()}.jpg`;
-        pushMessage({
-          text: `🖼️ ${cap}`,
-          extraHtml: `<img src="${compressedDataUrl}" onclick="downloadChatImage(this, '${fname}')" title="Klik untuk simpan gambar" class="mt-1.5 rounded-xl max-h-48 object-cover cursor-pointer" /><button onclick="downloadChatImage(this, '${fname}')" class="mt-1.5 w-full bg-black/30 hover:bg-black/50 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1">⬇ Simpan Gambar</button>`
-        });
-      };
-      img.src = ev.target.result;
-    };
-    r.readAsDataURL(f);
+    compressImageFile(f, 800, 0.78, (compressedDataUrl) => {
+      const fname = f.name ? f.name.replace(/\.[^/.]+$/, '.jpg') : `PingMe-Img-${Date.now()}.jpg`;
+      pushMessage({
+        text: `🖼️ ${cap}`,
+        extraHtml: `<img src="${compressedDataUrl}" onclick="downloadChatImage(this, '${fname}')" title="Klik untuk simpan gambar" class="mt-1.5 rounded-xl max-h-48 object-cover cursor-pointer" /><button onclick="downloadChatImage(this, '${fname}')" class="mt-1.5 w-full bg-black/30 hover:bg-black/50 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1">⬇ Simpan Gambar</button>`
+      });
+    });
   } else {
     pushMessage({ text: `🖼️ ${cap}` });
   }
@@ -1048,7 +1071,7 @@ function copyContactsBackupCode() {
   copyTextValue(code);
 }
 
-// --- GRUP & PENGATURAN ADMIN GRUP (SINKRON KE SEMUA ANGGOTA) ---
+// --- GRUP, LOGO GRUP & PENGATURAN ADMIN GRUP ---
 function makeInviteUrl(code) { return `https://pingme-app.vercel.app/join/${code}`; }
 
 function handleCreateGroup(e) {
@@ -1056,22 +1079,56 @@ function handleCreateGroup(e) {
   const name = document.getElementById('group-name-input').value.trim();
   const useLock = document.getElementById('group-lock-check').checked;
   const pass = useLock ? document.getElementById('group-pass-input').value.trim() : '';
+  const logoIn = document.getElementById('group-logo-input');
   const grpPin = 'GRP-' + Math.floor(1000 + Math.random() * 9000);
   const invCode = Math.random().toString(36).substring(2, 8).toUpperCase();
-  state.chats.unshift({
-    id: 'g' + Date.now(), type: 'group', name: 'Grup: ' + name, pin: grpPin, inviteCode: invCode,
-    avatar: 'GR', color: 'bg-indigo-600', sub: useLock ? '1 Anggota • Terkunci Sandi' : '1 Anggota • Grup Terbuka',
-    unread: 0, muted: false, blocked: false, password: pass, onlyAdminAdd: false, onlyAdminMsg: false, iAmAdmin: true,
-    members: [{ pin: state.activePin, name: state.myName + ' (Anda)', isAdmin: true }], messages: []
+
+  const finalizeGroup = (logoData) => {
+    state.chats.unshift({
+      id: 'g' + Date.now(), type: 'group', name: 'Grup: ' + name, pin: grpPin, inviteCode: invCode,
+      photo: logoData, avatar: name.slice(0, 2).toUpperCase(), color: 'bg-indigo-600',
+      sub: useLock ? '1 Anggota • Terkunci Sandi' : '1 Anggota • Grup Terbuka',
+      unread: 0, muted: false, blocked: false, password: pass, onlyAdminAdd: false, onlyAdminMsg: false, iAmAdmin: true,
+      members: [{ pin: state.activePin, name: state.myName + ' (Anda)', photo: state.myPhoto || null, isAdmin: true }], messages: []
+    });
+    persistChats();
+    document.getElementById('group-name-input').value = '';
+    document.getElementById('group-pass-input').value = '';
+    document.getElementById('group-lock-check').checked = false;
+    document.getElementById('group-pass-input').classList.add('hidden');
+    if (logoIn) logoIn.value = '';
+    closeModal('group-modal');
+    renderContacts();
+    toast('Grup dibuat! Klik 👥 Kelola di dalam grup untuk tambah anggota.');
+  };
+
+  if (logoIn && logoIn.files && logoIn.files[0]) {
+    compressImageFile(logoIn.files[0], 140, 0.75, finalizeGroup);
+  } else {
+    finalizeGroup(null);
+  }
+}
+
+function changeGroupLogo(e) {
+  const file = e.target.files[0];
+  const g = state.chats.find(x => x.id === state.activeChatId);
+  if (!file || !g) return;
+  compressImageFile(file, 140, 0.75, (logoData) => {
+    g.photo = logoData;
+    persistChats();
+    renderContacts();
+    updateRoomHeaderAvatar(g);
+    updateAdminGroupLogoPreview(g);
+    if (window.PingMeCloud) window.PingMeCloud.syncGroupToMembers(g);
+    toast('Logo grup diperbarui & dikirim ke anggota!');
   });
-  persistChats();
-  document.getElementById('group-name-input').value = '';
-  document.getElementById('group-pass-input').value = '';
-  document.getElementById('group-lock-check').checked = false;
-  document.getElementById('group-pass-input').classList.add('hidden');
-  closeModal('group-modal');
-  renderContacts();
-  toast('Grup dibuat! Klik 👥 Kelola di dalam grup untuk tambah anggota.');
+  e.target.value = '';
+}
+
+function updateAdminGroupLogoPreview(g) {
+  const prev = document.getElementById('adm-group-logo-preview');
+  if (!prev) return;
+  prev.innerHTML = g.photo ? `<img src="${g.photo}" class="w-full h-full object-cover" />` : g.avatar;
 }
 
 function openGroupAdmin() {
@@ -1082,6 +1139,8 @@ function openGroupAdmin() {
   document.getElementById('cfg-only-admin-msg').checked = g.onlyAdminMsg;
   document.getElementById('btn-toggle-role').textContent = g.iAmAdmin ? 'Saya = Admin' : 'Saya = Anggota';
   document.getElementById('group-invite-link').value = makeInviteUrl(g.inviteCode);
+  document.getElementById('group-logo-edit-box')?.classList.toggle('hidden', !g.iAmAdmin);
+  updateAdminGroupLogoPreview(g);
   populateContactDropdownForGroup(g);
   renderGroupMembers(g);
   openModal('group-admin-modal');
@@ -1103,7 +1162,8 @@ function addMemberFromContact() {
   const val = document.getElementById('select-contact-member').value;
   if (!g || !val) return toast('Pilih kontak terlebih dahulu!');
   const [pin, name] = val.split('|');
-  g.members.push({ pin, name, isAdmin: false });
+  const contactObj = state.chats.find(c => c.pin === pin);
+  g.members.push({ pin, name, photo: contactObj?.photo || null, isAdmin: false });
   g.sub = `${g.members.length} Anggota • ${g.password ? 'Terkunci Sandi' : 'Grup Terbuka'}`;
   document.getElementById('room-sub').textContent = g.sub;
   persistChats();
@@ -1129,7 +1189,7 @@ function simulateJoinViaLink() {
   const g = state.chats.find(x => x.id === state.activeChatId);
   if (!g) return;
   const rndPin = createRandomPin();
-  g.members.push({ pin: rndPin, name: 'Anggota Tautan #' + g.members.length, isAdmin: false });
+  g.members.push({ pin: rndPin, name: 'Anggota Tautan #' + g.members.length, photo: null, isAdmin: false });
   g.sub = `${g.members.length} Anggota`;
   document.getElementById('room-sub').textContent = g.sub;
   persistChats();
@@ -1145,9 +1205,9 @@ function joinGroupByPromptLink() {
   if (existing) { openChatRoom(existing.id); return; }
   const newGrp = {
     id: 'g' + Date.now(), type: 'group', name: `Grup Undangan (${code})`, pin: 'GRP-' + code.slice(0, 4), inviteCode: code,
-    avatar: 'GR', color: 'bg-teal-600', sub: 'Bergabung via Tautan', unread: 0, muted: false, blocked: false,
+    photo: null, avatar: 'GR', color: 'bg-teal-600', sub: 'Bergabung via Tautan', unread: 0, muted: false, blocked: false,
     password: '', onlyAdminAdd: false, onlyAdminMsg: false, iAmAdmin: false,
-    members: [{ pin: 'ADMN-GRUP', name: 'Pembuat Grup', isAdmin: true }, { pin: state.activePin, name: state.myName + ' (Anda)', isAdmin: false }],
+    members: [{ pin: 'ADMN-GRUP', name: 'Pembuat Grup', photo: null, isAdmin: true }, { pin: state.activePin, name: state.myName + ' (Anda)', photo: state.myPhoto || null, isAdmin: false }],
     messages: [{ id: 'm' + Date.now(), sender: 'them', senderName: 'Sistem', text: 'Anda bergabung ke grup melalui tautan undangan.', time: 'Baru saja', receipt: 'R' }]
   };
   state.chats.unshift(newGrp);
@@ -1190,14 +1250,23 @@ function renderGroupMembers(g) {
   const box = document.getElementById('group-members-list');
   box.innerHTML = '';
   g.members.forEach((m, idx) => {
+    const contactMatch = state.chats.find(c => c.pin === m.pin);
+    const mPhoto = m.pin === state.activePin ? state.myPhoto : (m.photo || contactMatch?.photo);
+    const avHtml = mPhoto
+      ? `<img src="${mPhoto}" class="w-full h-full object-cover" />`
+      : (m.name || 'AG').slice(0, 2).toUpperCase();
+
     box.innerHTML += `
       <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800 text-[11px]">
-        <div>
-          <span class="font-bold text-white">${m.name}</span>
-          <span class="font-mono text-[10px] text-emerald-400 ml-1">${m.pin}</span>
-          ${m.isAdmin ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">ADMIN</span>' : ''}
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-7 h-7 rounded-lg bg-slate-800 flex items-center justify-center font-bold text-[10px] text-emerald-300 shrink-0 overflow-hidden">${avHtml}</div>
+          <div class="truncate">
+            <span class="font-bold text-white">${m.name}</span>
+            <span class="font-mono text-[10px] text-emerald-400 ml-1">${m.pin}</span>
+            ${m.isAdmin ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">ADMIN</span>' : ''}
+          </div>
         </div>
-        ${g.iAmAdmin && m.pin !== state.activePin ? `<button onclick="toggleMemberAdmin(${idx})" class="text-[10px] bg-slate-800 px-2 py-1 rounded text-indigo-300 font-bold">${m.isAdmin ? 'Turunkan' : 'Jadikan Admin'}</button>` : ''}
+        ${g.iAmAdmin && m.pin !== state.activePin ? `<button onclick="toggleMemberAdmin(${idx})" class="text-[10px] bg-slate-800 px-2 py-1 rounded text-indigo-300 font-bold shrink-0">${m.isAdmin ? 'Turunkan' : 'Jadikan Admin'}</button>` : ''}
       </div>
     `;
   });
@@ -1210,7 +1279,8 @@ function addGroupMember(e) {
   const pin = document.getElementById('member-pin-in').value.trim().toUpperCase();
   const name = document.getElementById('member-name-in').value.trim();
   if (g.members.some(m => m.pin === pin)) return toast('PIN sudah tergabung di grup ini!');
-  g.members.push({ pin, name, isAdmin: false });
+  const contactObj = state.chats.find(c => c.pin === pin);
+  g.members.push({ pin, name, photo: contactObj?.photo || null, isAdmin: false });
   g.sub = `${g.members.length} Anggota • ${g.password ? 'Terkunci Sandi' : 'Grup Terbuka'}`;
   document.getElementById('room-sub').textContent = g.sub;
   document.getElementById('member-pin-in').value = '';
@@ -1299,9 +1369,7 @@ function publishProduct(e) {
   };
 
   if (fileIn.files && fileIn.files[0]) {
-    const r = new FileReader();
-    r.onload = ev => done(ev.target.result);
-    r.readAsDataURL(fileIn.files[0]);
+    compressImageFile(fileIn.files[0], 600, 0.78, done);
   } else {
     done(null);
   }
