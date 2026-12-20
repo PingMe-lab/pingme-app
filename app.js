@@ -1,6 +1,6 @@
 // ============================================================
 // LOGIKA UTAMA APLIKASI PINGME + SUPABASE CLOUD (app.js)
-// Mendukung Kamera Langsung, Voice Note Audio Asli, & Video/Voice Call Aktif
+// Mendukung WebRTC P2P Suara & Video Nyata, Loudspeaker, Kamera & VN
 // ============================================================
 
 function createRandomPin() {
@@ -22,7 +22,6 @@ let savedChats = JSON.parse(localStorage.getItem('pingme_saved_chats') || '[]');
 let savedStatuses = JSON.parse(localStorage.getItem('pingme_saved_statuses') || '[]');
 let secretTapCount = 0;
 
-// Filter status yang usianya masih di bawah 24 jam
 const DAY_MS = 24 * 60 * 60 * 1000;
 savedStatuses = savedStatuses.filter(s => !s.createdAt || (Date.now() - s.createdAt) < DAY_MS);
 
@@ -45,17 +44,23 @@ const state = {
   camStream: null,
   camFacingMode: 'environment',
   camSnapshotData: null,
-  // Call state
+  // WebRTC Call state
   callState: {
     active: false,
     peerPin: null,
     peerName: '',
     mode: 'Suara',
     timerInterval: null,
+    ringInterval: null,
     seconds: 0,
-    stream: null,
+    localStream: null,
+    remoteStream: null,
+    pc: null,
+    pendingOffer: null,
+    pendingCandidates: [],
     micMuted: false,
-    camOff: false
+    camOff: false,
+    loudspeaker: true
   },
   statuses: savedStatuses,
   chats: savedChats,
@@ -763,8 +768,46 @@ function closeChatRoom() {
   renderContacts();
 }
 
-// --- PANGGILAN SUARA & VIDEO CALL LINTAS PERANGKAT ---
+// ============================================================
+// MESIN WEBRTC P2P SUARA & VIDEO NYATA + LOUDSPEAKER
+// ============================================================
+const RTC_CONFIG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' }
+  ]
+};
+
+function startRingTone(isIncoming) {
+  stopRingTone();
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    state.callState.ringInterval = setInterval(() => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(isIncoming ? 523.25 : 440, ctx.currentTime);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.45);
+    }, isIncoming ? 1400 : 2200);
+  } catch (e) {}
+}
+
+function stopRingTone() {
+  if (state.callState.ringInterval) {
+    clearInterval(state.callState.ringInterval);
+    state.callState.ringInterval = null;
+  }
+}
+
 function startCallTimer() {
+  stopRingTone();
   clearInterval(state.callState.timerInterval);
   state.callState.seconds = 0;
   document.getElementById('call-timer-display').textContent = '00:00';
@@ -776,16 +819,75 @@ function startCallTimer() {
   }, 1000);
 }
 
-function stopCallMediaStream() {
-  if (state.callState.stream) {
-    state.callState.stream.getTracks().forEach(t => t.stop());
-    state.callState.stream = null;
+function cleanupWebRTC() {
+  stopRingTone();
+  if (state.callState.pc) {
+    try { state.callState.pc.close(); } catch (e) {}
+    state.callState.pc = null;
   }
-  const vid = document.getElementById('call-local-video');
-  if (vid) vid.srcObject = null;
+  if (state.callState.localStream) {
+    state.callState.localStream.getTracks().forEach(t => t.stop());
+    state.callState.localStream = null;
+  }
+  state.callState.remoteStream = null;
+  state.callState.pendingOffer = null;
+  state.callState.pendingCandidates = [];
+
+  const localVid = document.getElementById('call-local-video');
+  const remoteVid = document.getElementById('call-remote-video');
+  const remoteAud = document.getElementById('call-remote-audio');
+  if (localVid) localVid.srcObject = null;
+  if (remoteVid) remoteVid.srcObject = null;
+  if (remoteAud) remoteAud.srcObject = null;
 }
 
-async function attachCallMedia(mode) {
+async function applyLoudspeakerOutput() {
+  const remoteAud = document.getElementById('call-remote-audio');
+  const remoteVid = document.getElementById('call-remote-video');
+  const isLoud = state.callState.loudspeaker;
+  const vol = isLoud ? 1.0 : 0.45;
+
+  if (remoteAud) {
+    remoteAud.volume = vol;
+    remoteAud.muted = false;
+    remoteAud.play().catch(() => {});
+  }
+  if (remoteVid) {
+    remoteVid.volume = vol;
+    remoteVid.muted = false;
+    remoteVid.play().catch(() => {});
+  }
+
+  // Coba arahkan rute output audio perangkat ke speaker eksternal jika didukung browser
+  if (isLoud && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices && remoteAud && typeof remoteAud.setSinkId === 'function') {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const speaker = devices.find(d => d.kind === 'audiooutput' && /speaker|loudspeaker|default/i.test(d.label));
+      if (speaker) {
+        await remoteAud.setSinkId(speaker.deviceId);
+        if (remoteVid && typeof remoteVid.setSinkId === 'function') {
+          await remoteVid.setSinkId(speaker.deviceId);
+        }
+      }
+    } catch (e) {}
+  }
+
+  const btn = document.getElementById('btn-call-speaker');
+  if (btn) {
+    btn.className = isLoud
+      ? 'px-3.5 py-2.5 rounded-2xl bg-emerald-500/20 border border-emerald-500 text-emerald-300 text-xs font-bold flex items-center gap-1.5 shadow'
+      : 'px-3.5 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1.5';
+    btn.innerHTML = isLoud ? '<span>🔊</span><span>Loudspeaker</span>' : '<span>🔈</span><span>Earpiece</span>';
+  }
+}
+
+async function toggleCallLoudspeaker() {
+  state.callState.loudspeaker = !state.callState.loudspeaker;
+  await applyLoudspeakerOutput();
+  toast(state.callState.loudspeaker ? '🔊 Mode Loudspeaker Aktif (Volume Maksimal)' : '🔈 Mode Earpiece (Volume Normal)');
+}
+
+async function prepareLocalCallMedia(mode) {
   const avatarBox = document.getElementById('call-voice-avatar');
   const videoStage = document.getElementById('call-video-stage');
   const camBtn = document.getElementById('btn-call-cam');
@@ -795,11 +897,16 @@ async function attachCallMedia(mode) {
     videoStage.classList.remove('hidden');
     camBtn.classList.remove('hidden');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      state.callState.stream = stream;
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user' },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      state.callState.localStream = stream;
       document.getElementById('call-local-video').srcObject = stream;
+      return stream;
     } catch (err) {
-      toast('Izin kamera/mikrofon diblokir browser — mode simulasi video aktif.');
+      toast('Izin kamera/mikrofon diperlukan agar suara & video terkirim.');
+      return null;
     }
   } else {
     videoStage.classList.add('hidden');
@@ -807,10 +914,67 @@ async function attachCallMedia(mode) {
     avatarBox.classList.remove('hidden');
     avatarBox.textContent = '📞';
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      state.callState.stream = stream;
-    } catch (err) {}
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false
+      });
+      state.callState.localStream = stream;
+      return stream;
+    } catch (err) {
+      toast('Izin mikrofon diperlukan agar suara Anda terdengar lawan bicara.');
+      return null;
+    }
   }
+}
+
+function createPeerConnection(peerPin, mode) {
+  const pc = new RTCPeerConnection(RTC_CONFIG);
+  state.callState.pc = pc;
+
+  // Tambahkan trek audio & video lokal ke jalur WebRTC
+  if (state.callState.localStream) {
+    state.callState.localStream.getTracks().forEach(track => {
+      pc.addTrack(track, state.callState.localStream);
+    });
+  }
+
+  // Terima aliran suara & video dari lawan bicara
+  pc.ontrack = (event) => {
+    const [remoteStream] = event.streams;
+    if (!remoteStream) return;
+    state.callState.remoteStream = remoteStream;
+
+    const remoteAud = document.getElementById('call-remote-audio');
+    if (remoteAud) {
+      remoteAud.srcObject = remoteStream;
+      remoteAud.play().catch(() => {});
+    }
+
+    if (mode === 'Video') {
+      const remoteVid = document.getElementById('call-remote-video');
+      if (remoteVid) {
+        remoteVid.srcObject = remoteStream;
+        remoteVid.play().catch(() => {});
+      }
+    }
+    applyLoudspeakerOutput();
+  };
+
+  // Kirim kandidat jaringan (ICE) ke lawan bicara lewat Supabase
+  pc.onicecandidate = (event) => {
+    if (event.candidate && window.PingMeCloud) {
+      window.PingMeCloud.sendCallSignal(peerPin, 'ice', mode, { candidate: event.candidate });
+    }
+  };
+
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'connected') {
+      document.getElementById('call-status-badge').textContent = `🟢 Suara & Koneksi Terhubung`;
+      applyLoudspeakerOutput();
+    }
+  };
+
+  return pc;
 }
 
 async function startCall(mode) {
@@ -818,25 +982,33 @@ async function startCall(mode) {
   if (!c || c.type !== 'direct') return;
   if (c.blocked) return toast('Buka blokir kontak ini terlebih dahulu.');
 
+  cleanupWebRTC();
   state.callState.active = true;
   state.callState.peerPin = c.pin;
   state.callState.peerName = c.name;
   state.callState.mode = mode;
   state.callState.micMuted = false;
   state.callState.camOff = false;
+  state.callState.loudspeaker = true;
 
   document.getElementById('call-status-badge').textContent = 'Memanggil Perangkat Lawan...';
   document.getElementById('call-target-name').textContent = `${c.name} (${c.pin})`;
-  document.getElementById('call-type-label').textContent = `WebRTC ${mode} Call Terenkripsi • IP Disembunyikan`;
+  document.getElementById('call-type-label').textContent = `WebRTC ${mode} Call • Audio P2P Enkripsi`;
   document.getElementById('call-timer-display').textContent = 'Berdering...';
   document.getElementById('call-controls-outgoing').classList.remove('hidden');
   document.getElementById('call-controls-incoming').classList.add('hidden');
+  applyLoudspeakerOutput();
 
   openModal('call-modal');
-  await attachCallMedia(mode);
+  startRingTone(false);
+
+  await prepareLocalCallMedia(mode);
+  const pc = createPeerConnection(c.pin, mode);
+  const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: mode === 'Video' });
+  await pc.setLocalDescription(offer);
 
   if (window.PingMeCloud) {
-    window.PingMeCloud.sendCallSignal(c.pin, 'ring', mode);
+    window.PingMeCloud.sendCallSignal(c.pin, 'ring', mode, { sdp: offer });
   }
 }
 
@@ -848,14 +1020,17 @@ window.receiveRemoteCallSignal = async function(senderPin, senderName, payloadJs
     const displayName = contact ? contact.name : (senderName || senderPin);
 
     if (data.action === 'ring') {
+      cleanupWebRTC();
       state.callState.active = true;
       state.callState.peerPin = senderPin;
       state.callState.peerName = displayName;
       state.callState.mode = data.mode || 'Suara';
+      state.callState.pendingOffer = data.sdp || null;
+      state.callState.loudspeaker = true;
 
       document.getElementById('call-status-badge').textContent = `📲 Panggilan ${state.callState.mode} Masuk`;
       document.getElementById('call-target-name').textContent = `${displayName} (${senderPin})`;
-      document.getElementById('call-type-label').textContent = `Ketuk Terima untuk terhubung (${state.callState.mode} Call)`;
+      document.getElementById('call-type-label').textContent = `Ketuk Terima untuk berbicara (${state.callState.mode} Call)`;
       document.getElementById('call-timer-display').textContent = 'Berdering...';
       document.getElementById('call-voice-avatar').classList.remove('hidden');
       document.getElementById('call-voice-avatar').textContent = state.callState.mode === 'Video' ? '📹' : '📞';
@@ -863,12 +1038,29 @@ window.receiveRemoteCallSignal = async function(senderPin, senderName, payloadJs
       document.getElementById('call-controls-outgoing').classList.add('hidden');
       document.getElementById('call-controls-incoming').classList.remove('hidden');
       openModal('call-modal');
+      startRingTone(true);
       toast(`📲 Panggilan ${state.callState.mode} masuk dari ${displayName}!`);
     } else if (data.action === 'accept') {
-      if (state.callState.active && state.callState.peerPin === senderPin) {
+      if (state.callState.active && state.callState.peerPin === senderPin && state.callState.pc) {
+        if (data.sdp) {
+          await state.callState.pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+          for (const cand of state.callState.pendingCandidates) {
+            await state.callState.pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+          }
+          state.callState.pendingCandidates = [];
+        }
         document.getElementById('call-status-badge').textContent = `🟢 Terhubung (${state.callState.mode} Call)`;
         startCallTimer();
+        applyLoudspeakerOutput();
         toast(`${displayName} menerima panggilan!`);
+      }
+    } else if (data.action === 'ice') {
+      if (state.callState.active && state.callState.peerPin === senderPin && data.candidate) {
+        if (state.callState.pc && state.callState.pc.remoteDescription) {
+          await state.callState.pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(() => {});
+        } else {
+          state.callState.pendingCandidates.push(data.candidate);
+        }
       }
     } else if (data.action === 'reject') {
       if (state.callState.active && state.callState.peerPin === senderPin) {
@@ -887,14 +1079,37 @@ window.receiveRemoteCallSignal = async function(senderPin, senderName, payloadJs
 };
 
 async function acceptIncomingCall() {
-  document.getElementById('call-status-badge').textContent = `🟢 Terhubung (${state.callState.mode} Call)`;
+  stopRingTone();
+  const peerPin = state.callState.peerPin;
+  const mode = state.callState.mode;
+  const offerSdp = state.callState.pendingOffer;
+
+  document.getElementById('call-status-badge').textContent = `🟢 Menyambungkan Suara...`;
   document.getElementById('call-controls-incoming').classList.add('hidden');
   document.getElementById('call-controls-outgoing').classList.remove('hidden');
-  await attachCallMedia(state.callState.mode);
-  startCallTimer();
-  if (window.PingMeCloud && state.callState.peerPin) {
-    window.PingMeCloud.sendCallSignal(state.callState.peerPin, 'accept', state.callState.mode);
+  applyLoudspeakerOutput();
+
+  await prepareLocalCallMedia(mode);
+  const pc = createPeerConnection(peerPin, mode);
+
+  if (offerSdp) {
+    await pc.setRemoteDescription(new RTCSessionDescription(offerSdp));
+    for (const cand of state.callState.pendingCandidates) {
+      await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+    }
+    state.callState.pendingCandidates = [];
+
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+
+    if (window.PingMeCloud) {
+      window.PingMeCloud.sendCallSignal(peerPin, 'accept', mode, { sdp: answer });
+    }
+  } else if (window.PingMeCloud) {
+    window.PingMeCloud.sendCallSignal(peerPin, 'accept', mode);
   }
+
+  startCallTimer();
 }
 
 function rejectIncomingCall() {
@@ -910,7 +1125,7 @@ function endActiveCall(notifyPeer) {
   const dur = document.getElementById('call-timer-display').textContent;
 
   clearInterval(state.callState.timerInterval);
-  stopCallMediaStream();
+  cleanupWebRTC();
   state.callState.active = false;
   state.callState.peerPin = null;
   closeModal('call-modal');
@@ -919,7 +1134,6 @@ function endActiveCall(notifyPeer) {
     window.PingMeCloud.sendCallSignal(peerPin, 'end', mode);
   }
 
-  // Catat riwayat panggilan di ruang obrolan jika sedang terbuka
   const c = state.chats.find(x => x.pin === peerPin);
   if (c && notifyPeer) {
     const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
@@ -937,23 +1151,25 @@ function endActiveCall(notifyPeer) {
 
 function toggleCallMicMute() {
   state.callState.micMuted = !state.callState.micMuted;
-  if (state.callState.stream) {
-    state.callState.stream.getAudioTracks().forEach(t => { t.enabled = !state.callState.micMuted; });
+  if (state.callState.localStream) {
+    state.callState.localStream.getAudioTracks().forEach(t => { t.enabled = !state.callState.micMuted; });
   }
-  document.getElementById('btn-call-mute').textContent = state.callState.micMuted ? '🔇' : '🎙️';
+  const btn = document.getElementById('btn-call-mute');
+  if (btn) btn.innerHTML = state.callState.micMuted ? '<span>🔇</span><span>Muted</span>' : '<span>🎙️</span><span>Mic</span>';
   toast(state.callState.micMuted ? 'Mikrofon dibisukan' : 'Mikrofon aktif');
 }
 
 function toggleCallCam() {
   state.callState.camOff = !state.callState.camOff;
-  if (state.callState.stream) {
-    state.callState.stream.getVideoTracks().forEach(t => { t.enabled = !state.callState.camOff; });
+  if (state.callState.localStream) {
+    state.callState.localStream.getVideoTracks().forEach(t => { t.enabled = !state.callState.camOff; });
   }
-  document.getElementById('btn-call-cam').textContent = state.callState.camOff ? '🚫' : '📷';
+  const btn = document.getElementById('btn-call-cam');
+  if (btn) btn.innerHTML = state.callState.camOff ? '<span>🚫</span><span>Cam Off</span>' : '<span>📷</span><span>Kamera</span>';
   toast(state.callState.camOff ? 'Kamera dimatikan' : 'Kamera diaktifkan');
 }
 
-// --- KAMERA LANGSUNG (GETUSERMEDIA + FALLBACK KAMERA HP) ---
+// --- KAMERA LANGSUNG ---
 async function openCameraTool() {
   document.getElementById('attach-drawer').classList.add('hidden');
   state.camSnapshotData = null;
@@ -1055,7 +1271,7 @@ function closeCameraTool() {
   closeModal('camera-modal');
 }
 
-// --- VOICE NOTE AUDIO ASLI (MEDIARECORDER + CLOUD) ---
+// --- VOICE NOTE AUDIO ASLI ---
 async function startVoiceNote() {
   state.vnSeconds = 0;
   state.vnChunks = [];
