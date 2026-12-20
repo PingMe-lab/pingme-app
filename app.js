@@ -812,6 +812,19 @@ function cancelReplyMessage() {
   document.getElementById('reply-preview-bar')?.classList.add('hidden');
 }
 
+function handleBubbleClick(e, msgId) {
+  const clickedImg = e.target.closest('img');
+  if (clickedImg && clickedImg.src) {
+    e.stopPropagation();
+    openImageViewer(clickedImg.src, `PingMe_${msgId}.jpg`);
+    return;
+  }
+  if (e.target.closest('video') || e.target.closest('audio') || e.target.closest('button')) {
+    return;
+  }
+  toggleMsgMenu(msgId);
+}
+
 function renderMessages() {
   const c = state.chats.find(x => x.id === state.activeChatId);
   const box = document.getElementById('messages-container');
@@ -843,13 +856,14 @@ function renderMessages() {
         </div>
       ` : '';
       const canDeleteAll = me || (c.type === 'group' && c.iAmAdmin);
+      const cleanExtra = (m.extraHtml || '').replace(/<button[^>]*downloadMediaData[^>]*>[\s\S]*?<\/button>/gi, '');
       row.innerHTML = `
         ${incomingAvatar}
-        <div onclick="toggleMsgMenu('${m.id}')" class="relative max-w-[78%] px-3 py-2 rounded-2xl text-xs cursor-pointer ${me ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
+        <div onclick="handleBubbleClick(event, '${m.id}')" class="relative max-w-[78%] px-3 py-2 rounded-2xl text-xs cursor-pointer ${me ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
           ${senderTag}
           ${quoteBlock}
           <div>${m.text} ${m.edited ? '<span class="text-[9px] opacity-75">(diedit)</span>' : ''}</div>
-          ${m.extraHtml || ''}
+          ${cleanExtra}
           <div class="text-[9px] opacity-75 text-right mt-1">${m.time} ${me ? `[${m.receipt || 'R'}]` : ''}</div>
           <div id="menu-${m.id}" onclick="event.stopPropagation()" class="hidden absolute ${me ? 'right-2' : 'left-2'} top-6 z-30 bg-slate-950 border border-slate-700 rounded-xl shadow-xl py-1 w-36 text-[11px] text-slate-200">
             <button onclick="replyToMessage('${m.id}')" class="w-full text-left px-3 py-1 hover:bg-slate-800 text-emerald-300 font-semibold">↩️ Balas / Komen</button>
@@ -1219,7 +1233,7 @@ function stopVoiceNote(send) {
 
 function toggleAttachDrawer() { document.getElementById('attach-drawer').classList.toggle('hidden'); }
 
-// --- IMAGE LIGHTBOX VIEWER (KLIK GAMBAR = LIHAT SAJA, DOWNLOAD OPSIONAL) ---
+// --- IMAGE LIGHTBOX VIEWER (KLIK GAMBAR = MENGEMBANG PENUH, SIMPAN OPSIONAL) ---
 function openImageViewer(url, filename) {
   let modal = document.getElementById('pingme-image-lightbox');
   if (!modal) {
@@ -1238,7 +1252,7 @@ function openImageViewer(url, filename) {
       <div class="my-auto flex items-center justify-center overflow-auto py-3" onclick="document.getElementById('pingme-image-lightbox').classList.add('hidden')">
         <img id="lb-img-el" onclick="event.stopPropagation()" src="" class="max-h-[78vh] max-w-full rounded-2xl object-contain shadow-2xl" />
       </div>
-      <div class="text-center text-[10px] text-slate-400">Ketuk area gelap untuk menutup • Gunakan tombol Simpan Gambar di atas jika ingin mengunduh</div>
+      <div class="text-center text-[10px] text-slate-400">Ketuk area gelap untuk menutup • Tekan Simpan Gambar di atas jika ingin mengunduh</div>
     `;
     document.body.appendChild(modal);
   }
@@ -1311,12 +1325,9 @@ function captureAndSendPhoto() {
 }
 
 function sendImageMessagePayload(dataUrl, cap) {
-  const fname = `PingMe_${Date.now()}.jpg`;
   pushMessage({
     text: `🖼️ ${cap}`,
-    extraHtml: `
-      <img onclick="event.stopPropagation(); openImageViewer('${dataUrl}', '${fname}')" src="${dataUrl}" class="mt-1.5 rounded-xl max-h-48 object-cover cursor-pointer hover:opacity-95 transition" title="Klik untuk melihat gambar penuh" />
-    `
+    extraHtml: `<img src="${dataUrl}" class="mt-1.5 rounded-xl max-h-48 object-cover cursor-pointer hover:opacity-95 transition" title="Klik untuk memperbesar gambar" />`
   });
 }
 
@@ -1391,8 +1402,8 @@ async function sendAttachVideo() {
   pushMessage({
     text: `🎬 ${cap}`,
     extraHtml: `
-      <video controls playsinline onclick="event.stopPropagation()" src="${videoUrl}" class="mt-1.5 rounded-xl max-h-52 w-full bg-black"></video>
-      <button type="button" onclick="event.stopPropagation(); downloadMediaData('${videoUrl}', '${fname}')" class="mt-1 w-full bg-black/25 hover:bg-black/40 py-1 rounded-lg text-[10px] font-bold">⬇ Simpan Video</button>
+      <video controls playsinline src="${videoUrl}" class="mt-1.5 rounded-xl max-h-52 w-full bg-black"></video>
+      <button type="button" onclick="downloadMediaData('${videoUrl}', '${fname}')" class="mt-1 w-full bg-black/25 hover:bg-black/40 py-1 rounded-lg text-[10px] font-bold">⬇ Simpan Video</button>
     `
   });
   toast('Video terkirim!');
@@ -1436,7 +1447,7 @@ function sendAttachPin() {
   const p = document.getElementById('att-pin-val').value.toUpperCase();
   const n = document.getElementById('att-pin-name').value;
   closeModal('attach-tool-modal');
-  pushMessage({ text: `👤 Kontak PIN: ${n} (${p})`, extraHtml: `<button onclick="event.stopPropagation(); copyTextValue('${p}')" class="mt-1 bg-black/25 px-2.5 py-1 rounded-lg text-[10px] font-bold">Salin PIN ${p}</button>` });
+  pushMessage({ text: `👤 Kontak PIN: ${n} (${p})`, extraHtml: `<button onclick="copyTextValue('${p}')" class="mt-1 bg-black/25 px-2.5 py-1 rounded-lg text-[10px] font-bold">Salin PIN ${p}</button>` });
 }
 function sendAttachAIImg() {
   const pr = document.getElementById('att-ai-prompt').value.trim() || 'Ilustrasi AI';
@@ -1447,7 +1458,7 @@ function sendAttachEvent() {
   const t = document.getElementById('att-ev-title').value.trim() || 'Rapat PIN';
   const w = document.getElementById('att-ev-time').value;
   closeModal('attach-tool-modal');
-  pushMessage({ text: `📅 Undangan: ${t} (${w})`, extraHtml: `<div class="mt-1.5 flex gap-1.5"><button onclick="event.stopPropagation(); toast('Hadir')" class="flex-1 bg-emerald-400 text-slate-950 font-bold py-1 rounded-lg text-[10px]">✓ Hadir</button><button onclick="event.stopPropagation(); toast('Tolak')" class="flex-1 bg-black/30 py-1 rounded-lg text-[10px]">✕ Tolak</button></div>` });
+  pushMessage({ text: `📅 Undangan: ${t} (${w})`, extraHtml: `<div class="mt-1.5 flex gap-1.5"><button onclick="toast('Hadir')" class="flex-1 bg-emerald-400 text-slate-950 font-bold py-1 rounded-lg text-[10px]">✓ Hadir</button><button onclick="toast('Tolak')" class="flex-1 bg-black/30 py-1 rounded-lg text-[10px]">✕ Tolak</button></div>` });
 }
 
 // --- TAMBAH KONTAK PIN & SCAN QR ---
