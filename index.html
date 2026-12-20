@@ -37,7 +37,7 @@
         <div>
           <div class="flex items-center space-x-1.5">
             <h1 id="header-name" class="font-extrabold text-sm text-white leading-tight">CEO Fresh</h1>
-            <span id="cloud-status-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">CLOUD</span>
+            <span id="cloud-status-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">CLOUD AKTIF</span>
           </div>
           <div class="flex items-center space-x-1.5 mt-0.5">
             <span class="text-[11px] font-mono text-emerald-400 font-bold">PIN: <span id="header-pin">H7FQ-W6MM</span></span>
@@ -269,11 +269,11 @@
         <div id="sticker-drawer" class="hidden px-3 py-2 bg-slate-900 border-t border-slate-800 grid grid-cols-4 gap-2 max-h-36 overflow-y-auto"></div>
 
         <!-- INPUT PESAN + VOICE NOTE -->
-        <form onsubmit="handleSendMessage(event)" class="p-2 bg-slate-900 border-t border-slate-800 flex items-center space-x-1.5 shrink-0">
+        <form id="chat-send-form" onsubmit="handleSendMessage(event)" class="p-2 bg-slate-900 border-t border-slate-800 flex items-center space-x-1.5 shrink-0">
           <button type="button" onclick="toggleAttachDrawer()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-base flex items-center justify-center shrink-0 cursor-pointer">+</button>
           <button id="btn-voice-note" type="button" onclick="toggleVoiceNoteRecord()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center justify-center shrink-0 cursor-pointer">🎙️</button>
-          <input id="chat-input" type="text" placeholder="Ketik pesan..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 min-w-0" />
-          <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shrink-0 cursor-pointer">➤</button>
+          <input id="chat-input" type="text" autocomplete="off" placeholder="Ketik pesan..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 min-w-0" />
+          <button id="btn-send-chat" type="submit" onclick="handleSendMessage(event)" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shrink-0 cursor-pointer">➤</button>
         </form>
       </div>
 
@@ -917,55 +917,10 @@
       document.getElementById('reply-preview-bar').classList.add('hidden');
     };
 
-    window.handleSendMessage = async function (e) {
-      e.preventDefault();
-      const input = document.getElementById('chat-input');
-      const text = (input?.value || '').trim();
-      if (!text || !window.state.activeChatId) return;
-
-      const item = window.state.activeIsGroup
-        ? window.state.groups.find(g => g.id === window.state.activeChatId)
-        : window.state.contacts.find(c => c.pin === window.state.activeChatId);
-      if (!item) return;
-
-      const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-      const msgObj = {
-        sender: window.state.myName,
-        text,
-        replyText: window.state.replyTo || '',
-        time: nowStr,
-        mine: true,
-        status: '⏳'
-      };
-      item.messages.push(msgObj);
-      input.value = '';
-      cancelReply();
-      saveState();
-      renderMessages();
-      renderChatList();
-
-      if (window.PingMeCloud) {
-        try {
-          if (window.state.activeIsGroup && typeof window.PingMeCloud.sendGroupMessage === 'function') {
-            await window.PingMeCloud.sendGroupMessage(item, window.state.myName, text);
-          } else if (typeof window.PingMeCloud.sendMessage === 'function') {
-            await window.PingMeCloud.sendMessage(item.pin, window.state.myName, text, text.includes('PING!!!'));
-          }
-          msgObj.status = '[D]';
-        } catch (_) {
-          msgObj.status = '✗ Gagal';
-          showToast('⚠️ Gagal mengirim ke cloud, periksa koneksi.');
-        }
-        saveState();
-        renderMessages();
-        renderChatList();
-      }
-    };
-
     window.sendPingAlert = function () {
       const input = document.getElementById('chat-input');
       if (input) input.value = '🚨 PING!!!';
-      handleSendMessage(new Event('submit'));
+      window.directCloudSendMessage();
     };
 
     window.toggleAttachDrawer = function () {
@@ -986,61 +941,7 @@
       document.getElementById('attach-drawer').classList.add('hidden');
       const input = document.getElementById('chat-input');
       if (input) input.value = st;
-      handleSendMessage(new Event('submit'));
-    };
-
-    window.sendMediaMessage = async function (e, type) {
-      const file = e.target && e.target.files ? e.target.files[0] : null;
-      if (!file || !window.state.activeChatId) return;
-      const item = window.state.activeIsGroup
-        ? window.state.groups.find(g => g.id === window.state.activeChatId)
-        : window.state.contacts.find(c => c.pin === window.state.activeChatId);
-      if (!item) return;
-
-      document.getElementById('attach-drawer').classList.add('hidden');
-      showToast('⏳ Mengunggah ' + file.name + '...');
-
-      const dispatchMedia = async (finalUrl) => {
-        const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-        const labelText = type === 'image' ? '🖼️ Foto' : (type === 'video' ? '🎬 Video: ' + file.name : '📄 ' + file.name);
-        item.messages.push({
-          sender: window.state.myName,
-          text: labelText,
-          mediaType: type,
-          mediaUrl: finalUrl,
-          fileName: file.name,
-          time: nowStr,
-          mine: true,
-          status: '[D]'
-        });
-        saveState();
-        renderMessages();
-        renderChatList();
-
-        if (window.PingMeCloud && typeof window.PingMeCloud.sendMessage === 'function' && !window.state.activeIsGroup) {
-          const extraHtml = type === 'image'
-            ? `<img src="${finalUrl}" class="rounded-xl max-h-48 mb-1" />`
-            : (type === 'video'
-              ? `<video src="${finalUrl}" controls class="rounded-xl max-h-48 mb-1"></video>`
-              : `<a href="${finalUrl}" download="${file.name}" class="underline font-bold">📄 Unduh ${file.name}</a>`);
-          await window.PingMeCloud.sendMessage(item.pin, window.state.myName, labelText, false, extraHtml).catch(() => {});
-        }
-        showToast('✅ ' + file.name + ' terkirim!');
-      };
-
-      if (window.PingMeCloud && typeof window.PingMeCloud.uploadMediaFile === 'function' && file.size > 150000) {
-        try {
-          const publicUrl = await window.PingMeCloud.uploadMediaFile(file);
-          if (publicUrl) {
-            await dispatchMedia(publicUrl);
-            return;
-          }
-        } catch (_) {}
-      }
-
-      const reader = new FileReader();
-      reader.onload = () => dispatchMedia(reader.result);
-      reader.readAsDataURL(file);
+      window.directCloudSendMessage();
     };
 
     window.openLiveCameraModal = async function () {
@@ -1080,8 +981,8 @@
       saveState();
       renderMessages();
       renderChatList();
-      if (window.PingMeCloud && typeof window.PingMeCloud.sendMessage === 'function' && !window.state.activeIsGroup) {
-        await window.PingMeCloud.sendMessage(item.pin, window.state.myName, '📸 Foto Kamera', false, `<img src="${dataUrl}" class="rounded-xl max-h-48 mb-1" />`).catch(() => {});
+      if (!window.state.activeIsGroup) {
+        await window.cloudPostRow(item.pin, '📸 Foto Kamera', false, `<img src="${dataUrl}" class="rounded-xl max-h-48 mb-1" />`);
       }
     };
 
@@ -1111,8 +1012,8 @@
             item.messages.push({ sender: window.state.myName, text: '🎙️ Voice Note', mediaType: 'audio', mediaUrl: r.result, time: nowStr, mine: true, status: '[D]' });
             saveState();
             renderMessages();
-            if (window.PingMeCloud && typeof window.PingMeCloud.sendMessage === 'function' && !window.state.activeIsGroup) {
-              await window.PingMeCloud.sendMessage(item.pin, window.state.myName, '🎙️ Voice Note', false, `<audio src="${r.result}" controls class="w-48 h-8"></audio>`).catch(() => {});
+            if (!window.state.activeIsGroup) {
+              await window.cloudPostRow(item.pin, '🎙️ Voice Note', false, `<audio src="${r.result}" controls class="w-48 h-8"></audio>`);
             }
           };
           r.readAsDataURL(blob);
@@ -1131,8 +1032,8 @@
       document.getElementById('call-mode-badge').textContent = mode === 'video' ? 'VIDEO CALL TERENKRIPSI' : 'VOICE CALL TERENKRIPSI';
       document.getElementById('call-status-text').textContent = 'Memanggil...';
       openModal('call-modal');
-      if (item && window.PingMeCloud && typeof window.PingMeCloud.sendCallSignal === 'function') {
-        window.PingMeCloud.sendCallSignal(item.pin, 'invite', mode).catch(() => {});
+      if (item) {
+        await window.cloudPostRow(item.pin, '__CALL_SIGNAL__', false, JSON.stringify({ action: 'invite', mode, callerName: window.state.myName }));
       }
       try {
         window._callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' });
@@ -1165,9 +1066,6 @@
         window.state.statuses.unshift(stObj);
         saveState();
         renderStatusBar();
-        if (window.PingMeCloud && typeof window.PingMeCloud.broadcastStatusToContacts === 'function') {
-          window.PingMeCloud.broadcastStatusToContacts(stObj).catch(() => {});
-        }
         closeModal('status-creator-modal');
         document.getElementById('status-text-input').value = '';
         showToast('Status 24 Jam diterbitkan!');
@@ -1349,9 +1247,6 @@
       if (b) window.state.myBio = b;
       saveState();
       renderHeader();
-      if (window.PingMeCloud && typeof window.PingMeCloud.broadcastProfileToContacts === 'function') {
-        window.PingMeCloud.broadcastProfileToContacts().catch(() => {});
-      }
       showToast('Profil disimpan!');
     };
 
@@ -1363,9 +1258,6 @@
         window.state.myPhoto = r.result;
         saveState();
         renderHeader();
-        if (window.PingMeCloud && typeof window.PingMeCloud.broadcastProfileToContacts === 'function') {
-          window.PingMeCloud.broadcastProfileToContacts().catch(() => {});
-        }
         showToast('Foto profil diperbarui!');
       };
       r.readAsDataURL(f);
@@ -1435,26 +1327,226 @@
       renderBots();
       renderVault();
     };
-
-    window.addEventListener('DOMContentLoaded', () => {
-      renderAll();
-      if (window.PingMeCloud && typeof window.PingMeCloud.init === 'function') {
-        window.PingMeCloud.init();
-      }
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      }
-    });
   </script>
 
-  <!-- SELURUH MODUL EKSTERNAL ANDA -->
-  <script src="supabase-sync.js"></script>
+  <!-- MODUL EKSTERNAL PENDUKUNG -->
   <script src="admin-server.js"></script>
   <script src="pingme-ai.js"></script>
   <script src="identity-lock.js"></script>
-  <script src="receipt-sync.js"></script>
   <script src="qr-pin.js"></script>
   <script src="etalase-sync.js"></script>
   <script src="doc-transfer.js"></script>
+
+  <!-- MESIN RELAY SUPABASE CLOUD MANDIRI (ANTI-BENTROK) -->
+  <script>
+    (function () {
+      const SB_URL = 'https://mrpplokhcoyphapawtmd.supabase.co';
+      const SB_KEY = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd';
+      const seenCloudIds = new Set(JSON.parse(localStorage.getItem('pingme_seen_ids') || '[]'));
+
+      window.cloudPostRow = async function (receiverPin, text, isPing, extraHtml) {
+        if (!receiverPin) return false;
+        try {
+          const res = await fetch(`${SB_URL}/rest/v1/messages`, {
+            method: 'POST',
+            headers: {
+              'apikey': SB_KEY,
+              'Authorization': 'Bearer ' + SB_KEY,
+              'Content-Type': 'application/json',
+              'Prefer': 'return=minimal'
+            },
+            body: JSON.stringify({
+              sender_pin: (window.state.myPin || '').toUpperCase().trim(),
+              sender_name: window.state.myName || 'Pengguna PIN',
+              receiver_pin: receiverPin.toUpperCase().trim(),
+              text: text || '',
+              is_ping: !!isPing,
+              extra_html: extraHtml || null
+            })
+          });
+          return res.ok;
+        } catch (err) {
+          return false;
+        }
+      };
+
+      window.directCloudSendMessage = async function (e) {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        if (window._isSendingNow) return;
+        const input = document.getElementById('chat-input');
+        const text = (input?.value || '').trim();
+        if (!text || !window.state.activeChatId) return;
+
+        window._isSendingNow = true;
+        const item = window.state.activeIsGroup
+          ? window.state.groups.find(g => g.id === window.state.activeChatId)
+          : window.state.contacts.find(c => c.pin === window.state.activeChatId);
+
+        if (!item) {
+          window._isSendingNow = false;
+          return;
+        }
+
+        const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        const msgObj = {
+          sender: window.state.myName,
+          text,
+          replyText: window.state.replyTo || '',
+          time: nowStr,
+          mine: true,
+          status: '⏳'
+        };
+
+        item.messages.push(msgObj);
+        input.value = '';
+        cancelReply();
+        saveState();
+        renderMessages();
+        renderChatList();
+
+        let ok = false;
+        if (window.state.activeIsGroup) {
+          const targets = (item.members || []).filter(p => p && p !== window.state.myPin);
+          for (const targetPin of targets) {
+            const sent = await window.cloudPostRow(targetPin, `[GRUP:${item.name}] ${text}`, false, '');
+            if (sent) ok = true;
+          }
+          if (!targets.length) ok = true;
+        } else {
+          ok = await window.cloudPostRow(item.pin, text, text.includes('PING!!!'), '');
+        }
+
+        msgObj.status = ok ? '[D]' : '✗ Gagal';
+        if (!ok) showToast('⚠️ Gagal terkirim ke server. Periksa internet Anda.');
+        saveState();
+        renderMessages();
+        renderChatList();
+        window._isSendingNow = false;
+      };
+
+      window.handleSendMessage = window.directCloudSendMessage;
+
+      window.sendMediaMessage = function (e, type) {
+        const file = e.target && e.target.files ? e.target.files[0] : null;
+        if (!file || !window.state.activeChatId) return;
+        const item = window.state.activeIsGroup
+          ? window.state.groups.find(g => g.id === window.state.activeChatId)
+          : window.state.contacts.find(c => c.pin === window.state.activeChatId);
+        if (!item) return;
+
+        document.getElementById('attach-drawer').classList.add('hidden');
+        showToast('⏳ Mengirim ' + file.name + '...');
+
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const dataUrl = reader.result;
+          const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+          const labelText = type === 'image' ? '🖼️ Foto' : (type === 'video' ? '🎬 Video: ' + file.name : '📄 ' + file.name);
+          const msgObj = {
+            sender: window.state.myName,
+            text: labelText,
+            mediaType: type,
+            mediaUrl: dataUrl,
+            fileName: file.name,
+            time: nowStr,
+            mine: true,
+            status: '⏳'
+          };
+          item.messages.push(msgObj);
+          saveState();
+          renderMessages();
+          renderChatList();
+
+          const extraHtml = type === 'image'
+            ? `<img src="${dataUrl}" class="rounded-xl max-h-48 mb-1" />`
+            : (type === 'video'
+              ? `<video src="${dataUrl}" controls class="rounded-xl max-h-48 mb-1"></video>`
+              : `<a href="${dataUrl}" download="${file.name}" class="underline font-bold">📄 Unduh ${file.name}</a>`);
+
+          const ok = !window.state.activeIsGroup
+            ? await window.cloudPostRow(item.pin, labelText, false, extraHtml)
+            : true;
+          msgObj.status = ok ? '[D]' : '✗ Gagal';
+          saveState();
+          renderMessages();
+          showToast(ok ? '✅ ' + file.name + ' terkirim!' : '⚠️ Gagal mengirim file.');
+        };
+        reader.readAsDataURL(file);
+      };
+
+      async function pollCloudMessages() {
+        const myPin = (window.state.myPin || '').toUpperCase().trim();
+        if (!myPin) return;
+        try {
+          const res = await fetch(`${SB_URL}/rest/v1/messages?receiver_pin=eq.${encodeURIComponent(myPin)}&order=created_at.asc&limit=50`, {
+            headers: {
+              'apikey': SB_KEY,
+              'Authorization': 'Bearer ' + SB_KEY
+            }
+          });
+          if (!res.ok) return;
+          const rows = await res.json();
+          let updated = false;
+
+          for (const row of rows) {
+            if (!row.id || seenCloudIds.has(row.id)) continue;
+            seenCloudIds.add(row.id);
+
+            const txt = row.text || '';
+            if (txt.startsWith('__')) continue;
+
+            const sPin = (row.sender_pin || '').toUpperCase().trim();
+            const sName = row.sender_name || ('PIN ' + sPin);
+            let contact = window.state.contacts.find(c => c.pin === sPin);
+            if (!contact && sPin) {
+              contact = { pin: sPin, name: sName, photo: '', unread: 0, messages: [] };
+              window.state.contacts.unshift(contact);
+            }
+            if (contact) {
+              const nowStr = new Date(row.created_at || Date.now()).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+              let mediaType = '';
+              let mediaUrl = '';
+              if (row.extra_html && row.extra_html.includes('src="')) {
+                const m = row.extra_html.match(/src="([^"]+)"/);
+                if (m) {
+                  mediaUrl = m[1];
+                  mediaType = row.extra_html.includes('<video') ? 'video' : (row.extra_html.includes('<audio') ? 'audio' : 'image');
+                }
+              }
+              contact.messages.push({
+                sender: sName,
+                text: txt,
+                mediaType,
+                mediaUrl,
+                time: nowStr,
+                mine: false
+              });
+              if (window.state.activeChatId !== sPin) {
+                contact.unread = (contact.unread || 0) + 1;
+              }
+              updated = true;
+            }
+          }
+
+          if (updated) {
+            localStorage.setItem('pingme_seen_ids', JSON.stringify(Array.from(seenCloudIds).slice(-300)));
+            saveState();
+            renderChatList();
+            if (window.state.activeChatId) renderMessages();
+            showToast('💬 Pesan baru masuk!');
+          }
+        } catch (_) {}
+      }
+
+      window.addEventListener('DOMContentLoaded', () => {
+        renderAll();
+        pollCloudMessages();
+        setInterval(pollCloudMessages, 2500);
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
