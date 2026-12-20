@@ -1,4 +1,7 @@
 name: PingMe isolated checks
+concurrency:
+  group: pingme-repair-checks
+  cancel-in-progress: true
 on:
   push:
     branches: [fix/persist-device-pin]
@@ -50,6 +53,7 @@ jobs:
           version: 2.45.5
       - name: Prepare temporary Supabase with local confirmation mail
         run: |
+          node --check tests/supabase.cjs
           cat > supabase/config.toml <<'TOML'
           project_id = "pingme-test"
           [db]

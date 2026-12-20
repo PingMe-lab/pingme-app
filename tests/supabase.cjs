@@ -39,7 +39,7 @@ async function confirm(email){
 }
 async function device(browser,email,signup){
   const ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}})
-  await ctx.route('**/*',route=>{
+  await ctx.route('**/*',async route=>{
     const url=new URL(route.request().url())
     if(url.href===site)return route.fulfill({contentType:'text/html',body:html})
     if(url.origin===new URL(site).origin && /^\/(auth|rest)\/v1\//.test(url.pathname)){
