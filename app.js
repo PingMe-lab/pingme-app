@@ -18,7 +18,12 @@ let savedName = localStorage.getItem('pingme_user_name') || 'Pengguna PingMe';
 let savedPhoto = localStorage.getItem('pingme_user_photo') || null;
 let savedBio = localStorage.getItem('pingme_user_bio') || 'Online tanpa nomor HP • Privasi aktif';
 let savedChats = JSON.parse(localStorage.getItem('pingme_saved_chats') || '[]');
+let savedStatuses = JSON.parse(localStorage.getItem('pingme_saved_statuses') || '[]');
 let secretTapCount = 0;
+
+// Filter status yang usianya masih di bawah 24 jam (86400000 ms)
+const DAY_MS = 24 * 60 * 60 * 1000;
+savedStatuses = savedStatuses.filter(s => !s.createdAt || (Date.now() - s.createdAt) < DAY_MS);
 
 const state = {
   activePin: savedPin,
@@ -31,9 +36,7 @@ const state = {
   adSlots: 0,
   vnInterval: null,
   vnSeconds: 0,
-  statuses: [
-    { id: 'st-me', author: savedName, pin: savedPin, text: 'Online di PingMe tanpa nomor HP!', photo: null, bg: 'from-emerald-600 to-teal-800', privacy: 'Semua Kontak PIN', time: 'Baru saja', isMine: true, views: 0 }
-  ],
+  statuses: savedStatuses,
   chats: savedChats,
   etalase: [],
   channels: [
@@ -47,6 +50,10 @@ window.state = state;
 
 function persistChats() {
   try { localStorage.setItem('pingme_saved_chats', JSON.stringify(state.chats)); } catch (e) {}
+}
+
+function persistStatuses() {
+  try { localStorage.setItem('pingme_saved_statuses', JSON.stringify(state.statuses)); } catch (e) {}
 }
 
 function toast(msg) {
@@ -73,7 +80,6 @@ function copyTextValue(val) {
 
 function copyActivePin() { copyTextValue(state.activePin); }
 
-// --- FUNGSI UNDUH / SIMPAN GAMBAR DARI CHAT ---
 function downloadChatImage(btnEl, filename) {
   const container = btnEl.closest('div');
   const img = container ? container.querySelector('img') : null;
@@ -120,7 +126,6 @@ function completeOnboarding(e) {
   state.myName = nameVal;
   localStorage.setItem('pingme_user_pin', state.activePin);
   localStorage.setItem('pingme_user_name', state.myName);
-  state.statuses[0].author = state.myName;
   const obModal = document.getElementById('onboarding-modal');
   if (obModal) {
     obModal.classList.add('hidden');
@@ -220,9 +225,19 @@ function saveProfile(e) {
   toast('Profil tersimpan & disinkronkan ke kontak!');
 }
 
-// --- STATUS 24 JAM ---
+// --- STATUS 24 JAM (SIMPAN PERMANEN + SINKRONISASI CLOUD KE KONTAK) ---
+function formatStatusTime(createdAt) {
+  if (!createdAt) return 'Baru saja';
+  const diffMin = Math.floor((Date.now() - createdAt) / 60000);
+  if (diffMin < 1) return 'Baru saja';
+  if (diffMin < 60) return `${diffMin} mnt lalu`;
+  const diffHr = Math.floor(diffMin / 60);
+  return `${diffHr} jam lalu`;
+}
+
 function renderStatuses() {
   const bar = document.getElementById('status-bar');
+  if (!bar) return;
   bar.innerHTML = `
     <button onclick="openModal('status-modal')" class="flex flex-col items-center gap-1 shrink-0">
       <div class="w-12 h-12 rounded-2xl bg-slate-800 border-2 border-dashed border-emerald-500 flex items-center justify-center text-emerald-400 font-bold text-lg">+</div>
@@ -250,7 +265,12 @@ function renderStatuses() {
 
 function deleteStatusById(id) {
   state.statuses = state.statuses.filter(s => s.id !== id);
+  persistStatuses();
   renderStatuses();
+  if (window.PingMeCloud) {
+    const contactPins = state.chats.filter(c => c.type === 'direct').map(c => c.pin);
+    window.PingMeCloud.broadcastDeleteStatus(contactPins, id);
+  }
   toast('Status dihapus!');
 }
 
@@ -268,31 +288,94 @@ function createStatus(e) {
   const fileIn = document.getElementById('status-photo-in');
 
   const finalize = (photoData) => {
-    state.statuses.unshift({
-      id: 'st-' + Date.now(), author: state.myName, pin: state.activePin, text, photo: photoData, bg, privacy, time: 'Baru saja', isMine: true, views: 1
-    });
+    const newStatus = {
+      id: 'st-' + Date.now(),
+      author: state.myName,
+      pin: state.activePin,
+      text,
+      photo: photoData,
+      bg,
+      privacy,
+      createdAt: Date.now(),
+      isMine: true,
+      views: 1
+    };
+    state.statuses.unshift(newStatus);
+    persistStatuses();
     document.getElementById('status-text-in').value = '';
     fileIn.value = '';
     closeModal('status-modal');
     renderStatuses();
-    toast(`Status diposting!`);
+
+    // Kirim status ke semua kontak PIN yang tersimpan di perangkat ini
+    if (window.PingMeCloud) {
+      const contactPins = state.chats.filter(c => c.type === 'direct' && !c.blocked).map(c => c.pin);
+      window.PingMeCloud.broadcastStatusToContacts(contactPins, newStatus);
+    }
+    toast('Status 24 jam diposting & dibagikan ke kontak!');
   };
 
   if (fileIn.files && fileIn.files[0]) {
     const reader = new FileReader();
-    reader.onload = ev => finalize(ev.target.result);
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const max = 600;
+        const scale = Math.min(max / img.width, max / img.height, 1);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        finalize(canvas.toDataURL('image/jpeg', 0.75));
+      };
+      img.src = ev.target.result;
+    };
     reader.readAsDataURL(fileIn.files[0]);
   } else {
     finalize(null);
   }
 }
 
+window.receiveRemoteStatus = function(senderPin, senderName, payloadJson) {
+  const contact = state.chats.find(c => c.pin === senderPin);
+  if (!contact || contact.blocked) return; // Hanya tampilkan status dari kontak PIN yang tersimpan
+
+  try {
+    const data = JSON.parse(payloadJson);
+    if (!data || !data.id) return;
+    state.statuses = state.statuses.filter(s => s.id !== data.id);
+    state.statuses.unshift({
+      id: data.id,
+      author: contact.name || senderName || senderPin,
+      pin: senderPin,
+      text: data.text,
+      photo: data.photo || null,
+      bg: data.bg || 'from-indigo-600 to-purple-800',
+      privacy: data.privacy || 'Kontak PIN',
+      createdAt: data.createdAt || Date.now(),
+      isMine: false,
+      views: 1
+    });
+    persistStatuses();
+    renderStatuses();
+    if (!contact.muted) toast(`⭕ Status baru dari ${contact.name}`);
+  } catch (err) {
+    console.error('Gagal memproses status masuk:', err);
+  }
+};
+
+window.deleteRemoteStatus = function(senderPin, statusId) {
+  state.statuses = state.statuses.filter(s => !(s.pin === senderPin && s.id === statusId));
+  persistStatuses();
+  renderStatuses();
+};
+
 function viewStatus(id) {
   const st = state.statuses.find(s => s.id === id);
   if (!st) return;
   state.activeStatusId = id;
   document.getElementById('sv-author').textContent = `${st.author} (${st.pin})`;
-  document.getElementById('sv-meta').textContent = `${st.time} • ${st.privacy} • 👁️ ${st.views}`;
+  document.getElementById('sv-meta').textContent = `${formatStatusTime(st.createdAt)} • ${st.privacy}`;
   const box = document.getElementById('sv-content');
   box.className = `my-auto rounded-2xl p-5 text-center flex flex-col items-center justify-center min-h-[260px] bg-gradient-to-br ${st.bg} shadow-xl space-y-3`;
   box.innerHTML = `${st.photo ? `<img src="${st.photo}" class="max-h-44 rounded-xl object-contain shadow" />` : ''}<p class="text-sm font-bold text-white leading-relaxed">${st.text}</p>`;
@@ -760,8 +843,10 @@ function handleAddContact(e) {
   if (state.chats.some(c => c.pin === pin)) return toast('PIN sudah ada di daftar kontak!');
   state.chats.unshift({ id: 'c' + Date.now(), type: 'direct', name, pin, avatar: name.slice(0, 2).toUpperCase(), color: 'bg-emerald-600', sub: 'Terhubung via PIN', unread: 0, muted: false, blocked: false, messages: [] });
   persistChats();
-  if (window.PingMeCloud && state.myPhoto) {
-    window.PingMeCloud.sendMessage(pin, state.myName, '__PROFILE_SYNC__', false, state.myPhoto);
+  if (window.PingMeCloud) {
+    if (state.myPhoto) window.PingMeCloud.sendMessage(pin, state.myName, '__PROFILE_SYNC__', false, state.myPhoto);
+    const myLatestStatus = state.statuses.find(s => s.isMine);
+    if (myLatestStatus) window.PingMeCloud.broadcastStatusToContacts([pin], myLatestStatus);
   }
   document.getElementById('new-pin-input').value = '';
   document.getElementById('new-name-input').value = '';
