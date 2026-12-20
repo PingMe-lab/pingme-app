@@ -546,7 +546,7 @@
   <!-- TOAST -->
   <div id="toast-box" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[70] bg-emerald-500 text-slate-950 font-extrabold text-xs px-4 py-2 rounded-full shadow-lg"></div>
 
-  <!-- MESIN UTAMA TUNGGAL & MANDIRI (TANPA BENTROK SKRIP EKSTERNAL) -->
+  <!-- MESIN UTAMA TUNGGAL & MANDIRI -->
   <script>
     const SB_URL = 'https://mrpplokhcoyphapawtmd.supabase.co';
     const SB_KEY = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd';
@@ -586,8 +586,8 @@
       replyTo: null
     };
 
-    if (!window.state.myPin || window.state.myPin.includes('-')) {
-      if (!window.state.myPin || window.state.myPin === '---- ----') window.state.myPin = generatePermanentPin();
+    if (!window.state.myPin || window.state.myPin === '---- ----') {
+      window.state.myPin = generatePermanentPin();
     }
     if (!window.state.recoverySeed) {
       window.state.recoverySeed = 'langit cahaya pusaka abadi elang nadi lestari perisai jejak sinar embun rajawali';
@@ -656,7 +656,6 @@
       }
     }
 
-    // --- CLOUD SUPABASE DIRECT ENGINE ---
     const seenIds = new Set(JSON.parse(localStorage.getItem('pingme_seen_ids_v2') || '[]'));
 
     async function cloudSendRow(receiverPin, text, isPing, extraHtml) {
@@ -788,7 +787,6 @@
       document.title = total > 0 ? `(${total}) PingMe` : 'PingMe — Pesan Privat Berbasis PIN';
     }
 
-    // --- QR CODE & SCANNER ---
     function openQRModal() {
       const box = document.getElementById('qr-canvas-box');
       box.innerHTML = '';
@@ -893,7 +891,6 @@
       r.readAsDataURL(file);
     }
 
-    // --- KONTAK & OBROLAN ---
     function addNewContact(e) {
       e.preventDefault();
       const pin = document.getElementById('new-contact-pin').value.toUpperCase().trim();
@@ -1032,7 +1029,6 @@
       reader.readAsDataURL(file);
     }
 
-    // --- ADMIN SERVER & REKENING ---
     function openAdminServerModal() {
       renderAdminUI();
       openModal('admin-server-modal');
@@ -1100,7 +1096,6 @@
       showToast('Kuota Etalase bertambah menjadi ' + state.adSlots + ' Slot!');
     }
 
-    // --- FITUR PENDUKUNG LAINNYA ---
     function selectMsgAction(idx) {
       const item = state.activeIsGroup ? state.groups.find(g => g.id === state.activeChatId) : state.contacts.find(c => c.pin === state.activeChatId);
       if (!item || !item.messages[idx]) return;
@@ -1409,7 +1404,7 @@
       box.innerHTML += `<div class="bg-slate-800 text-white p-2.5 rounded-xl ml-6">${q}</div>`;
       inp.value = '';
       setTimeout(() => {
-        box.innerHTML += `<div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl mr-6">Halo ${state.myName}! PIN Anda adalah <b>${state.myPin}</b>. Semua pesan, lampiran, dan fitur Anda kini berjalan di mode stabil mandiri.</div>`;
+        box.innerHTML += `<div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl mr-6">Halo ${state.myName}! PIN Anda adalah <b>${state.myPin}</b>. Semua fitur Anda berjalan lancar pada versi bersih ini.</div>`;
         box.scrollTop = box.scrollHeight;
       }, 250);
     }
