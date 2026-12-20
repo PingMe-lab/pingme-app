@@ -1,5 +1,5 @@
 // ============================================================
-// MODUL TANDA TERIMA PESAN NYATA + LIVE PRESENCE + PWA BADGE (receipt-sync.js)
+// MODUL TANDA TERIMA PESAN NYATA + LIVE PRESENCE + AUTO-RETRY + PWA BADGE (receipt-sync.js)
 // ============================================================
 (function () {
   if (!window.state || !window.PingMeCloud) return;
@@ -7,6 +7,7 @@
   const processedMsgIds = new Set();
   const onlinePeers = {};
   let isSendingLock = false;
+  let isRetryingOutbox = false;
   let backgroundUnreadCount = parseInt(localStorage.getItem('pingme_bg_unread') || '0', 10) || 0;
 
   const INTERNAL_SYSTEM_SIGNALS = new Set([
@@ -96,6 +97,7 @@
         if (window.PingMeCloud && window.PingMeCloud.pollIncoming) {
           window.PingMeCloud.pollIncoming();
         }
+        retryFailedOutboxMessages();
       }
     });
   }
@@ -114,12 +116,72 @@
     }
   }
 
-  window.addEventListener('online', broadcastOnlineHeartbeat);
+  // Kirim ulang otomatis semua pesan berstatus [X] (Gagal) atau [⏳] saat sinyal internet kembali
+  async function retryFailedOutboxMessages() {
+    if (isRetryingOutbox || !navigator.onLine || !window.state || !Array.isArray(window.state.chats)) return;
+    isRetryingOutbox = true;
+    let anyUpdated = false;
+
+    try {
+      for (const c of window.state.chats) {
+        if (!Array.isArray(c.messages) || c.blocked) continue;
+        for (const m of c.messages) {
+          if (m.sender === 'me' && !m.deleted && (m.receipt === 'X' || m.receipt === '⏳')) {
+            if (c.type === 'direct') {
+              const ok = await sendTrackedCloudMessage(c.pin, window.state.myName, m);
+              if (ok) {
+                const lastSeen = onlinePeers[c.pin] || 0;
+                const isPeerAlive = (Date.now() - lastSeen) < 35000;
+                m.receipt = isPeerAlive ? 'D' : '✓';
+                anyUpdated = true;
+
+                window.PingMeCloud.sendMessage(
+                  c.pin,
+                  window.state.myName,
+                  '__PRESENCE_PROBE__',
+                  false,
+                  JSON.stringify({ mid: m.id })
+                ).catch(() => {});
+              }
+            } else if (c.type === 'group') {
+              if (window.PingMeCloud.sendGroupMessage) {
+                await window.PingMeCloud.sendGroupMessage(c, m);
+                m.receipt = 'D';
+                anyUpdated = true;
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      isRetryingOutbox = false;
+    }
+
+    if (anyUpdated) {
+      if (window.persistChats) window.persistChats();
+      if (window.renderMessages && window.state.activeChatId) window.renderMessages();
+      if (window.renderContacts) window.renderContacts();
+      if (window.toast) window.toast('📶 Sinyal kembali! Pesan tertunda berhasil dikirim ulang.');
+    }
+  }
+
+  window.addEventListener('online', () => {
+    broadcastOnlineHeartbeat();
+    retryFailedOutboxMessages();
+  });
+
   setTimeout(() => {
     purgeLegacySystemMessages();
     broadcastOnlineHeartbeat();
+    retryFailedOutboxMessages();
   }, 1200);
-  setInterval(broadcastOnlineHeartbeat, 20000);
+
+  setInterval(() => {
+    if (navigator.onLine) {
+      broadcastOnlineHeartbeat();
+      retryFailedOutboxMessages();
+    }
+  }, 15000);
 
   // Timpa pushMessage dengan pengecekan perangkat hidup/online + anti-duplikat
   window.pushMessage = async function (msgObj) {
@@ -167,10 +229,14 @@
       if (window.persistChats) window.persistChats();
       if (window.renderMessages) window.renderMessages();
     } else if (c.type === 'group') {
-      if (window.PingMeCloud.sendGroupMessage) {
-        await window.PingMeCloud.sendGroupMessage(c, msg);
+      if (!navigator.onLine) {
+        msg.receipt = 'X';
+      } else {
+        if (window.PingMeCloud.sendGroupMessage) {
+          await window.PingMeCloud.sendGroupMessage(c, msg);
+        }
+        msg.receipt = 'D';
       }
-      msg.receipt = navigator.onLine ? 'D' : 'X';
       if (window.persistChats) window.persistChats();
       if (window.renderMessages) window.renderMessages();
     }
@@ -374,7 +440,6 @@
     triggerBackgroundSync();
   }
 
-  // Pasang penyaring pada window.receiveCloudMessage dan pertahankan agar tidak tertimpa balik
   let currentCloudHandler = window.receiveCloudMessage;
   Object.defineProperty(window, 'receiveCloudMessage', {
     configurable: true,
@@ -421,6 +486,7 @@
   window.addEventListener('focus', () => {
     resetBadgeWhenAppOpened();
     broadcastOnlineHeartbeat();
+    retryFailedOutboxMessages();
     markActiveChatAsReadOnServer();
   });
 
@@ -428,6 +494,7 @@
     if (!document.hidden) {
       resetBadgeWhenAppOpened();
       broadcastOnlineHeartbeat();
+      retryFailedOutboxMessages();
       markActiveChatAsReadOnServer();
     } else {
       triggerBackgroundSync();
@@ -446,7 +513,7 @@
       if (el.children.length === 0 && el.textContent.includes('[X]')) {
         el.innerHTML = el.innerHTML.replace(
           '[X]',
-          '<span class="inline-block px-1.5 py-0.2 rounded bg-rose-600 text-white font-extrabold">✗ Gagal</span>'
+          '<span class="inline-block px-1.5 py-0.2 rounded bg-rose-600 text-white font-extrabold">✗ Gagal (Menunggu Sinyal)</span>'
         );
       } else if (el.children.length === 0 && el.textContent.includes('[R]')) {
         el.innerHTML = el.innerHTML.replace(
