@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pingme-pwa-v8';
+const CACHE_NAME = 'pingme-pwa-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -28,6 +28,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  if (event.request.url.includes('supabase.co')) return;
   event.respondWith(
     fetch(event.request)
       .then((res) => {
@@ -39,24 +40,44 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Menangani klik pada Banner Notifikasi Panggilan saat aplikasi tertutup/minimized
+// Bersihkan badge dan notifikasi sistem yang menggantung saat aplikasi dibuka
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'CLEAR_BADGE_AND_NOTIFS') {
+    event.waitUntil((async () => {
+      try {
+        if (self.registration && self.registration.getNotifications) {
+          const notifs = await self.registration.getNotifications();
+          notifs.forEach((n) => n.close());
+        }
+        if (self.navigator && self.navigator.clearAppBadge) {
+          await self.navigator.clearAppBadge();
+        } else if (self.navigator && self.navigator.setAppBadge) {
+          await self.navigator.setAppBadge(0);
+        }
+      } catch (e) {}
+    })());
+  }
+});
+
 self.addEventListener('notificationclick', (event) => {
-  const action = event.action || 'focus_call';
+  const action = event.action || 'open';
   const notifData = event.notification.data || {};
   event.notification.close();
 
-  event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if ('focus' in client) {
-          client.focus();
-          client.postMessage({ type: 'PINGME_NOTIF_ACTION', action, data: notifData });
-          return;
-        }
+  event.waitUntil((async () => {
+    try {
+      if (self.navigator && self.navigator.clearAppBadge) {
+        await self.navigator.clearAppBadge();
       }
-      if (clients.openWindow) {
-        return clients.openWindow('./index.html');
-      }
-    })
-  );
+    } catch (e) {}
+
+    const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (allClients.length > 0) {
+      const client = allClients[0];
+      await client.focus();
+      client.postMessage({ type: 'PINGME_NOTIF_ACTION', action, data: notifData });
+    } else if (self.clients.openWindow) {
+      await self.clients.openWindow('./index.html');
+    }
+  })());
 });
