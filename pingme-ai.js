@@ -1,133 +1,160 @@
 // ============================================================
-// MODUL ASISTEN AI KHUSUS APLIKASI PINGME (pingme-ai.js)
-// Hanya menjawab seputar fitur & cara kerja aplikasi PingMe
+// MODUL ASISTEN AI PINGME RESPONSIF & KONTEKSTUAL (pingme-ai.js)
 // ============================================================
-
-const PINGME_KB = [
-  {
-    keys: ['pin', 'nomor', 'daftar', 'registrasi', 'identitas', 'login', 'akun'],
-    answer: '🔐 **Sistem Identitas PIN PingMe:**\nPingMe tidak menggunakan nomor HP, SIM card, atau email. Saat aplikasi dibuka, perangkat otomatis membuat kunci kriptografi lokal dan menghasilkan **8 karakter PIN unik** (contoh: `7X9A-4B2K`). Anda bisa menyalin PIN atau membagikan QR Code di bagian atas aplikasi untuk terhubung dengan orang lain.'
-  },
-  {
-    keys: ['burner', 'sementara', 'sekali pakai', 'anonim'],
-    answer: '🎭 **Burner PIN (PIN Sementara):**\nFitur di tab **Privasi** untuk membuat PIN sekunder sementara. Cocok digunakan saat bertransaksi di Etalase atau berkenalan dengan orang baru. Jika selesai, Burner PIN bisa dihapus/diganti tanpa mengganggu PIN utama Anda.'
-  },
-  {
-    keys: ['ping', 'getar', 'bbm', 'notifikasi'],
-    answer: '📳 **Fitur PING!!! & Status Baca:**\nBuka ruang obrolan kontak mana pun lalu tekan tombol merah **PING!!!** di kanan atas untuk mengirim getaran layar instan. Setiap pesan juga dilengkapi indikator status terkirim (**D**) dan terbaca (**R**).'
-  },
-  {
-    keys: ['status', 'story', '24 jam', 'cerita'],
-    answer: '⭕ **Status PIN 24 Jam:**\nDi bagian atas tab **Chat**, klik lingkaran **+ Tambah** untuk membuat status teks berwarna atau mengunggah foto yang bertahan 24 jam. Anda juga bisa mengklik status kontak lain untuk membalasnya secara privat.'
-  },
-  {
-    keys: ['grup', 'group', 'admin', 'sandi', 'password', 'anggota'],
-    answer: '👥 **Grup & Pengaturan Admin:**\nKlik **+ Buat Grup** di tab Chat. Kunci kata sandi bersifat **opsional** (bisa dicentang atau dibiarkan terbuka). Di dalam ruang grup, klik **👥 Kelola** untuk menambah anggota lewat PIN, mengatur izin khusus admin (hanya admin yang bisa tambah anggota / kirim pesan), serta mengangkat anggota menjadi admin.'
-  },
-  {
-    keys: ['voice', 'suara', 'vn', 'mic', 'mikrofon', 'rekam', 'audio'],
-    answer: '🎙️ **Voice Note (Pesan Suara):**\nDi dalam ruang obrolan, tekan ikon **mikrofon (🎙️)** di sebelah tombol Kirim untuk mulai merekam pesan suara terenkripsi, lalu tekan **Kirim VN ➤** untuk mengirimkannya.'
-  },
-  {
-    keys: ['lampiran', 'gambar', 'foto', 'file', 'dokumen', 'lokasi', 'ai', 'acara', 'undangan', 'plus', '+'],
-    answer: '📎 **Menu Lampiran Lengkap (`+`):**\nTekan tombol **`+`** di kiri kotak ketik chat untuk mengirim:\n• **Gambar** (unggah foto)\n• **Dokumen/File** terenkripsi\n• **Lokasi** real-time\n• **Kontak PIN** orang lain\n• **Gambar AI** dari teks prompt\n• **Acara & Undangan** dengan tombol konfirmasi Hadir/Tolak.'
-  },
-  {
-    keys: ['edit', 'hapus', 'copy', 'salin', 'panah', 'tarik'],
-    answer: '▾ **Opsi Pesan (Dropdown Panah Kecil):**\nKlik tanda panah kecil **`▾`** di pojok kanan atas gelembung pesan untuk memilih **Edit**, **Copy**, **Hapus untuk saya**, atau **Hapus untuk semua**.'
-  },
-  {
-    keys: ['etalase', 'iklan', 'space', 'jual', 'produk', 'market', 'bayar', 'qris'],
-    answer: '🏷️ **Etalase & Space Iklan Berbayar:**\nPingMe tidak menyimpan saldo/dompet pengguna. Untuk memajang produk di tab **Etalase**, klik **📢 Space Iklan** di atas -> pilih paket slot -> bayar via QRIS/VA server -> **Admin Server (`ADMN-0001`)** otomatis membuka akses halaman **Input Produk** sesuai kuota slot Anda.'
-  },
-  {
-    keys: ['brankas', 'vault', 'catatan', 'rahasia', 'simpan'],
-    answer: '🔒 **Brankas Rahasia (Vault):**\nBuka tab **Brankas** di menu bawah untuk menyimpan catatan sensitif atau dokumen pribadi yang terkunci enkripsi lokal AES-256.'
-  },
-  {
-    keys: ['panggilan', 'telepon', 'video', 'call', 'webrtc'],
-    answer: '📞 **Panggilan Suara & Video Anonim:**\nBuka obrolan kontak lalu tekan ikon telepon atau kamera di kanan atas. Panggilan menggunakan jalur terenkripsi yang menyembunyikan alamat IP asli Anda.'
-  },
-  {
-    keys: ['scan', 'qr', 'tambah kontak', 'cari'],
-    answer: '📷 **Tambah Kontak & Scan QR:**\nTekan **+ Tambah PIN** di halaman utama Chat. Anda bisa mengetik 8 digit PIN secara manual pada tab **Input PIN** atau memindai kartu QR teman melalui tab **Scan QR**.'
-  },
-  {
-    keys: ['seed', 'pulih', 'recovery', 'cadangan', 'ganti hp', 'privasi', 'keamanan'],
-    answer: '🛡️ **Keamanan & Pemulihan Akun:**\nDi tab **Privasi**, Anda dapat melihat **12-Word Recovery Seed Phrase** untuk memulihkan PIN jika berganti perangkat, serta mengaktifkan **Onion Routing** dan **Anti-Screenshot**.'
-  }
-];
-
 window.PingMeAI = {
   history: [
     {
-      sender: 'ai',
-      text: 'Halo! Saya **Asisten AI PingMe** 🤖.\nSaya hanya dapat menjawab pertanyaan seputar fitur dan cara penggunaan aplikasi **PingMe** (seperti PIN tanpa nomor HP, Burner PIN, Grup Admin, Voice Note, Lampiran, Brankas, dan Etalase Space Iklan). Ada yang ingin ditanyakan?'
+      role: 'ai',
+      text: 'Halo! Saya Asisten AI PingMe 🤖. Anda bisa menanyakan cara memakai fitur PingMe (PIN, QR, Status 24 Jam, Grup, Etalase Iklan, Pindah HP, Brankas AES-256), meringkas pesan, atau meminta ide promosi produk!'
     }
   ],
 
-  ask(question) {
-    const q = question.trim();
-    if (!q) return;
-    this.history.push({ sender: 'user', text: q });
-
-    const lower = q.toLowerCase();
-    let bestMatch = null;
-    let highestScore = 0;
-
-    for (const item of PINGME_KB) {
-      let score = 0;
-      for (const kw of item.keys) {
-        if (lower.includes(kw)) score++;
-      }
-      if (score > highestScore) {
-        highestScore = score;
-        bestMatch = item.answer;
-      }
-    }
-
-    let reply = '';
-    if (highestScore > 0) {
-      reply = bestMatch;
-    } else if (['halo', 'hai', 'pagi', 'siang', 'sore', 'malam', 'tes', 'help', 'bantuan', 'fitur'].some(g => lower.includes(g))) {
-      reply = 'Halo! Silakan tanyakan fitur **PingMe** mana yang ingin Anda ketahui, misalnya:\n• *Bagaimana cara membuat Burner PIN?*\n• *Bagaimana alur pasang iklan di Etalase?*\n• *Bagaimana cara mengatur Admin Grup atau mengirim Voice Note?*';
-    } else {
-      reply = '⚠️ Maaf, saya adalah **AI khusus aplikasi PingMe** dan hanya dibatasi untuk menjawab pertanyaan seputar fitur, keamanan, serta cara penggunaan aplikasi **PingMe**.\n\nSilakan tanyakan topik seperti *PIN, Burner PIN, Grup, Status, Voice Note, Brankas,* atau *Etalase Iklan*.';
-    }
-
-    this.history.push({ sender: 'ai', text: reply });
-    this.render();
-  },
-
-  quickAsk(topic) {
-    this.ask(topic);
-  },
-
   render() {
-    const box = document.getElementById('ai-chat-messages');
+    const box = document.getElementById('ai-chat-history');
     if (!box) return;
     box.innerHTML = '';
-    this.history.forEach(m => {
-      const isUser = m.sender === 'user';
-      const div = document.createElement('div');
-      div.className = `flex ${isUser ? 'justify-end' : 'justify-start'}`;
-      const formatted = m.text
-        .replace(/\*\*(.*?)\*\*/g, '<strong class="text-white font-bold">$1</strong>')
-        .replace(/\*(.*?)\*/g, '<em class="text-emerald-300">$1</em>')
-        .replace(/`(.*?)`/g, '<code class="bg-slate-950 text-emerald-400 px-1 rounded font-mono">$1</code>')
-        .replace(/\n/g, '<br/>');
 
-      div.innerHTML = `
-        <div class="max-w-[85%] px-3 py-2 rounded-2xl text-xs leading-relaxed ${
-          isUser
-            ? 'bg-emerald-600 text-white rounded-br-sm'
-            : 'bg-slate-800 border border-slate-700 text-slate-200 rounded-bl-sm'
-        }">
-          ${formatted}
-        </div>
-      `;
-      box.appendChild(div);
+    // Bar tombol pertanyaan cepat di bagian atas
+    const quickBar = document.createElement('div');
+    quickBar.className = 'flex flex-wrap gap-1 pb-2 border-b border-slate-800/80 mb-1';
+    const quickPrompts = [
+      '📊 Cek Status Akun Saya',
+      '📲 Cara Pindah HP',
+      '📢 Cara Pasang Iklan',
+      '✍️ Buat Teks Promosi'
+    ];
+    quickPrompts.forEach(q => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'text-[10px] bg-indigo-950/90 hover:bg-indigo-700 border border-indigo-500/40 text-indigo-200 px-2 py-1 rounded-lg font-semibold';
+      btn.textContent = q;
+      btn.onclick = () => this.ask(q);
+      quickBar.appendChild(btn);
     });
+    box.appendChild(quickBar);
+
+    this.history.forEach(item => {
+      const isUser = item.role === 'user';
+      const row = document.createElement('div');
+      row.className = 'flex ' + (isUser ? 'justify-end' : 'justify-start');
+      row.innerHTML = `
+        <div class="max-w-[88%] px-3 py-2 rounded-2xl text-xs leading-relaxed whitespace-pre-line ${
+          isUser
+            ? 'bg-indigo-600 text-white font-medium'
+            : 'bg-slate-900 border border-slate-800 text-slate-200'
+        }">${this.escapeHtml(item.text)}</div>
+      `;
+      box.appendChild(row);
+    });
+
     box.scrollTop = box.scrollHeight;
+  },
+
+  escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  },
+
+  generateSmartReply(question) {
+    const q = question.toLowerCase().trim();
+    const st = window.state || {};
+    const myPin = st.activePin || '----';
+    const myName = st.myName || 'Pengguna PingMe';
+    const totalChats = Array.isArray(st.chats) ? st.chats.filter(c => c.type === 'direct').length : 0;
+    const totalGroups = Array.isArray(st.chats) ? st.chats.filter(c => c.type === 'group').length : 0;
+    const slots = st.adSlots || 0;
+    const totalProducts = Array.isArray(st.etalase) ? st.etalase.length : 0;
+
+    // 1. Cek status akun / profil / statistik pengguna
+    if (q.includes('status akun') || q.includes('cek akun') || q.includes('pin saya') || q.includes('profil')) {
+      return `📊 Ringkasan Identitas PingMe Anda:\n• Nama Alias: ${myName}\n• PIN Permanen (1-HP): ${myPin}\n• Kontak PIN Tersimpan: ${totalChats} kontak\n• Grup Aktif: ${totalGroups} grup\n• Kuota Space Iklan: ${slots} slot\n• Produk Tayang di Etalase: ${totalProducts} produk`;
+    }
+
+    // 2. Cara pindah HP / pulihkan akun
+    if (q.includes('pindah') || q.includes('pulih') || q.includes('ganti hp') || q.includes('seed') || q.includes('cadang')) {
+      return `📲 Cara Pindah HP Tanpa Kehilangan Akun PIN:\n1. Buka tab 🛡️ Privasi di kanan bawah.\n2. Tekan "☁️ Cadangkan ke Cloud" dan salin "12-Word Recovery Seed" Anda.\n3. Di HP baru, buka aplikasi PingMe -> pilih tab "🔑 Pindah HP Lama" -> masukkan PIN (${myPin}) & 12 kata Recovery Seed tersebut.`;
+    }
+
+    // 3. Cara pasang iklan / sewa space / etalase
+    if (q.includes('iklan') || q.includes('etalase') || q.includes('space') || q.includes('jual') || q.includes('produk')) {
+      return `📢 Cara Memasang Produk di Etalase:\n1. Buka tab 🏪 Etalase -> tekan "📢 Sewa Space".\n2. Transfer ke rekening resmi server yang tampil, lalu isi catatan transfer & tekan "Konfirmasi Bayar".\n3. Setelah Admin menyetujui, kuota slot Anda bertambah otomatis (saat ini: ${slots} slot) dan tekan "+ Pasang Produk".`;
+    }
+
+    // 4. Buat teks promosi / copywriting produk
+    if (q.includes('promosi') || q.includes('copywriting') || q.includes('kata-kata') || q.includes('caption')) {
+      return `✍️ Contoh Caption Promosi Siap Pakai untuk Etalase / Status:\n\n"🔥 PENAWARAN SPESIAL HARI INI!\nDapatkan produk & layanan terbaik langsung tanpa ribet, privasi aman 100%.\n💬 Minat atau mau tanya-tanya? Langsung chat ke PIN PingMe saya: ${myPin} (${myName}) — Fast Respon!"`;
+    }
+
+    // 5. Panduan grup, stiker, panggilan, QR
+    if (q.includes('grup') || q.includes('group')) {
+      return `👥 Fitur Grup Terenkripsi PingMe:\n• Tekan "+ Grup" di tab Obrolan untuk membuat grup baru lengkap dengan logo & opsi kunci sandi.\n• Di dalam grup, tekan "👥 Kelola" untuk menambah anggota dari Kontak PIN, menyalin tautan undangan, atau mengatur izin Admin.\n• Klik gelembung pesan anggota mana pun untuk membalas/mengomentari langsung.`;
+    }
+
+    if (q.includes('qr') || q.includes('scan') || q.includes('tambah kontak')) {
+      return `📷 Cara Menambah Kontak via PIN atau QR:\n• Tekan tombol "QR" di pojok kanan atas untuk menampilkan & menyimpan gambar QR PIN Anda (${myPin}).\n• Lawan bicara tinggal menekan "+ PIN" -> tab "📷 Scan QR" untuk memindai QR Anda lewat kamera atau galeri.`;
+    }
+
+    if (q.includes('call') || q.includes('telepon') || q.includes('video') || q.includes('suara')) {
+      return `📞 Panduan Voice Call & Video Call:\n• Buka ruang obrolan kontak -> tekan 📞 (Suara) atau 📹 (Video).\n• Gunakan tombol "🔊 Loudspeaker" untuk mengeraskan suara, atau "🔔 Tes" untuk mengecek speaker.\n• Atur nada dering terpisah di tab 🛡️ Privasi -> Pengaturan Suara & Notifikasi.`;
+    }
+
+    if (q.includes('halo') || q.includes('hai') || q.includes('assalam') || q.includes('pagi') || q.includes('siang') || q.includes('malam')) {
+      return `Halo ${myName}! 👋 Ada yang bisa saya bantu hari ini? Anda bisa menanyakan status akun PIN Anda, cara pasang iklan Etalase, pindah HP, atau meminta saya membuatkan teks promosi produk.`;
+    }
+
+    // Jawaban cerdas umum untuk pertanyaan bebas
+    return `🤖 Catatan Asisten AI untuk "${question}":\n• Identitas aktif Anda saat ini adalah ${myName} (PIN: ${myPin}).\n• Seluruh pesan, panggilan, dan catatan di Brankas AES-256 berjalan tanpa nomor HP.\n• Ketik kata kunci seperti "status akun", "pindah HP", "pasang iklan", "grup", atau "teks promosi" jika Anda ingin panduan langkah demi langkah.`;
+  },
+
+  ask(question) {
+    const clean = String(question || '').trim();
+    if (!clean) return;
+
+    this.history.push({ role: 'user', text: clean });
+    this.render();
+
+    // Tampilkan indikator mengetik singkat agar terasa natural & responsif
+    const box = document.getElementById('ai-chat-history');
+    const typingEl = document.createElement('div');
+    typingEl.id = 'ai-typing-indicator';
+    typingEl.className = 'flex justify-start';
+    typingEl.innerHTML = `<div class="px-3 py-2 rounded-2xl text-xs bg-slate-900 border border-slate-800 text-indigo-300 animate-pulse">🤖 Asisten AI sedang mengetik...</div>`;
+    if (box) {
+      box.appendChild(typingEl);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    setTimeout(() => {
+      document.getElementById('ai-typing-indicator')?.remove();
+      const reply = this.generateSmartReply(clean);
+      this.history.push({ role: 'ai', text: reply });
+      this.render();
+    }, 350);
   }
 };
+
+// Pastikan handler form & buka modal AI selalu terhubung meskipun urutan muat skrip berubah
+window.openAIModal = function () {
+  if (window.openModal) window.openModal('ai-modal');
+  else document.getElementById('ai-modal')?.classList.remove('hidden');
+  window.PingMeAI.render();
+  setTimeout(() => document.getElementById('ai-question-input')?.focus(), 100);
+};
+
+window.handleAskAI = function (e) {
+  if (e) e.preventDefault();
+  const inp = document.getElementById('ai-question-input');
+  if (!inp) return;
+  const val = inp.value.trim();
+  if (!val) return;
+  inp.value = '';
+  window.PingMeAI.ask(val);
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (document.getElementById('ai-chat-history')) {
+    window.PingMeAI.render();
+  }
+});
