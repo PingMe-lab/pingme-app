@@ -6,7 +6,17 @@
   <title>PingMe — Pesan Privat Berbasis PIN</title>
   <meta name="theme-color" content="#0f172a" />
   <link rel="manifest" href="manifest.json" />
-  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="text/javascript">
+    // Consume only the return status. Do not leave session details in browser history.
+    (() => {
+      const params = new URLSearchParams(location.hash.slice(1));
+      if (params.has('access_token') || params.has('error')) {
+        window.pingmeConfirmation = params.has('error') ? 'error' : 'returned';
+        history.replaceState(null, '', location.pathname + location.search);
+      }
+    })();
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
@@ -563,7 +573,8 @@
         const credentials = {email: form.elements.email.value.trim(), password: form.elements.password.value};
         const auth = client().auth;
         const result = e.submitter?.value === 'signup'
-          ? await auth.signUp(credentials) : await auth.signInWithPassword(credentials);
+          ? await auth.signUp({...credentials, options:{emailRedirectTo:location.origin + '/'}})
+          : await auth.signInWithPassword(credentials);
         if (result.error) throw result.error;
         if (!result.data.session) {
           status.textContent = 'Periksa email untuk konfirmasi, lalu kembali ke sini dan pilih Masuk.';
@@ -571,8 +582,19 @@
         }
         localStorage.setItem('pingme_verified_mode','1');
         location.reload();
-      } catch (_) {
-        status.textContent = 'Belum berhasil. Periksa email, kata sandi, konfirmasi akun, dan koneksi.';
+      } catch (err) {
+        const reasons = {
+          email_not_confirmed: 'Konfirmasikan email terlebih dahulu. Periksa juga folder Spam.',
+          email_address_not_authorized: 'Server belum dapat mengirim email ke alamat ini. Hubungi pengelola PingMe.',
+          email_address_invalid: 'Periksa kembali alamat email.',
+          over_email_send_rate_limit: 'Batas pengiriman email tercapai. Coba lagi nanti.',
+          over_request_rate_limit: 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
+          invalid_credentials: 'Email atau kata sandi tidak cocok.',
+          weak_password: 'Gunakan kata sandi yang lebih kuat.',
+          signup_disabled: 'Pendaftaran sedang ditutup.'
+        };
+        status.textContent = !window.supabase ? 'Layanan akun belum dimuat. Periksa koneksi lalu muat ulang halaman.'
+          : reasons[err.code] || 'Belum berhasil. Periksa koneksi dan coba lagi.';
       } finally { form.elements.password.value = ''; delete form.dataset.busy; }
     }
     async function leaveAccount() {
@@ -1747,6 +1769,14 @@
         shell.inert = false;
       }
       renderAll();
+      if (window.pingmeConfirmation && !account) {
+        switchTab('privasi');
+        const status = document.getElementById('account-status');
+        status.textContent = window.pingmeConfirmation === 'error'
+          ? 'Tautan konfirmasi tidak berlaku atau sudah digunakan. Coba masuk jika email sudah dikonfirmasi.'
+          : 'Silakan masuk dengan email dan kata sandi untuk membuka PIN terverifikasi.';
+        status.scrollIntoView({block:'center'});
+      }
       pollCloudIncoming();
       setInterval(pollCloudIncoming, 2200);
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

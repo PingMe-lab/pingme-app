@@ -7,7 +7,7 @@ const {randomUUID}=require('node:crypto')
 const api='http://127.0.0.1:54321', site='http://127.0.0.1:3000/'
 const password=randomUUID()+'!aA7'
 const html=fs.readFileSync('index.html','utf8')
-  .replace(/const SB_URL = '[^']+'/, "const SB_URL = '"+site.slice(0,-1)+"'")
+  .replace(/const SB_URL = '[^']+'/, "const SB_URL = '"+api+"'")
   .replace(/const SB_KEY = '[^']+'/, "const SB_KEY = '"+process.env.LOCAL_ANON+"'")
   .replace('</head>','<style>.hidden{display:none!important}</style></head>')
 assert(!html.includes('.supabase.co') && process.env.LOCAL_ANON)
@@ -33,7 +33,9 @@ async function confirm(email){
     if(!['127.0.0.1','localhost'].includes(link.hostname)||link.port!=='54321')throw Error('Nonlocal confirmation link')
     const result=await fetch(link,{redirect:'manual'})
     if(![302,303,307].includes(result.status)||result.headers.get('location')?.includes('error='))throw Error('Confirmation failed')
-    return
+    const back=new URL(result.headers.get('location'))
+    if(back.origin!==new URL(site).origin)throw Error('Unexpected redirect origin')
+    return back.href
   }
   throw Error('Local confirmation email missing')
 }
@@ -41,11 +43,7 @@ async function device(browser,email,signup){
   const ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}})
   await ctx.route('**/*',async route=>{
     const url=new URL(route.request().url())
-    if(url.href===site)return route.fulfill({contentType:'text/html',body:html})
-    if(url.origin===new URL(site).origin && /^\/(auth|rest)\/v1\//.test(url.pathname)){
-      const response=await route.fetch({url:api+url.pathname+url.search,maxRedirects:0})
-      return route.fulfill({response})
-    }
+    if(url.href===site || url.origin===api)return route.continue()
     if(route.request().resourceType()==='script')return route.fulfill({contentType:'text/javascript',body:url.href.includes('supabase-js')?sdk:''})
     return route.abort()
   })
@@ -60,6 +58,7 @@ async function device(browser,email,signup){
   p.on('response',r=>{const url=new URL(r.url());if(r.status()>=400)console.log('HTTP',r.status(),url.pathname)})
   p.on('requestfailed',r=>console.log('Request failed',new URL(r.url()).pathname,r.failure()?.errorText))
   p.on('console',m=>{if(m.text().startsWith('AUTH_DIAG'))console.log(m.text().slice(0,120))})
+  p.on('request',r=>{if(new URL(r.url()).origin===api)console.log('Local API',r.method(),new URL(r.url()).pathname)})
   await p.goto(site)
   await p.evaluate(()=>{
     const api=client()
@@ -82,7 +81,13 @@ async function device(browser,email,signup){
     await p.waitForFunction(()=>!document.getElementById('account-form').dataset.busy)
     const status=await p.locator('#account-status').textContent()
     if(!status.includes('Periksa email untuk konfirmasi'))throw Error('Signup: '+status.slice(0,60))
-    await confirm(email)
+    const callback=await confirm(email)
+    const confirmation=await ctx.newPage()
+    try {
+      await confirmation.goto(callback)
+      await confirmation.waitForFunction(()=>location.hash==='' && document.querySelector('#account-status').textContent.includes('Silakan masuk'))
+    } catch (_) {throw Error('Confirmation page did not return to login')}
+    finally {await confirmation.close()}
     console.log('PASS local signup and email confirmation')
   }
   await form.locator('[name=password]').fill(password)
@@ -92,6 +97,12 @@ async function device(browser,email,signup){
   return {p,pin,localPin}
 }
 async function main(){
+  const server=require('node:http').createServer((req,res)=>{
+    res.writeHead(200,{'content-type':'text/html; charset=utf-8'})
+    res.end(html)
+  })
+  await new Promise(resolve=>server.listen(3000,'127.0.0.1',resolve))
+  server.unref()
   const browser=await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling']})
   try{
     const a=await device(browser,'alice@example.com',true)
@@ -129,6 +140,6 @@ async function main(){
     assert.equal(restored.pin,b.pin)
     await restored.p.locator('#chat-list').getByText('Tes integrasi',{exact:true}).waitFor()
     console.log('PASS sign-out, original local PIN, verified PIN and inbox on a fresh device')
-  }finally{await browser.close()}
+  }finally{server.close();await browser.close()}
 }
 main().catch(e=>{console.error(e.name,e.message.split('\n')[0].slice(0,100),e.stack.split('\n').filter(l=>l.includes('supabase.cjs')).slice(-2));process.exitCode=1})
