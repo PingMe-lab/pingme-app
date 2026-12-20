@@ -142,6 +142,54 @@ async function main(){
     await A.locator('#chat-input').press('Enter')
     await B.locator('#chat-list').getByText('Tes integrasi',{exact:true}).click()
     console.log('PASS inbox via PostgREST')
+    const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
+    const movie=await A.evaluate(async()=>{
+      const c=document.createElement('canvas'),ctx=c.getContext('2d')
+      const stream=c.captureStream(10),r=new MediaRecorder(stream,{mimeType:'video/webm'})
+      const done=new Promise(ok=>r.ondataavailable=async e=>ok(Array.from(new Uint8Array(await e.data.arrayBuffer()))))
+      r.start()
+      for(let i=0;i<6;i++){ctx.fillRect(i,0,10,10);await new Promise(ok=>setTimeout(ok,100))}
+      r.stop();stream.getTracks().forEach(t=>t.stop());return done
+    })
+    for (const [key,name,mimeType,buffer] of [
+      ['image','p.png','image/png',png],['image','p.png','image/png',png],
+      ['video','video.webm','video/webm',Buffer.from(movie)],['doc','uji.pdf','application/pdf',Buffer.from('%PDF-1.4')],
+      ['file','uji.bin','application/octet-stream',Buffer.alloc(7*1024*1024,55)]
+    ]){
+      await A.locator('[onclick="toggleAttachDrawer()"]').click()
+      const picking=A.waitForEvent('filechooser')
+      await A.locator('#choose-'+key).click()
+      await (await picking).setFiles({name,mimeType,buffer})
+      await A.waitForFunction(()=>state.contacts[0].messages.at(-1).status!=='Mengirim…')
+      const sent=await A.evaluate(()=>state.contacts[0].messages.at(-1))
+      assert(sent.filePath,'No upload for '+key+' '+await A.locator('#file-note').textContent())
+      await B.waitForFunction(path=>state.contacts[0].messages.some(m=>m.filePath===path),sent.filePath)
+      const size=await B.evaluate(async path=>{
+        const {data,error}=await client().storage.from('pingme-files').download(path)
+        if(error)throw error
+        return data.size
+      },sent.filePath)
+      assert.equal(size,buffer.length)
+      const anon=await fetch(api+'/storage/v1/object/authenticated/pingme-files/'+sent.filePath,{headers:{apikey:process.env.LOCAL_ANON,Authorization:'Bearer '+process.env.LOCAL_ANON}})
+      assert(!anon.ok)
+      if(key==='video'||key==='image'){
+        await B.locator('[data-filename="'+name+'"]').last().click()
+        await B.waitForFunction(k=>k==='image'?[...document.querySelectorAll('#chat-messages img')].some(x=>x.naturalWidth):document.querySelector('#chat-messages video')?.readyState>=1,key)
+      } else {
+        const down=B.waitForEvent('download')
+        await B.locator('[data-filename="'+name+'"]').last().click()
+        assert.equal((await down).suggestedFilename(),name)
+      }
+      console.log('PASS private file, anonymous denial, recipient opened',key,size)
+    }
+    await A.locator('[onclick="toggleAttachDrawer()"]').click()
+    await A.locator('[onclick="openLiveCameraModal()"]').click()
+    await A.waitForFunction(()=>document.getElementById('live-cam-video').videoWidth)
+    await A.locator('[onclick="flipPhoto()"]').click()
+    await A.waitForFunction(()=>document.getElementById('live-cam-video').videoWidth && photoFacing==='user')
+    await A.locator('[onclick="captureAndSendLivePhoto()"]').click()
+    await B.waitForFunction(()=>state.contacts[0].messages.some(m=>m.fileName==='kamera.jpg'))
+    console.log('PASS camera switch and photo')
     for(const mode of ['voice','video']){
       await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
       await B.locator('#incoming-call-banner button').first().click()
@@ -158,11 +206,14 @@ async function main(){
     await B.locator('[onclick="closeChatRoom()"]').click()
     await B.locator('[data-tab="privasi"]').click()
     assert.equal(await B.evaluate(async()=> (await client().rpc('pingme_current')).data),true)
+    const oldPath=await B.evaluate(()=>state.contacts[0].messages.find(m=>m.filePath).filePath)
     const old=await B.evaluate(async()=> (await client().auth.getSession()).data.session.access_token)
     const restored=await device(browser,'bob@example.com',false)
     assert.equal(restored.pin,b.pin)
-    await restored.p.locator('#chat-list').getByText('Tes integrasi',{exact:true}).waitFor()
+    await restored.p.waitForFunction(()=>state.contacts.some(c=>c.messages.some(m=>m.text==='Tes integrasi')))
     const headers={apikey:process.env.LOCAL_ANON,Authorization:'Bearer '+old}
+    const storageDenied=await fetch(api+'/storage/v1/object/authenticated/pingme-files/'+oldPath,{headers})
+    assert(!storageDenied.ok)
     const denied=await fetch(api+'/rest/v1/pingme_inbox?select=id',{headers})
     assert(denied.status===401 || (denied.ok && (await denied.json()).length===0))
     const post=await fetch(api+'/rest/v1/pingme_inbox',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({sender_pin:await restored.p.evaluate(()=>state.myPin),receiver_pin:await A.evaluate(()=>state.myPin),sender_name:'old',text:'denied'})})

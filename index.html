@@ -251,22 +251,27 @@
           <button type="button" onclick="cancelReply()" class="text-rose-400 font-bold ml-2 cursor-pointer">✕</button>
         </div>
 
-        <div id="attach-drawer" class="hidden px-3 py-2 bg-slate-900 border-t border-slate-800 grid grid-cols-5 gap-1.5 text-center text-[10px]">
+        <div id="file-note" hidden role="status" class="px-3 py-2 text-xs bg-slate-800 text-emerald-200"></div>
+        <div id="attach-drawer" class="hidden px-3 py-2 bg-slate-900 border-t border-slate-800 grid grid-cols-3 gap-1.5 text-center text-[11px]">
           <button type="button" onclick="openLiveCameraModal()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
             <span class="text-sm">📸</span><span>Kamera</span>
           </button>
-          <label class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
+          <button type="button" id="choose-image" onclick="chooseAttachment('image')" class="relative p-2 rounded-xl bg-slate-800 cursor-pointer flex flex-col items-center">
             <span class="text-sm">🖼️</span><span>Galeri</span>
-            <input type="file" accept="image/*" class="hidden" onchange="sendMediaFile(event, 'image')" />
-          </label>
-          <label class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
+          </button>
+          <input hidden id="pick-image" type="file" accept="image/*" onchange="sendMediaFile(event,'image')" />
+          <button type="button" id="choose-video" onclick="chooseAttachment('video')" class="relative p-2 rounded-xl bg-slate-800 cursor-pointer flex flex-col items-center">
             <span class="text-sm">🎬</span><span>Video</span>
-            <input type="file" accept="video/*" class="hidden" onchange="sendMediaFile(event, 'video')" />
-          </label>
-          <label class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
-            <span class="text-sm">📄</span><span>File</span>
-            <input type="file" class="hidden" onchange="sendMediaFile(event, 'file')" />
-          </label>
+          </button>
+          <input hidden id="pick-video" type="file" accept="video/*" onchange="sendMediaFile(event,'video')" />
+          <button type="button" id="choose-doc" onclick="chooseAttachment('doc')" class="relative p-2 rounded-xl bg-slate-800 cursor-pointer flex flex-col items-center">
+            <span class="text-sm">📄</span><span>Dokumen</span>
+          </button>
+          <input hidden id="pick-doc" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.odt" onchange="sendMediaFile(event,'file')" />
+          <button type="button" id="choose-file" onclick="chooseAttachment('file')" class="relative p-2 rounded-xl bg-slate-800 cursor-pointer flex flex-col items-center">
+            <span class="text-sm">📁</span><span>File</span>
+          </button>
+          <input hidden id="pick-file" type="file" accept="" onchange="sendMediaFile(event,'file')" />
           <button type="button" onclick="toggleStickerDrawer()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
             <span class="text-sm">😊</span><span>Stiker</span>
           </button>
@@ -447,7 +452,8 @@
       <span class="text-xs font-extrabold text-white">📸 Kamera Langsung</span>
       <button type="button" onclick="closeLiveCameraModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">✕ Tutup</button>
     </div>
-    <video id="live-cam-video" autoplay playsinline class="w-full max-h-[65vh] rounded-2xl bg-black object-cover my-auto"></video>
+    <button type="button" onclick="flipPhoto()" class="p-3 rounded-xl bg-slate-800">🔄 Balik kamera</button>
+    <video id="live-cam-video" muted autoplay playsinline class="w-full max-h-[65vh] rounded-2xl bg-black object-cover my-auto"></video>
     <button type="button" onclick="captureAndSendLivePhoto()" class="w-full bg-emerald-500 text-slate-950 font-black text-sm py-3 rounded-2xl cursor-pointer">📸 Jepret & Kirim Foto</button>
   </div>
 
@@ -465,6 +471,7 @@
     </div>
     <div class="flex items-center justify-center space-x-3 pb-4">
       <button id="call-play" hidden onclick="playRemote()" class="p-2 text-xs text-emerald-300">Putar suara</button>
+      <button hidden id="call-flip" onclick="flipCallCamera()" class="p-2 rounded-xl bg-slate-800 text-xs">Balik kamera</button>
       <button id="call-mute" onclick="toggleMic()" class="p-3 rounded-xl bg-slate-800 text-xs">Matikan mikrofon</button>
       <button type="button" onclick="rejectOrEndCall()" class="px-5 py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-black cursor-pointer">📵 Akhiri</button>
     </div>
@@ -954,7 +961,7 @@
             if (!recent) continue;
             const c = state.contacts.find(x => x.pin === sPin);
             if (c) {
-              (c.messages || []).forEach(m => { if (m.mine) m.status = '[R]'; });
+              (c.messages || []).forEach(m => { if (m.mine && m.status==='[D]') m.status = '[R]'; });
               changed = true;
             }
             continue;
@@ -979,6 +986,16 @@
 
           if (contact) {
             const nowStr = new Date(row.created_at || Date.now()).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            let attachment={};
+            if (account && row.extra_html?.startsWith('{"attachment":')) {
+              try {
+                const meta=JSON.parse(row.extra_html);
+                if (meta.attachment===1 && safePath(meta.path) && meta.path.startsWith(sPin+'/'+state.myPin+'/')
+                    && ['video','image','file'].includes(meta.kind) && typeof meta.name==='string') {
+                  attachment={filePath:meta.path,mediaType:meta.kind,fileName:meta.name.slice(0,255)};
+                }
+              } catch (_) {}
+            }
             const hasMedia = /(?:src|href)="data:/i.test(row.extra_html || '');
             contact.messages ??= [];
             contact.messages.push({
@@ -986,7 +1003,7 @@
               sender: sName,
               text: txt,
               remoteMedia: hasMedia,
-              fileName: hasMedia ? txt.replace('📄 ', '') : '',
+              fileName: hasMedia ? txt.replace('📄 ', '') : '', ...attachment,
               time: nowStr,
               mine: false
             });
@@ -1335,7 +1352,8 @@
             ${m.mediaUrl && m.mediaType === 'image' ? `<img src="${m.mediaUrl}" onclick="event.stopPropagation(); openImageLightbox('${m.mediaUrl}')" class="rounded-xl max-h-48 mb-1 cursor-zoom-in" />` : ''}
             ${m.mediaUrl && m.mediaType === 'video' ? `<video src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="rounded-xl max-h-48 mb-1"></video>` : ''}
             ${m.mediaUrl && m.mediaType === 'audio' ? `<audio src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="w-48 h-8 mb-1"></audio>` : ''}
-            ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${m.mediaUrl}" download="${m.fileName || 'dokumen'}" onclick="event.stopPropagation()" class="block underline font-bold mb-1">📄 Unduh ${m.fileName || 'Dokumen'}</a>` : ''}
+            ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${m.mediaUrl}" download="${escapeText(m.fileName || 'dokumen')}" onclick="event.stopPropagation()" class="block underline font-bold mb-1">📄 Unduh ${escapeText(m.fileName || 'Dokumen')}</a>` : ''}
+            ${safePath(m.filePath) && ['file','image','video'].includes(m.mediaType) ? `<button type="button" class="block underline font-bold py-2" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();openStored(this,'${m.filePath}','${m.mediaType}')">${m.mediaType==='file'?'Unduh berkas':m.mediaType==='video'?'Buka video':'Buka foto'}</button>` : ''}
             ${m.remoteMedia && Number.isSafeInteger(m.cloudId) ? `<button type="button" class="text-emerald-300 underline" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();loadAttachment(this,${m.cloudId})">Buka lampiran</button>` : ''}
             <div>${escapeText(m.text)}</div>
             <div class="text-[9px] opacity-75 text-right mt-1">${m.time || ''} ${m.mine ? (m.status || '[D]') : ''}</div>
@@ -1388,34 +1406,115 @@
       return sendTextMessage(null, true);
     }
 
-    function sendMediaFile(e, type) {
-      const file = e.target?.files?.[0];
-      if (!file || !state.activeChatId) return;
-      const item = state.activeIsGroup
-        ? state.groups.find(g => g.id === state.activeChatId)
-        : state.contacts.find(c => c.pin === state.activeChatId);
-      if (!item) return;
-
+    function fileNote(text) {
+      const note=document.getElementById('file-note');
+      note.textContent=text;
+      note.hidden=!text;
+      clearTimeout(fileNote.timer);
+      if(text) fileNote.timer=setTimeout(()=>{note.hidden=true;},10000);
+    }
+    function chooseAttachment(kind){
+      const input=document.getElementById('pick-'+kind);
+      input.value='';
+      fileNote('Pilih berkas dari perangkat. Jika pemilih tidak muncul, buka PingMe di Chrome.');
+      try { input.showPicker ? input.showPicker() : input.click(); }
+      catch (_) {input.click();}
+    }
+    function sendMediaFile(e,type) {
+      const file=e.target.files?.[0];
+      e.target.value='';
+      if (file) return sendAttachment(file,type);
+      fileNote('Belum ada berkas yang dipilih.');
+    }
+    function asData(file){
+      return new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result);
+        reader.onerror=reader.onabort=()=>reject(Error('read'));
+        reader.readAsDataURL(file);
+      });
+    }
+    const privateFiles=true;
+    const fileBucket='pingme-files';
+    function safePath(path){
+      return /^PM-[A-F0-9]{12}\/PM-[A-F0-9]{12}\/[a-f0-9-]{36}$/.test(path);
+    }
+    const previewFiles=new Map();
+    async function openStored(button,path,kind){
+      if (!safePath(path)) return;
+      const before=button.textContent;
+      button.disabled=true;button.textContent='Memuat…';
+      try {
+        let src=previewFiles.get(path);
+        if (!src) {
+          const {data,error}=await client().storage.from(fileBucket).download(path);
+          if (error || !data) throw Error();
+          src=URL.createObjectURL(data);
+          if (previewFiles.size>=6) {
+            const oldest=previewFiles.keys().next().value;
+            URL.revokeObjectURL(previewFiles.get(oldest));previewFiles.delete(oldest);
+          }
+          previewFiles.set(path,src);
+        }
+        const wrap=document.createElement('div');
+        wrap.onclick=e=>e.stopPropagation();
+        if (kind==='image'||kind==='video') {
+          const el=document.createElement(kind==='image'?'img':'video');
+          el.className='max-w-full max-h-52 rounded-lg';
+          el.src=src;
+          if (kind==='image') el.onclick=()=>openImageLightbox(src);
+          else {el.controls=true;el.playsInline=true;}
+          el.onerror=()=>{el.remove();fileNote('Format tidak bisa diputar di browser. Tekan Unduh.');};
+          wrap.append(el);
+        }
+        const link=document.createElement('a');
+        link.href=src;link.download=button.dataset.filename || 'berkas';
+        link.textContent='Unduh '+link.download;link.className='block underline break-all py-2';
+        wrap.append(link);
+        button.replaceWith(wrap);
+        if (kind==='file') link.click();
+      } catch (_) {
+        button.disabled=false;button.textContent=before;
+        fileNote('Lampiran belum terbuka. Periksa jaringan dan coba lagi.');
+      }
+    }
+    async function sendAttachment(file,type,title){
+      const group=state.activeIsGroup, id=state.activeChatId;
+      const item=group ? state.groups.find(g=>g.id===id) : state.contacts.find(c=>c.pin===id);
+      if (!item) return fileNote('Buka obrolan terlebih dahulu.');
+      const remote=privateFiles && !!account && !group;
+      const max=remote?25:6;
+      if (!file.size || file.size>max*1024*1024) return fileNote('Pilih berkas yang tidak kosong dan maksimal '+max+' MB.');
+      
+      const label=title || (type==='image'?'🖼️ Foto':(type==='video'?'🎬 Video · ':'📄 ')+file.name);
       document.getElementById('attach-drawer').classList.add('hidden');
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const url = reader.result;
-        const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-        const label = type === 'image' ? '🖼️ Foto' : (type === 'video' ? '🎬 Video: ' + file.name : '📄 ' + file.name);
-        const msgObj = { sender: state.myName, text: label, mediaType: type, mediaUrl: url, fileName: file.name, time: nowStr, mine: true, status: '⏳' };
-        item.messages.push(msgObj);
-        saveState();
-        renderMessages();
-
-        const extraHtml = type === 'image'
-          ? `<img src="${url}" />`
-          : (type === 'video' ? `<video src="${url}" controls></video>` : `<a href="${url}" download="${file.name}">${file.name}</a>`);
-        const ok = !state.activeIsGroup ? await cloudSendRow(item.pin, label, false, extraHtml) : true;
-        msgObj.status = ok ? '[D]' : '✗ Gagal';
-        saveState();
-        renderMessages();
-      };
-      reader.readAsDataURL(file);
+      const msg={sender:state.myName,text:label,mediaType:type,fileName:file.name,time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),mine:true,status:'Mengirim…'};
+      item.messages.push(msg);
+      renderMessages();
+      fileNote('Mengirim '+file.name+'…');
+      try {
+        let payload;
+        if (remote) {
+          const path=state.myPin+'/'+item.pin+'/'+crypto.randomUUID();
+          const upload=await client().storage.from(fileBucket).upload(path,file,{upsert:false,contentType:file.type||'application/octet-stream'});
+          if (upload.error) throw Error('upload');
+          msg.filePath=path;
+          payload=JSON.stringify({attachment:1,path,kind:type,name:file.name});
+        } else {
+          const url=await asData(file);
+          payload=type==='image'?'<img src="'+url+'">':type==='video'?'<video src="'+url+'"></video>':'<a href="'+url+'">Unduh</a>';
+          if (group || file.size<250000) msg.mediaUrl=url;
+        }
+        if (group) {msg.status='Lokal';saveState();renderMessages();return fileNote('Lampiran grup tersimpan lokal.');}
+        if (!await cloudSendRow(item.pin,label,false,payload)) throw Error('send');
+        msg.status='[D]';
+        fileNote('Terkirim · '+file.name);
+      } catch(err) {
+        msg.status='Gagal dikirim';
+        fileNote((err.message==='upload'?'Unggah gagal. ':'Pengiriman gagal. ')+'Periksa koneksi lalu pilih berkas kembali.');
+      }
+      saveState();
+      if (id===state.activeChatId) renderMessages();
     }
 
     function openAdminServerModal() {
@@ -1519,34 +1618,45 @@
       openModal('image-viewer-modal');
     }
 
-    async function openLiveCameraModal() {
+    let photoGeneration=0,photoFacing='environment';
+    function releasePhoto() {
+      ++photoGeneration;
+      window._liveCamStream?.getTracks().forEach(t=>t.stop());
+      window._liveCamStream=null;
+      document.getElementById('live-cam-video').srcObject=null;
+    }
+    async function openLiveCameraModal(side='environment') {
+      releasePhoto();
+      const generation=photoGeneration;
       openModal('live-camera-modal');
       try {
-        window._liveCamStream = await navigator.mediaDevices.getUserMedia({ video: true });
-        document.getElementById('live-cam-video').srcObject = window._liveCamStream;
-      } catch (_) { showToast('Izin kamera belum aktif.'); }
+        const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:side}},audio:false});
+        if (generation!==photoGeneration) {stream.getTracks().forEach(t=>t.stop());return;}
+        window._liveCamStream=stream;
+        const v=document.getElementById('live-cam-video');
+        photoFacing=stream.getVideoTracks()[0].getSettings().facingMode || side;
+        v.srcObject=stream;
+        await v.play();
+        if (photoFacing!==side) showToast('Lensa yang diminta tidak tersedia.');
+      } catch (_) {
+        if (generation===photoGeneration) { closeLiveCameraModal();showToast('Kamera gagal dibuka. Periksa izin kamera.'); }
+      }
     }
-
-    function closeLiveCameraModal() {
-      if (window._liveCamStream) { window._liveCamStream.getTracks().forEach(t => t.stop()); window._liveCamStream = null; }
-      closeModal('live-camera-modal');
-    }
-
-    async function captureAndSendLivePhoto() {
+    function flipPhoto(){return openLiveCameraModal(photoFacing==='user'?'environment':'user');}
+    function closeLiveCameraModal() {releasePhoto();closeModal('live-camera-modal');}
+    window.addEventListener('pagehide',releasePhoto);
+    function captureAndSendLivePhoto() {
       const v = document.getElementById('live-cam-video');
-      if (!v || !v.videoWidth) return;
+      if (!v.videoWidth || v.readyState<2) return showToast('Tunggu gambar kamera muncul.');
       const c = document.createElement('canvas');
       c.width = v.videoWidth; c.height = v.videoHeight;
-      c.getContext('2d').drawImage(v, 0, 0);
-      const dataUrl = c.toDataURL('image/jpeg', 0.85);
+      c.getContext('2d').drawImage(v,0,0);
+      const target=state.activeChatId;
       closeLiveCameraModal();
-      const item = state.activeIsGroup ? state.groups.find(g => g.id === state.activeChatId) : state.contacts.find(c => c.pin === state.activeChatId);
-      if (!item) return;
-      const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-      item.messages.push({ sender: state.myName, text: '📸 Foto Kamera', mediaType: 'image', mediaUrl: dataUrl, time: nowStr, mine: true, status: '[D]' });
-      saveState();
-      renderMessages();
-      if (!state.activeIsGroup) await cloudSendRow(item.pin, '📸 Foto Kamera', false, `<img src="${dataUrl}" />`);
+      c.toBlob(blob=>{
+        if (!blob || state.activeChatId!==target) return showToast('Foto belum dikirim. Coba kembali.');
+        sendAttachment(new File([blob],'kamera.jpg',{type:'image/jpeg'}),'image','📸 Foto Kamera');
+      },'image/jpeg',0.85);
     }
 
     async function toggleVoiceNote() {
@@ -1604,6 +1714,11 @@
       c.timer = setTimeout(() => finishCall(c,'Panggilan tidak tersambung.',true),45000);
       return c;
     }
+    async function applyRemote(c,description){
+      await c.pc.setRemoteDescription(description);
+      for (const ice of c.lateIce||[]) await c.pc.addIceCandidate(ice).catch(()=>{});
+      c.lateIce=[];
+    }
     async function handleSignal(peer, sig) {
       if (!account || !verifiedPin.test(peer) || !sig || !/^[a-f0-9-]{36}$/.test(sig.id)) return;
       if (sig.action === 'offer') {
@@ -1613,25 +1728,76 @@
           return;
         }
         beginCall(peer,sig.mode,sig.id,sig.description);
-        $call('incoming-call-label').textContent = (sig.mode === 'video' ? 'Video dari ' : 'Suara dari ') + peer;
+        $call('incoming-call-label').textContent = (sig.mode === 'video' ? 'Video dari ' : 'Suara dari ') + peerLabel(peer);
         $call('incoming-call-banner').classList.remove('hidden');
         playTone(sig.mode);
         return;
       }
       const c = call;
       if (!c || c.id !== sig.id || c.peer !== peer) return;
+      if (sig.action==='ice') {
+        if (typeof sig.description?.candidate!=='string' || sig.description.candidate.length>2048) return;
+        if (c.pc?.remoteDescription) await c.pc.addIceCandidate(sig.description).catch(()=>{});
+        else if ((c.lateIce??=[]).length<40) c.lateIce.push(sig.description);
+        return;
+      }
       if (sig.action === 'end' || sig.action === 'busy') {
         finishCall(c,sig.action === 'busy' ? 'Kontak sedang sibuk.' : 'Panggilan berakhir.');
       } else if (sig.action === 'answer' && c.phase === 'waiting' && sig.description?.type === 'answer') {
         c.phase = 'connecting';
-        try { await c.pc.setRemoteDescription(sig.description); }
+        try { await applyRemote(c,sig.description); }
         catch (_) { finishCall(c,'Jawaban panggilan tidak valid.',true); }
       }
+    }
+    function peerLabel(pin){
+      const item=state.contacts.find(x=>x.pin===pin);
+      return item?.name || item?.contactPin || 'Kontak PingMe';
+    }
+    async function flipCallCamera(){
+      const c=call,old=c?.stream?.getVideoTracks()[0];
+      if (!old || !c.pc || c.flipping) return;
+      const sender=c.pc.getSenders().find(s=>s.track===old);
+      if (!sender) return;
+      c.flipping=true;
+      const facing=old.getSettings().facingMode || c.facing || 'user';
+      old.stop();
+      for (const side of [facing==='user'?'environment':'user',facing]){
+        let track;
+        try {
+          const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:side}},audio:false});
+          track=stream.getVideoTracks()[0];
+          if (call!==c) {track.stop();return;}
+          await sender.replaceTrack(track);
+          c.stream.removeTrack(old);c.stream.addTrack(track);
+          c.facing=track.getSettings().facingMode || side;
+          $call('call-local-video').srcObject=c.stream;
+          if (c.facing===facing) showToast('Kamera lain tidak tersedia.');
+          c.flipping=false;
+          return;
+        } catch (_) { track?.stop(); }
+      }
+      c.flipping=false;
+      showToast('Video tidak tersedia. Suara tetap aktif.');
+    }
+    async function callNetwork(){
+      const base=[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
+      if (!window.location?.origin) return base;
+      const abort=new AbortController();
+      const timer=setTimeout(()=>abort.abort(),4500);
+      try {
+        const headers=await sessionHeaders();
+        const res=await fetch('/api/ice',{method:'POST',redirect:'error',headers:{Authorization:headers.Authorization},signal:abort.signal,cache:'no-store'});
+        if (!res.ok) return base;
+        const {iceServers}=await res.json();
+        return Array.isArray(iceServers)?base.concat(iceServers):base;
+      } catch (_) { return base; }
+      finally {clearTimeout(timer);}
     }
     async function connectCall(c) {
       const video = c.mode === 'video';
       $call('incoming-call-banner').classList.add('hidden');
-      $call('call-peer-name').textContent = c.peer;
+      $call('call-peer-name').textContent = peerLabel(c.peer);
+      $call('call-flip').hidden=!video;
       $call('call-mode-badge').textContent = video ? 'Panggilan video' : 'Panggilan suara';
       $call('call-status-text').textContent = 'Menyiapkan perangkat…';
       $call('call-local-video').hidden = !video;
@@ -1643,7 +1809,9 @@
         if (call !== c) { stream.getTracks().forEach(t => t.stop()); return; }
         c.stream = stream;
         if (video) $call('call-local-video').srcObject = stream;
-        const pc = c.pc = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+        const iceServers=await callNetwork();
+        if (call!==c) return;
+        const pc = c.pc = new RTCPeerConnection({iceServers});
         stream.getTracks().forEach(t => pc.addTrack(t,stream));
         pc.ontrack = event => {
           if (call !== c) return;
@@ -1662,20 +1830,30 @@
             $call('call-status-text').textContent = 'Menyambung kembali…';
             clearTimeout(c.disconnect);
             c.disconnect = setTimeout(() => finishCall(c,'Koneksi terputus.',true),10000);
-          } else if (pc.connectionState === 'failed') finishCall(c,'Jaringan tidak mendukung sambungan langsung.',true);
+          } else if (pc.connectionState === 'failed') finishCall(c,'Sambungan gagal. Coba lagi melalui Wi-Fi atau data seluler lain.',true);
         };
-        if (c.offer) await pc.setRemoteDescription(c.offer);
+        if (c.offer) await applyRemote(c,c.offer);
         await pc.setLocalDescription(c.offer ? await pc.createAnswer() : await pc.createOffer());
         // Send one complete description instead of a database row per ICE candidate.
         if (pc.iceGatheringState !== 'complete') await new Promise(resolve => {
           const done = () => { clearTimeout(timer); pc.onicegatheringstatechange = null; resolve(); };
-          const timer = setTimeout(done,7000);
+          const timer = setTimeout(done,3500);
           pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') done(); };
         });
         if (call !== c) return;
         c.phase = c.offer ? 'connecting' : 'waiting';
         $call('call-status-text').textContent = c.offer ? 'Menghubungkan…' : 'Menunggu jawaban…';
-        if (!await signal(c,c.offer ? 'answer' : 'offer',pc.localDescription)) throw Error();
+        const description=pc.localDescription;
+        const backlog=[];
+        pc.onicecandidate=({candidate})=>{
+          if (candidate && call===c) {
+            if (c.sent) void signal(c,'ice',candidate.toJSON());
+            else backlog.push(candidate.toJSON());
+          }
+        };
+        if (!await signal(c,c.offer ? 'answer' : 'offer',description)) throw Error();
+        c.sent=true;
+        for (const candidate of backlog) if (call===c) void signal(c,'ice',candidate);
       } catch (err) {
         finishCall(c,err.name === 'NotAllowedError' ? 'Izinkan mikrofon dan kamera untuk panggilan.' : 'Panggilan gagal. Periksa perangkat dan jaringan.', Boolean(c.offer));
       }
