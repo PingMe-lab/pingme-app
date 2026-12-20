@@ -32,9 +32,14 @@ async function device(browser,pin) {
     localStorage.setItem('pingme_verified_mode','1')
     const user={id:pin,email_confirmed_at:'2026-01-01'}
     window.supabase={createClient:()=>({
-      auth:{getUser:async()=>({data:{user}}),onAuthStateChange(){},
+      rpc:async(name,args)=> {
+        if(name!=='pingme_contact') return {data:true}
+        const n=args.code.startsWith('PM-')?args.code.slice(3,9):args.code
+        return {data:{pin:'PM-'+n+n,contact_pin:n}}
+      },
+    auth:{getUser:async()=>({data:{user}}),onAuthStateChange(){},
         getSession:async()=>({data:{session:{user,access_token:'fake-'+pin}}})},
-      from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{pin}})})})})
+      from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{pin,contact_pin:pin.slice(3,9)}})})})})
     })}
     window.testVibrations=[]
     Object.defineProperty(navigator,'vibrate',{value:pattern=>{testVibrations.push(pattern);return true}})
@@ -48,7 +53,7 @@ async function device(browser,pin) {
   p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
   await p.goto('https://pingme.test/')
   await p.addStyleTag({content:'.hidden{display:none!important}'})
-  await p.waitForFunction(pin=>document.querySelector('#header-pin').textContent===pin,pin)
+  await p.waitForFunction(pin=>document.querySelector('#header-pin').textContent===pin,pin.slice(3,9))
   return p
 }
 async function media(page,mode){
@@ -90,7 +95,7 @@ async function main(){
     },qr)
     await B.locator('[onclick="openAddPinModal()"]').click()
     await B.locator('#tab-pin-qr').click()
-    await B.waitForFunction(pin=>document.querySelector('#new-contact-pin').value===pin,alice,{timeout:8000}).catch(async err=>{
+    await B.waitForFunction(pin=>document.querySelector('#new-contact-pin').value===pin,alice.slice(3,9),{timeout:8000}).catch(async err=>{
       console.log(await B.evaluate(()=>[document.querySelector('#qr-scan-status').textContent,document.querySelector('#qr-cam-preview').readyState,document.querySelector('#new-contact-pin').value]))
       throw err
     })

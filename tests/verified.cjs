@@ -9,6 +9,11 @@ function device(pin, verified=true) {
   const elements = {}, pcs = [], tracks = []
   const el = id => elements[id] ??= {style:{},classList:{add(){},remove(){}},play:async()=>{}}
   const api = {
+    rpc:async(name,args)=> {
+        if(name!=='pingme_contact') return {data:true}
+        const n=args.code.startsWith('PM-')?args.code.slice(3,9):args.code
+        return {data:{pin:'PM-'+n+n,contact_pin:n}}
+      },
     auth:{
       getUser:async()=>({data:{user:{id:pin,email_confirmed_at:verified?'2026-01-01':null}}}),
       getSession:async()=>({data:{session:{user:{id:pin},access_token:'sample'}}}),
@@ -16,7 +21,7 @@ function device(pin, verified=true) {
     },
     from(name) {
       assert.equal(name,'pingme_accounts')
-      return {select:()=>({eq:()=>({maybeSingle:async()=>({data:{pin}})})})}
+      return {select:()=>({eq:()=>({maybeSingle:async()=>({data:{pin,contact_pin:pin.slice(3,9)}})})})}
     }
   }
   const mediaDevices = {getUserMedia:async({video})=>{

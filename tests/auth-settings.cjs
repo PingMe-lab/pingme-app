@@ -11,6 +11,7 @@ async function check(){
   })
   if(!response.ok)throw Error('Auth settings HTTP '+response.status)
   const settings=await response.json()
+  console.log('Google enabled:',settings.external?.google===true)
   console.log('Email enabled:',settings.external?.email===true)
   console.log('Signups enabled:',settings.disable_signup===false)
   console.log('Confirmation required:',settings.mailer_autoconfirm===false)

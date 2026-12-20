@@ -52,7 +52,7 @@
           </div>
           <div class="flex items-center space-x-1.5 mt-0.5">
             <span class="text-[11px] font-mono text-emerald-400 font-bold">PIN: <span id="header-pin">---- ----</span></span>
-            <button type="button" onclick="copyText(state.myPin, 'PIN disalin!')" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded font-semibold cursor-pointer">Salin</button>
+            <button type="button" onclick="account ? copyText(myNumber(), 'PIN disalin!') : showAccountLogin()" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded font-semibold cursor-pointer">Salin</button>
           </div>
         </div>
       </div>
@@ -83,7 +83,7 @@
           <button type="button" onclick="openNewGroupModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs px-3 py-2 rounded-xl border border-slate-700 shrink-0 cursor-pointer">+ Grup</button>
         </div>
 
-        <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Pakai PIN lokal · Masuk ke akun terverifikasi</button>
+        <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Masuk atau daftar untuk terhubung dengan akun terverifikasi</button>
         <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
       </section>
 
@@ -209,16 +209,17 @@
 
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
           <h3 class="text-xs font-bold text-emerald-300">Akun terverifikasi • Uji</h3>
-          <p id="account-status" role="status" class="text-xs text-slate-300">PIN lama tetap di perangkat ini. Daftar untuk mendapat PIN baru khusus pengguna terverifikasi. Di HP lain, masuk dengan email yang sama untuk membuka PIN baru dan pesan masuknya. Riwayat kiriman dan brankas tetap di perangkat asal.</p>
+          <p id="account-status" role="status" class="text-xs text-slate-300">Gunakan email milik Anda di perangkat ini. Pilih Masuk jika sudah terdaftar. Untuk akun baru, pilih Daftar lalu konfirmasi email.</p>
           <form id="account-form" method="post" onsubmit="event.preventDefault();accountForm(event)" class="space-y-2">
-            <input aria-label="Email" type="email" name="email" autocomplete="email" required placeholder="Email" class="w-full rounded-xl bg-slate-950 p-3 text-sm">
+            <button hidden id="pick-email" type="button" onclick="pickOwnEmail()" class="rounded-xl p-3 w-full bg-emerald-900 text-sm">Pilih email saya dari kontak HP</button>
+            <input aria-label="Email" inputmode="email" autocapitalize="none" spellcheck="false" type="email" name="email" autocomplete="email" required placeholder="Email" class="w-full rounded-xl bg-slate-950 p-3 text-sm">
             <input aria-label="Kata sandi" type="password" name="password" autocomplete="current-password" required minlength="10" placeholder="Kata sandi minimal 10 karakter" class="w-full rounded-xl bg-slate-950 p-3 text-sm">
             <div class="flex gap-2 text-xs font-bold">
               <button type="submit" value="signin" class="flex-1 rounded-xl p-3 bg-emerald-500 text-slate-950">Masuk</button>
               <button type="submit" value="signup" class="flex-1 rounded-xl p-3 bg-slate-700">Daftar</button>
             </div>
           </form>
-          <button id="leave-account" hidden onclick="leaveAccount()" class="text-xs text-amber-300">Keluar dan kembali ke PIN lokal</button>
+          <button id="leave-account" hidden onclick="leaveAccount()" class="text-xs text-amber-300">Keluar dari akun</button>
         </div>
 
         <button type="button" onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Panel Admin Server & Rekening Iklan</button>
@@ -323,7 +324,7 @@
       <form id="form-add-pin-manual" onsubmit="addNewContact(event)" class="space-y-3">
         <div>
           <label class="block text-[11px] text-slate-400 mb-1">Kode PIN Lawan Bicara *</label>
-          <input id="new-contact-pin" type="text" required placeholder="Contoh: QTXK-FSKN" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono uppercase text-white" />
+          <input id="new-contact-pin" type="text" required inputmode="numeric" placeholder="PIN 6 angka" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono uppercase text-white" />
         </div>
         <div>
           <label class="block text-[11px] text-slate-400 mb-1">Nama Alias Kontak *</label>
@@ -565,6 +566,9 @@
     const SB_KEY = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd';
 
     // Existing PINs have no server identity. Keep their storage and transport separate.
+    const sixPin = /^[0-9]{6}$/;
+    function myNumber(){ return account?.number || state.myPin; }
+    function labelPin(item){return item.contactPin || (account ? 'Kontak terverifikasi' : item.pin);}
     const verifiedPin = /^PM-[A-F0-9]{12}$/;
     let account = null;
     let authClient;
@@ -573,6 +577,28 @@
       return authClient ??= window.supabase.createClient(SB_URL, SB_KEY, {
         auth: {storageKey: 'pingme-auth-v2', detectSessionInUrl: false}
       });
+    }
+    async function pickOwnEmail() {
+      const form=document.getElementById('account-form');
+      try {
+        const [contact]=await navigator.contacts.select(['email'],{multiple:false});
+        if (!contact) return;
+        const email=contact.email?.[0];
+        if (!email) throw Error('NoEmail');
+        form.elements.email.value=email;
+        document.getElementById('account-status').textContent='Pastikan alamat email ini milik Anda sebelum melanjutkan.';
+      } catch (e) {
+        if (e.name!=='AbortError') document.getElementById('account-status').textContent='Pilih email dari saran browser atau masukkan alamat Anda.';
+      }
+    }
+    function prepareEmail() {
+      const form=document.getElementById('account-form');
+      if (!form.elements.email.value) form.elements.email.value=localStorage.getItem('pingme_pending_email') || '';
+      if (navigator.contacts?.select && navigator.contacts?.getProperties) {
+        navigator.contacts.getProperties().then(props=>{
+          document.getElementById('pick-email').hidden=!props.includes('email');
+        }).catch(()=>{});
+      }
     }
     async function accountForm(e) {
       e.preventDefault();
@@ -588,9 +614,11 @@
           : await auth.signInWithPassword(credentials);
         if (result.error) throw result.error;
         if (!result.data.session) {
+          localStorage.setItem('pingme_pending_email',credentials.email);
           status.textContent = 'Periksa email untuk konfirmasi, lalu kembali ke sini dan pilih Masuk.';
           return;
         }
+        localStorage.removeItem('pingme_pending_email');
         localStorage.setItem('pingme_verified_mode','1');
         location.reload();
       } catch (err) {
@@ -624,7 +652,7 @@
       const api = client();
       const {data:{user},error} = await api.auth.getUser();
       if (error || !user?.email_confirmed_at) throw Error('Confirmation required');
-      const lookup = () => api.from('pingme_accounts').select('pin').eq('owner_id',user.id).maybeSingle();
+      const lookup = () => api.from('pingme_accounts').select('pin,contact_pin').eq('owner_id',user.id).maybeSingle();
       let result = await lookup();
       if (result.error) throw result.error;
       if (!result.data) {
@@ -634,16 +662,57 @@
       }
       const pin = result.data?.pin;
       if (!verifiedPin.test(pin)) throw Error('PIN unavailable');
+      const number=result.data.contact_pin;
+      if (!sixPin.test(number)) throw Error('Missing contact number');
+      const active=await api.rpc('pingme_activate',{take_over:false});
+      if (active.error) throw active.error;
+      if (!active.data) throw Error('TransferRequired');
       const key = 'pingme_verified_' + user.id;
       const saved = JSON.parse(localStorage.getItem(key) || '{}');
       if (saved.myPin && saved.myPin !== pin) throw Error('PIN mismatch');
-      account = {pin, key, uid:user.id};
+      account = {pin, number, key, uid:user.id};
       window.state = {...structuredClone(defaults), ...saved, myPin:pin, activeChatId:null, activeIsGroup:false, replyTo:null};
       seenIds.clear();
       api.auth.onAuthStateChange((event, session) => {
         if (event === 'SIGNED_OUT') localStorage.removeItem('pingme_verified_mode');
         if (event === 'SIGNED_OUT' || (session && session.user.id !== user.id)) location.reload();
       });
+    }
+    async function transferAccount(button) {
+      const status=document.getElementById('account-status');
+      const form=document.getElementById('account-form');
+      if (!form.reportValidity()) return;
+      button.disabled=true;
+      try {
+        const api=client();
+        const user=(await api.auth.getUser()).data.user;
+        if (!user || user.email.toLowerCase()!==form.elements.email.value.trim().toLowerCase()) throw Error();
+        const result=await api.auth.signInWithPassword({email:user.email,password:form.elements.password.value});
+        if (result.error || result.data.user.id!==user.id) throw Error();
+        const activation=await api.rpc('pingme_activate',{take_over:true});
+        if (!activation.data || activation.error) throw Error();
+        await api.auth.signOut({scope:'others'});
+        location.reload();
+      } catch (_) { status.textContent='Akun belum dapat dipindahkan. Periksa kata sandi dan koneksi.'; }
+      finally {button.disabled=false;form.elements.password.value='';}
+    }
+    async function checkDevice(){
+      if (!account) return;
+      try {
+        const result=await client().rpc('pingme_current');
+        if (result.error || result.data!==false) return;
+        document.getElementById('app-shell').hidden=true;
+        rejectOrEndCall();
+        localStorage.removeItem('pingme_verified_mode');
+        sessionStorage.setItem('pingme_moved','1');
+        await client().auth.signOut({scope:'local'});
+        location.reload();
+      } catch (_) {}
+    }
+    async function resolveContact(code) {
+      const {data,error}=await client().rpc('pingme_contact',{code});
+      if (error || !verifiedPin.test(data?.pin) || !sixPin.test(data?.contact_pin)) throw Error('UnknownContact');
+      return data;
     }
     async function sessionHeaders() {
       if (!account) return {apikey:SB_KEY};
@@ -864,7 +933,7 @@
         const after = state.inbox?.pin === myPin ? state.inbox.lastId : 0;
         const rows = await inboxRows(myPin, 'id=gt.' + after + '&order=id.asc&limit=50');
         if (myPin !== state.myPin || !Array.isArray(rows)) return;
-        document.getElementById('cloud-badge').textContent = account ? 'TERVERIFIKASI' : 'PIN LOKAL';
+        document.getElementById('cloud-badge').textContent = account ? 'TERVERIFIKASI' : 'BELUM MASUK';
         syncFailed = false;
         if (!rows.length) return;
         if (rows.some(row => !Number.isSafeInteger(row.id) || row.id <= after)) throw new Error('Invalid message ID');
@@ -901,7 +970,9 @@
 
           let contact = state.contacts.find(c => c.pin === sPin);
           if (!contact && sPin) {
-            contact = { pin: sPin, name: sName, photo: '', unread: 0, messages: [] };
+            let contactPin;
+            if (account) try {contactPin=(await resolveContact(sPin)).contact_pin;} catch (_) {}
+            contact = { pin: sPin, contactPin, name: sName, photo: '', unread: 0, messages: [] };
             state.contacts.unshift(contact);
           }
 
@@ -963,12 +1034,13 @@
     }
 
     function openQRModal() {
+      if (!account) return showAccountLogin();
       const box = document.getElementById('qr-canvas-box');
       box.replaceChildren();
-      document.getElementById('qr-pin-text').textContent = state.myPin;
+      document.getElementById('qr-pin-text').textContent = account ? myNumber() : 'Belum masuk';
       openModal('qr-modal');
       try {
-        new QRCode(box, {text:'PINGME:' + state.myPin, width:216, height:216,
+        new QRCode(box, {text:'PINGME:' + myNumber(), width:216, height:216,
           correctLevel:QRCode.CorrectLevel.M, colorDark:'#000000',colorLight:'#ffffff'});
       } catch (_) {
         box.textContent = 'QR belum dimuat. Coba muat ulang halaman.';
@@ -987,7 +1059,7 @@
       ctx.drawImage(canvas,40,40);
       const a = document.createElement('a');
       a.href = out.toDataURL('image/png');
-      a.download = 'QR-PIN-' + state.myPin + '.png';
+      a.download = 'QR-PIN-' + myNumber() + '.png';
       a.click();
     }
 
@@ -1029,21 +1101,27 @@
 
     function applyScannedQrCode(raw) {
       const pin = String(raw).trim().replace(/^PINGME:/i,'').trim().toUpperCase();
-      if (!verifiedPin.test(pin) && !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(pin)) {
+      if (!sixPin.test(pin) && !verifiedPin.test(pin) && !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(pin)) {
         scanStatus('Gunakan QR kontak dari tombol QR di bagian atas PingMe, bukan QR tautan aplikasi.');
         return false;
       }
-      if (pin === state.myPin) {
+      if (pin === state.myPin || pin === myNumber()) {
         scanStatus('Ini PIN Anda sendiri. Pindai QR akun lain.');
         return false;
       }
-      if (verifiedPin.test(pin) !== Boolean(account)) {
-        scanStatus(account ? 'Perangkat lain masih memakai PIN lokal. Masuk di sana dahulu.' :
-          'Masuk ke akun terverifikasi di HP ini dahulu.');
+      if ((sixPin.test(pin) || verifiedPin.test(pin)) !== Boolean(account)) {
+        stopQrCameraScan();
+        if (!account) {
+          sessionStorage.setItem('pingme_scanned_contact',pin);
+          showAccountLogin();
+          document.getElementById('account-status').textContent='QR terbaca. Masuk dengan akun HP ini agar PIN teman terisi otomatis.';
+          return true;
+        }
+        scanStatus('QR terbaca. Minta teman masuk ke akun terverifikasi lalu tampilkan QR baru.');
         return false;
       }
       switchAddPinTab('manual');
-      const contact = state.contacts.find(c => c.pin === pin);
+      const contact = state.contacts.find(c => c.pin === pin || c.contactPin === pin);
       if (contact) {
         closeModal('add-pin-modal');
         openChatRoom(pin,false);
@@ -1188,15 +1266,26 @@
       } finally { URL.revokeObjectURL(src); }
     }
 
-    function addNewContact(e) {
+    async function addNewContact(e) {
       e.preventDefault();
-      const pin = document.getElementById('new-contact-pin').value.toUpperCase().trim().replace(/^PINGME:/,'');
+      let pin = document.getElementById('new-contact-pin').value.toUpperCase().trim().replace(/^PINGME:/,'');
       const name = document.getElementById('new-contact-name').value.trim() || ('PIN ' + pin);
       if (!/^[A-Z0-9_-]{1,64}$/.test(pin) || pin === state.myPin) return showToast('Masukkan PIN kontak yang valid.');
-      if (verifiedPin.test(pin) !== Boolean(account)) return showToast('Gunakan PIN dengan jenis akun yang sama.');
+      let contactPin;
+      if (account) {
+        if (!sixPin.test(pin) && !verifiedPin.test(pin)) return showToast('Masukkan PIN 6 angka.');
+        try {
+          const contact=await resolveContact(pin);
+          if (contact.pin===state.myPin) return showToast('Ini PIN Anda sendiri.');
+          pin=contact.pin;contactPin=contact.contact_pin;
+        } catch (_) {return showToast('PIN belum ditemukan. Periksa PIN dan koneksi.');}
+      } else if (verifiedPin.test(pin) || sixPin.test(pin)) {
+        sessionStorage.setItem('pingme_scanned_contact',pin);
+        return showAccountLogin();
+      }
       const ex = state.contacts.find(c => c.pin === pin);
       if (ex) ex.name = name;
-      else state.contacts.unshift({ pin, name, photo: '', unread: 0, messages: [] });
+      else state.contacts.unshift({ pin, contactPin, name, photo: '', unread: 0, messages: [] });
       saveState();
       renderChatList();
       closeModal('add-pin-modal');
@@ -1217,7 +1306,7 @@
       updateAppBadgeCount();
 
       document.getElementById('room-title').textContent = item.name;
-      document.getElementById('room-subtitle').textContent = isGroup ? (item.members?.length || 1) + ' Anggota' : 'PIN: ' + item.pin;
+      document.getElementById('room-subtitle').textContent = isGroup ? (item.members?.length || 1) + ' Anggota' : 'PIN: ' + labelPin(item);
       const rAv = document.getElementById('room-avatar');
       rAv.innerHTML = item.photo ? `<img src="${item.photo}" class="w-full h-full object-cover" />` : (isGroup ? '👥' : item.name.slice(0, 2).toUpperCase());
       document.getElementById('btn-manage-group').classList.toggle('hidden', !isGroup);
@@ -1623,7 +1712,7 @@
     function renderGroupMemberOptions() {
       const box = document.getElementById('group-member-checkboxes');
       box.innerHTML = state.contacts.length
-        ? state.contacts.map(c => `<label class="flex items-center space-x-2 py-1 cursor-pointer"><input type="checkbox" value="${c.pin}" class="grp-chk accent-emerald-500" /><span>${escapeText(c.name)} (${c.pin})</span></label>`).join('')
+        ? state.contacts.map(c => `<label class="flex items-center space-x-2 py-1 cursor-pointer"><input type="checkbox" value="${c.pin}" class="grp-chk accent-emerald-500" /><span>${escapeText(c.name)} (${labelPin(c)})</span></label>`).join('')
         : '<div class="text-slate-500">Tambahkan kontak PIN dulu untuk dipilih ke grup.</div>';
     }
 
@@ -1812,14 +1901,14 @@
       box.innerHTML += `<div class="bg-slate-800 text-white p-2.5 rounded-xl ml-6">${q}</div>`;
       inp.value = '';
       setTimeout(() => {
-        box.innerHTML += `<div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl mr-6">Halo ${state.myName}! PIN Anda adalah <b>${state.myPin}</b>. Semua fitur Anda berjalan lancar pada versi bersih ini.</div>`;
+        box.innerHTML += `<div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl mr-6">Halo ${state.myName}! PIN Anda adalah <b>${account ? myNumber() : 'Belum masuk'}</b>. Semua fitur Anda berjalan lancar pada versi bersih ini.</div>`;
         box.scrollTop = box.scrollHeight;
       }, 250);
     }
 
     function renderHeader() {
       document.getElementById('header-name').textContent = state.myName;
-      document.getElementById('header-pin').textContent = state.myPin;
+      document.getElementById('header-pin').textContent = account ? myNumber() : 'Belum masuk';
       document.getElementById('local-login').hidden = !!account;
       const hAv = document.getElementById('header-avatar');
       hAv.innerHTML = state.myPhoto ? `<img src="${state.myPhoto}" class="w-full h-full object-cover" />` : (state.myName || 'PM').slice(0, 2).toUpperCase();
@@ -1841,7 +1930,7 @@
       const items = [
         ...(state.groups || []).map(g => ({ ...g, isGroup: true })),
         ...(state.contacts || []).map(c => ({ ...c, isGroup: false }))
-      ].filter(item => !q || (item.name || '').toLowerCase().includes(q) || (item.pin || '').toLowerCase().includes(q));
+      ].filter(item => !q || (item.name || '').toLowerCase().includes(q) || (item.contactPin || item.pin || '').toLowerCase().includes(q));
 
       if (!items.length) {
         list.innerHTML = `<div class="text-center py-12 px-5 space-y-2"><div class="text-2xl">💬</div><p class="text-xs font-bold text-slate-300">Belum ada kontak atau grup</p><p class="text-[11px] text-slate-500">Tekan <span class="text-emerald-400 font-bold">+ PIN</span> untuk menambahkan teman atau <span class="text-slate-300 font-bold">+ Grup</span> untuk membuat grup.</p></div>`;
@@ -1850,7 +1939,7 @@
 
       list.innerHTML = items.map(item => {
         const id = item.isGroup ? item.id : item.pin;
-        const lastMsg = item.messages && item.messages.length ? (item.messages[item.messages.length - 1].text || '📎 Media') : (item.isGroup ? 'Grup PIN aktif' : 'PIN: ' + item.pin);
+        const lastMsg = item.messages && item.messages.length ? (item.messages[item.messages.length - 1].text || '📎 Media') : (item.isGroup ? 'Grup PIN aktif' : 'PIN: ' + labelPin(item));
         const badge = item.unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px]">${item.unread}</span>` : '';
         return `
           <div onclick="openChatRoom('${id}', ${item.isGroup})" class="px-4 py-3 hover:bg-slate-800/60 flex items-center justify-between cursor-pointer transition">
@@ -1865,7 +1954,7 @@
             </div>
             <div class="flex flex-col items-end space-y-1 ml-2 shrink-0">
               ${badge}
-              <span class="text-[9px] font-mono text-slate-500">${item.isGroup ? 'GRUP' : item.pin}</span>
+              <span class="text-[9px] font-mono text-slate-500">${item.isGroup ? 'GRUP' : labelPin(item)}</span>
             </div>
           </div>
         `;
@@ -1915,20 +2004,59 @@
           await resumeAccount();
           document.getElementById('account-form').hidden = true;
           document.getElementById('leave-account').hidden = false;
-          document.getElementById('account-status').textContent = 'PIN terverifikasi ' + account.pin + '. Untuk pindah HP, masuk dengan email dan kata sandi yang sama.';
-        } catch (_) {
+          document.getElementById('account-status').textContent = 'PIN terverifikasi ' + myNumber() + '. Gunakan QR untuk menambahkan kontak terverifikasi.';
+        } catch (error) {
           shell.inert = false;
           // Do not show the local profile or route messages to it after a failed sign-in.
           const panel = document.getElementById('account-form').parentElement;
           shell.replaceChildren(panel);
           panel.classList.add('m-4');
           document.getElementById('leave-account').hidden = false;
+          if (error.message==='TransferRequired') {
+            const form=document.getElementById('account-form');
+            const user=(await client().auth.getUser()).data.user;
+            form.elements.email.value=user?.email || '';
+            form.elements.email.readOnly=true;
+            form.querySelectorAll('button').forEach(b=>b.hidden=true);
+            const button=document.createElement('button');
+            button.type='button';button.id='transfer-account';
+            button.className='w-full rounded-xl p-3 bg-emerald-500 text-slate-950 font-bold';
+            button.textContent='Pindahkan akun ke sini';
+            form.append(button);
+            form.onsubmit=e=>{e.preventDefault();transferAccount(button);};
+            button.onclick=()=>transferAccount(button);
+            document.getElementById('account-status').textContent='Akun sudah terhubung ke perangkat lain. Verifikasi ulang dengan kata sandi untuk mengeluarkan perangkat lama. Riwayat lokal tetap di perangkat asal.';
+            return;
+          }
           document.getElementById('account-status').textContent = 'PIN terverifikasi belum dapat dimuat. Periksa koneksi dan konfirmasi email. Masuk kembali atau kembali ke PIN lokal.';
           return;
         }
         shell.inert = false;
       }
       renderAll();
+      if (!account) {
+        prepareEmail();
+        if (sessionStorage.getItem('pingme_moved')) {
+          sessionStorage.removeItem('pingme_moved');
+          showAccountLogin();
+          document.getElementById('account-status').textContent='Akun dipindahkan ke perangkat lain. Sesi ini sudah ditutup.';
+        }
+      } else {
+        setInterval(checkDevice,10000);
+        document.addEventListener('visibilitychange',()=>{if(!document.hidden) checkDevice();});
+        for (const c of state.contacts) if (!c.contactPin && verifiedPin.test(c.pin)) {
+          resolveContact(c.pin).then(data=>{c.contactPin=data.contact_pin;saveState();renderChatList();}).catch(()=>{});
+        }
+      }
+      const scanned=sessionStorage.getItem('pingme_scanned_contact');
+      if (account && scanned && (sixPin.test(scanned) || verifiedPin.test(scanned))) {
+        sessionStorage.removeItem('pingme_scanned_contact');
+        openAddPinModal();
+        if (!applyScannedQrCode(scanned)) {
+          closeModal('add-pin-modal');
+          showToast('QR ini milik akun Anda sendiri.');
+        }
+      }
       if (window.pingmeConfirmation && !account) {
         switchTab('privasi');
         const status = document.getElementById('account-status');

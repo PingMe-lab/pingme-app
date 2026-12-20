@@ -86,13 +86,20 @@ async function device(browser,email,signup){
     try {
       await confirmation.goto(callback)
       await confirmation.waitForFunction(()=>location.hash==='' && document.querySelector('#account-status').textContent.includes('Silakan masuk'))
+      assert.equal(await confirmation.locator('[name=email]').inputValue(),email)
     } catch (_) {throw Error('Confirmation page did not return to login')}
     finally {await confirmation.close()}
     console.log('PASS local signup and email confirmation')
   }
   await form.locator('[name=password]').fill(password)
   await form.locator('[value=signin]').click()
-  await p.waitForFunction(()=>/^PM-[0-9A-F]{12}$/.test(document.querySelector('#header-pin').textContent))
+  if (!signup) {
+    await p.locator('#transfer-account').waitFor()
+    assert.equal(await p.evaluate(async()=> (await client().from('pingme_inbox').select('id')).data.length),0)
+    await form.locator('[name=password]').fill(password)
+    await p.locator('#transfer-account').click()
+  }
+  await p.waitForFunction(()=>/^[0-9]{6}$/.test(document.querySelector('#header-pin').textContent))
   const pin=await p.locator('#header-pin').innerText()
   return {p,pin,localPin}
 }
@@ -134,12 +141,17 @@ async function main(){
     }
     await B.locator('[onclick="closeChatRoom()"]').click()
     await B.locator('[data-tab="privasi"]').click()
-    await B.locator('#leave-account').click()
-    await B.waitForFunction(pin=>document.querySelector('#header-pin').textContent===pin,b.localPin)
+    assert.equal(await B.evaluate(async()=> (await client().rpc('pingme_current')).data),true)
+    const old=await B.evaluate(async()=> (await client().auth.getSession()).data.session.access_token)
     const restored=await device(browser,'bob@example.com',false)
     assert.equal(restored.pin,b.pin)
     await restored.p.locator('#chat-list').getByText('Tes integrasi',{exact:true}).waitFor()
-    console.log('PASS sign-out, original local PIN, verified PIN and inbox on a fresh device')
+    const headers={apikey:process.env.LOCAL_ANON,Authorization:'Bearer '+old}
+    const denied=await fetch(api+'/rest/v1/pingme_inbox?select=id',{headers})
+    assert(denied.status===401 || (denied.ok && (await denied.json()).length===0))
+    const post=await fetch(api+'/rest/v1/pingme_inbox',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({sender_pin:await restored.p.evaluate(()=>state.myPin),receiver_pin:await A.evaluate(()=>state.myPin),sender_name:'old',text:'denied'})})
+    assert([401,403].includes(post.status))
+    console.log('PASS transfer, six digits, old session read/write denied and inbox restored')
   }finally{server.close();await browser.close()}
 }
 main().catch(e=>{console.error(e.name,e.message.split('\n')[0].slice(0,100),e.stack.split('\n').filter(l=>l.includes('supabase.cjs')).slice(-2));process.exitCode=1})
