@@ -44,6 +44,7 @@ async function device(browser,pin) {
     }
   },pin)
   const p=await ctx.newPage()
+  p.on('console',m=>{if(m.text().startsWith('QR decoder'))console.log(m.text())})
   p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
   await p.goto('https://pingme.test/')
   await p.addStyleTag({content:'.hidden{display:none!important}'})
@@ -76,12 +77,23 @@ async function main(){
       const ctx=c.getContext('2d')
       ctx.fillStyle='white';ctx.fillRect(0,0,640,480);ctx.drawImage(img,200,120)
       window.testQrCanvas=c
-      navigator.mediaDevices.getUserMedia=async()=>window.testStream=c.captureStream(10)
+      navigator.mediaDevices.getUserMedia=async()=>{
+        window.testStream=c.captureStream(10)
+        const timer=setInterval(()=>{
+          if (!testStream.active) clearInterval(timer)
+          else ctx.drawImage(img,200,120)
+        },90)
+        return testStream
+      }
+      console.log('QR decoder:',typeof jsQR,'source:',jsQR(ctx.getImageData(0,0,640,480).data,640,480)?.data)
       window.BarcodeDetector=undefined
     },qr)
     await B.locator('[onclick="openAddPinModal()"]').click()
     await B.locator('#tab-pin-qr').click()
-    await B.waitForFunction(pin=>document.querySelector('#new-contact-pin').value===pin,alice)
+    await B.waitForFunction(pin=>document.querySelector('#new-contact-pin').value===pin,alice,{timeout:8000}).catch(async err=>{
+      console.log(await B.evaluate(()=>[document.querySelector('#qr-scan-status').textContent,document.querySelector('#qr-cam-preview').readyState,document.querySelector('#new-contact-pin').value]))
+      throw err
+    })
     assert(await B.evaluate(()=>testStream.getTracks().every(t=>t.readyState==='ended')))
     await B.locator('#form-add-pin-manual button').click()
     await B.evaluate(()=>{
