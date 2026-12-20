@@ -1,6 +1,6 @@
 // ============================================================
 // LOGIKA UTAMA APLIKASI PINGME + SUPABASE CLOUD (app.js)
-// Mendukung Video Ukuran Besar (50 MB) & Video Call Tampil Penuh
+// Mendukung Notifikasi Latar Belakang, App Badge & Nada Dering Terpisah
 // ============================================================
 
 function createRandomPin() {
@@ -20,6 +20,7 @@ let savedPhoto = localStorage.getItem('pingme_user_photo') || null;
 let savedBio = localStorage.getItem('pingme_user_bio') || 'Online tanpa nomor HP • Privasi aktif';
 let savedChats = JSON.parse(localStorage.getItem('pingme_saved_chats') || '[]');
 let savedStatuses = JSON.parse(localStorage.getItem('pingme_saved_statuses') || '[]');
+let savedSounds = JSON.parse(localStorage.getItem('pingme_sound_prefs') || '{"msg":"crystal","voice":"classic","video":"harmony"}');
 let secretTapCount = 0;
 
 const DAY_MS = 86400000;
@@ -34,6 +35,7 @@ const state = {
   activeStatusId: null,
   selfDestructSec: 0,
   adSlots: 0,
+  soundPrefs: savedSounds,
   vnInterval: null, vnSeconds: 0, vnRecorder: null, vnChunks: [], vnStream: null,
   camStream: null, camFacingMode: 'environment', camSnapshotData: null,
   pendingVideoFile: null, pendingVideoPreviewUrl: null,
@@ -57,8 +59,157 @@ const state = {
 };
 window.state = state;
 
-function persistChats() { try { localStorage.setItem('pingme_saved_chats', JSON.stringify(state.chats)); } catch (e) {} }
+function persistChats() {
+  try { localStorage.setItem('pingme_saved_chats', JSON.stringify(state.chats)); } catch (e) {}
+  updateAppBadgeCount();
+}
 function persistStatuses() { try { localStorage.setItem('pingme_saved_statuses', JSON.stringify(state.statuses)); } catch (e) {} }
+
+// ============================================================
+// LENCANA ANGKA ICON APLIKASI (APP BADGE) & NOTIFIKASI SISTEM
+// ============================================================
+function updateAppBadgeCount() {
+  const totalUnread = state.chats.reduce((acc, c) => acc + (!c.muted ? (c.unread || 0) : 0), 0);
+  document.title = totalUnread > 0 ? `(${totalUnread}) PingMe — Komunikasi PIN` : 'PingMe — Komunikasi PIN Tanpa Nomor HP';
+  if ('setAppBadge' in navigator) {
+    if (totalUnread > 0) navigator.setAppBadge(totalUnread).catch(() => {});
+    else if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {});
+  }
+}
+
+function initNotificationSoundPrefsUI() {
+  const m = document.getElementById('sound-msg-select');
+  const v = document.getElementById('sound-voice-select');
+  const vid = document.getElementById('sound-video-select');
+  if (m) m.value = state.soundPrefs.msg || 'crystal';
+  if (v) v.value = state.soundPrefs.voice || 'classic';
+  if (vid) vid.value = state.soundPrefs.video || 'harmony';
+
+  const btn = document.getElementById('btn-enable-sys-notif');
+  if (btn && 'Notification' in window) {
+    if (Notification.permission === 'granted') {
+      btn.textContent = '✓ Notifikasi Aktif';
+      btn.className = 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold px-2.5 py-1 rounded-lg';
+    }
+  }
+}
+
+function saveNotificationSoundPrefs() {
+  state.soundPrefs = {
+    msg: document.getElementById('sound-msg-select')?.value || 'crystal',
+    voice: document.getElementById('sound-voice-select')?.value || 'classic',
+    video: document.getElementById('sound-video-select')?.value || 'harmony'
+  };
+  try { localStorage.setItem('pingme_sound_prefs', JSON.stringify(state.soundPrefs)); } catch (e) {}
+  toast('Pengaturan suara notifikasi disimpan!');
+}
+
+async function requestSystemNotifPermission() {
+  if (!('Notification' in window)) return toast('Browser ini tidak mendukung Notifikasi Sistem.');
+  const perm = await Notification.requestPermission();
+  initNotificationSoundPrefsUI();
+  if (perm === 'granted') {
+    toast('✅ Notifikasi sistem latar belakang diaktifkan!');
+    triggerSystemNotification('PingMe Siap', 'Notifikasi pesan, Voice Call & Video Call latar belakang aktif.', 'pingme-test');
+  } else {
+    toast('⚠️ Izin notifikasi ditolak browser.');
+  }
+}
+
+async function triggerSystemNotification(title, body, tag, isCall = false, callData = {}) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const options = {
+    body,
+    icon: 'icon-192.svg',
+    badge: 'icon-192.svg',
+    tag: tag || ('pingme-' + Date.now()),
+    renotify: true,
+    requireInteraction: isCall,
+    vibrate: isCall ? [400, 200, 400, 200, 400] : [180, 90, 180],
+    data: callData,
+    actions: isCall ? [
+      { action: 'accept_call', title: '✓ Terima' },
+      { action: 'reject_call', title: '✕ Tolak' }
+    ] : []
+  };
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      if (reg && reg.showNotification) {
+        await reg.showNotification(title, options);
+        return;
+      }
+    }
+    const n = new Notification(title, options);
+    n.onclick = () => { window.focus(); n.close(); };
+  } catch (e) {}
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data?.type === 'PINGME_NOTIF_ACTION') {
+      if (event.data.action === 'accept_call' && state.callState.active) acceptIncomingCall();
+      else if (event.data.action === 'reject_call' && state.callState.active) rejectIncomingCall();
+    }
+  });
+}
+
+// Mesin Generator Nada Dering Terpisah (Web Audio API)
+function playToneSequence(freqs, dur = 0.14, gap = 0.11, wave = 'sine', vol = 0.25) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    freqs.forEach((f, idx) => {
+      const start = ctx.currentTime + idx * (dur + gap);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(f, start);
+      gain.gain.setValueAtTime(vol, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur);
+    });
+  } catch (e) {}
+}
+
+function playMessageNotificationSound(isPing = false) {
+  const style = state.soundPrefs.msg || 'crystal';
+  if (style === 'silent') return;
+  if (isPing) {
+    playToneSequence([880, 1174.66, 880, 1318.51], 0.1, 0.06, 'triangle', 0.32);
+    return;
+  }
+  if (style === 'crystal') playToneSequence([783.99, 1046.5], 0.14, 0.08, 'sine', 0.24);
+  else if (style === 'pop') playToneSequence([523.25, 659.25], 0.09, 0.05, 'triangle', 0.24);
+  else if (style === 'chime') playToneSequence([587.33, 739.99, 880], 0.13, 0.07, 'sine', 0.24);
+}
+
+function playSingleCallRingPattern(mode) {
+  const style = mode === 'Video' ? (state.soundPrefs.video || 'harmony') : (state.soundPrefs.voice || 'classic');
+  if (style === 'silent') return;
+  if (style === 'classic') playToneSequence([440, 480, 440, 480], 0.14, 0.07, 'sine', 0.28);
+  else if (style === 'digital') playToneSequence([587.33, 783.99, 987.77, 783.99], 0.12, 0.06, 'triangle', 0.28);
+  else if (style === 'pulse') playToneSequence([523.25, 523.25], 0.18, 0.14, 'sine', 0.26);
+  else if (style === 'harmony') playToneSequence([523.25, 659.25, 783.99, 1046.5], 0.14, 0.06, 'sine', 0.28);
+}
+
+function previewNotificationSound(category) {
+  saveNotificationSoundPrefs();
+  if (category === 'msg') {
+    playMessageNotificationSound(false);
+    toast('Memutar nada pesan teks...');
+  } else if (category === 'voice') {
+    playSingleCallRingPattern('Suara');
+    toast('Memutar nada dering Voice Call...');
+  } else if (category === 'video') {
+    playSingleCallRingPattern('Video');
+    toast('Memutar nada dering Video Call...');
+  }
+}
 
 function toast(msg) {
   const el = document.getElementById('toast');
@@ -149,6 +300,9 @@ function completeOnboarding(e) {
   if (ob) { ob.classList.add('hidden'); ob.style.display = 'none'; }
   initIdentityUI();
   renderStatuses();
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission().then(() => initNotificationSoundPrefsUI()).catch(() => {});
+  }
   toast(`Selamat datang, ${state.myName}! PIN ${state.activePin} aktif.`);
 }
 
@@ -325,7 +479,10 @@ window.receiveRemoteStatus = function(senderPin, senderName, payloadJson) {
     state.statuses.unshift({ id: d.id, author: contact.name || senderName, pin: senderPin, text: d.text, photo: d.photo || null, bg: d.bg || 'from-indigo-600 to-purple-800', privacy: d.privacy || 'Kontak PIN', createdAt: d.createdAt || Date.now(), isMine: false, seen: false });
     persistStatuses();
     renderStatuses();
-    if (!contact.muted) toast(`⭕ Status baru dari ${contact.name}`);
+    if (!contact.muted) {
+      playMessageNotificationSound(false);
+      toast(`⭕ Status baru dari ${contact.name}`);
+    }
   } catch (e) {}
 };
 
@@ -421,6 +578,19 @@ window.receiveCloudMessage = function(row) {
   if (c.blocked) return;
   const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   c.messages.push({ id: 'm-' + row.id, sender: 'them', text: row.text, isPing: row.is_ping, extraHtml: row.extra_html || '', time: t, receipt: 'R' });
+
+  if (!c.muted) {
+    playMessageNotificationSound(!!row.is_ping);
+    if (document.hidden || state.activeChatId !== c.id) {
+      triggerSystemNotification(
+        row.is_ping ? `📳 PING!!! dari ${c.name}` : `💬 ${c.name} (${c.pin})`,
+        row.text,
+        'pingme-msg-' + c.pin,
+        false
+      );
+    }
+  }
+
   if (row.is_ping && !c.muted) {
     const sh = document.getElementById('app-shell');
     sh.classList.remove('animate-ping-shake'); void sh.offsetWidth; sh.classList.add('animate-ping-shake');
@@ -461,7 +631,10 @@ window.receiveRemoteGroupSync = function(senderPin, payloadJson) {
       document.getElementById('room-sub').textContent = grp.sub;
       updateRoomHeaderAvatar(grp);
       applyGroupPermissionsUI(grp);
-    } else if (isNew) toast(`👥 Anda ditambahkan ke ${grp.name}!`);
+    } else if (isNew) {
+      playMessageNotificationSound(false);
+      toast(`👥 Anda ditambahkan ke ${grp.name}!`);
+    }
   } catch (e) {}
 };
 
@@ -476,6 +649,14 @@ window.receiveRemoteGroupMessage = function(senderPin, payloadJson) {
     if (grp.blocked) return;
     const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     grp.messages.push({ id: 'gm-' + Date.now(), sender: 'them', senderPin, senderName: d.senderName || senderPin, senderPhoto: d.senderPhoto || null, text: d.text, extraHtml: d.extraHtml || '', time: t, receipt: 'R' });
+
+    if (!grp.muted) {
+      playMessageNotificationSound(false);
+      if (document.hidden || state.activeChatId !== grp.id) {
+        triggerSystemNotification(`👥 ${grp.name}`, `${d.senderName}: ${d.text}`, 'pingme-grp-' + grp.pin, false);
+      }
+    }
+
     if (state.activeChatId === grp.id) renderMessages();
     else { grp.unread = (grp.unread || 0) + 1; renderContacts(); }
     persistChats();
@@ -573,34 +754,15 @@ const RTC_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    {
-      urls: 'turn:global.relay.metered.ca:80',
-      username: 'e8dd65b92f6dde431f822591',
-      credential: 'uWdWNmkhvyqTEAcO'
-    },
-    {
-      urls: 'turn:global.relay.metered.ca:443?transport=tcp',
-      username: 'e8dd65b92f6dde431f822591',
-      credential: 'uWdWNmkhvyqTEAcO'
-    }
+    { urls: 'turn:global.relay.metered.ca:80', username: 'e8dd65b92f6dde431f822591', credential: 'uWdWNmkhvyqTEAcO' },
+    { urls: 'turn:global.relay.metered.ca:443?transport=tcp', username: 'e8dd65b92f6dde431f822591', credential: 'uWdWNmkhvyqTEAcO' }
   ]
 };
 
 function playSpeakerTestTone() {
   unlockCallAudioElement();
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume();
-    const osc = ctx.createOscillator(), gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(523.25, ctx.currentTime);
-    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.12);
-    gain.gain.setValueAtTime(0.3, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(); osc.stop(ctx.currentTime + 0.35);
-    toast('🔔 Speaker aktif!');
-  } catch (e) {}
+  playToneSequence([523.25, 659.25], 0.14, 0.08, 'triangle', 0.3);
+  toast('🔔 Speaker aktif!');
 }
 
 async function retryCallMicPermission() {
@@ -622,21 +784,15 @@ function unlockCallAudioElement() {
   } catch (e) {}
 }
 
-function startRingTone(isIncoming) {
+function startRingTone(isIncoming, mode = 'Suara') {
   stopRingTone();
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    state.callState.ringInterval = setInterval(() => {
-      if (ctx.state === 'suspended') ctx.resume();
-      const osc = ctx.createOscillator(), gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(isIncoming ? 587.33 : 440, ctx.currentTime);
-      gain.gain.setValueAtTime(0.14, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.38);
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.start(); osc.stop(ctx.currentTime + 0.38);
-    }, isIncoming ? 1300 : 2000);
-  } catch (e) {}
+  if (isIncoming) {
+    playSingleCallRingPattern(mode);
+    state.callState.ringInterval = setInterval(() => playSingleCallRingPattern(mode), 1600);
+  } else {
+    playToneSequence([440], 0.35, 0, 'sine', 0.16);
+    state.callState.ringInterval = setInterval(() => playToneSequence([440], 0.35, 0, 'sine', 0.16), 2100);
+  }
 }
 
 function stopRingTone() {
@@ -656,7 +812,6 @@ function startCallTimer() {
   }, 1000);
 }
 
-// Menampilkan gambar video lawan bicara di seluruh layar utama Video Call (menutupi elemen <video> hitam kosong)
 function showRemoteVideoFrameFallback(frameDataUrl) {
   const stage = document.getElementById('call-video-stage');
   if (!stage) return;
@@ -681,19 +836,16 @@ function startVideoFrameFallbackLoop() {
   if (state.callState.mode !== 'Video') return;
   const localVid = document.getElementById('call-local-video');
   const canvas = document.createElement('canvas');
-  canvas.width = 240;
-  canvas.height = 320;
+  canvas.width = 240; canvas.height = 320;
   const ctx = canvas.getContext('2d');
 
   const sendOneFrame = () => {
     if (!state.callState.active || state.callState.mode !== 'Video' || state.callState.camOff) return;
     if (localVid && localVid.readyState >= 2 && localVid.videoWidth > 0 && window.PingMeCloud) {
       ctx.drawImage(localVid, 0, 0, canvas.width, canvas.height);
-      const frameUrl = canvas.toDataURL('image/jpeg', 0.45);
-      window.PingMeCloud.sendCallSignal(state.callState.peerPin, 'video_frame', 'Video', { frame: frameUrl });
+      window.PingMeCloud.sendCallSignal(state.callState.peerPin, 'video_frame', 'Video', { frame: canvas.toDataURL('image/jpeg', 0.45) });
     }
   };
-
   sendOneFrame();
   state.callState.videoFrameLoop = setInterval(sendOneFrame, 550);
 }
@@ -703,10 +855,7 @@ function startAudioRelayFallback() {
   if (!state.callState.localStream) { document.getElementById('call-perm-banner')?.classList.remove('hidden'); return; }
   state.callState.usingRelay = true;
   document.getElementById('call-status-badge').textContent = `🟢 Terhubung (${state.callState.mode} Relay)`;
-
-  if (state.callState.mode === 'Video') {
-    startVideoFrameFallbackLoop();
-  }
+  if (state.callState.mode === 'Video') startVideoFrameFallbackLoop();
 
   const tracks = state.callState.localStream.getAudioTracks();
   if (!tracks.length) return;
@@ -895,7 +1044,7 @@ async function startCall(mode) {
   applyLoudspeakerOutput();
 
   openModal('call-modal');
-  startRingTone(false);
+  startRingTone(false, mode);
 
   await prepareLocalCallMedia(mode);
   const pc = createPeerConnection(c.pin, mode);
@@ -931,7 +1080,17 @@ window.receiveRemoteCallSignal = async function(senderPin, senderName, payloadJs
       document.getElementById('call-controls-outgoing').classList.add('hidden');
       document.getElementById('call-controls-incoming').classList.remove('hidden');
       openModal('call-modal');
-      startRingTone(true);
+
+      if (!contact?.muted) {
+        startRingTone(true, state.callState.mode);
+        triggerSystemNotification(
+          state.callState.mode === 'Video' ? `📹 Video Call Masuk — ${displayName}` : `📞 Panggilan Masuk — ${displayName}`,
+          `Ketuk untuk mengangkat panggilan dari PIN ${senderPin}`,
+          'pingme-call-' + senderPin,
+          true,
+          { peerPin: senderPin, mode: state.callState.mode }
+        );
+      }
       toast(`📲 Panggilan ${state.callState.mode} masuk dari ${displayName}!`);
     } else if (data.action === 'accept') {
       if (state.callState.active && state.callState.peerPin === senderPin && state.callState.pc) {
@@ -1337,9 +1496,7 @@ function openAttachTool(type) {
 function handleVideoSelected(e) {
   const file = e.target.files[0];
   if (!file) return;
-  if (file.size > 50 * 1024 * 1024) {
-    return toast('Ukuran video maksimal 50 MB.');
-  }
+  if (file.size > 50 * 1024 * 1024) return toast('Ukuran video maksimal 50 MB.');
   state.pendingVideoFile = file;
   if (state.pendingVideoPreviewUrl) URL.revokeObjectURL(state.pendingVideoPreviewUrl);
   state.pendingVideoPreviewUrl = URL.createObjectURL(file);
@@ -1383,7 +1540,7 @@ async function confirmSendVideo() {
       extraHtml: `<video controls playsinline preload="metadata" src="${publicVideoUrl}" class="mt-1.5 rounded-xl max-h-60 w-full bg-black"></video><button onclick="downloadChatMedia(this, 'video', '${fname}')" class="mt-1.5 w-full bg-black/30 px-2.5 py-1 rounded-lg text-[10px] font-bold">⬇ Simpan Video</button>`
     });
   } else {
-    toast('⚠️ Bucket Storage pingme-media belum dibuat di Supabase! Jalankan SQL Storage dulu.');
+    toast('⚠️ Bucket Storage pingme-media belum siap!');
   }
 }
 
@@ -1676,6 +1833,8 @@ function toggleSeed() { const b = document.getElementById('seed-box'), h = b.cla
 
 // INISIALISASI AWAL
 initIdentityUI();
+initNotificationSoundPrefsUI();
+updateAppBadgeCount();
 renderStatuses();
 renderContacts();
 renderEtalase();
