@@ -32,3 +32,24 @@ create policy own_inbox on public.pingme_inbox for select to authenticated
      and (text <> '__CALL_SIGNAL__' or created_at > now() - interval '90 seconds'));
 create policy own_sender on public.pingme_inbox for insert to authenticated
   with check (sender_pin = (select pin from public.pingme_accounts where owner_id = (select auth.uid())));
+
+-- Confirm the email in Auth itself. A client-supplied address or an old token
+-- alone must not register a PIN. No auth.users fields are returned to clients.
+create schema if not exists pingme_private;
+revoke all on schema pingme_private from public,anon,authenticated;
+create function pingme_private.require_confirmed_owner() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.owner_id is distinct from auth.uid() or not exists (
+    select 1 from auth.users u
+    where u.id = new.owner_id and u.email_confirmed_at is not null
+      and lower(u.email) = lower(auth.jwt()->>'email')
+  ) then
+    raise insufficient_privilege using message = 'Confirmed email required';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function pingme_private.require_confirmed_owner() from public,anon,authenticated;
+create trigger require_confirmed_owner before insert on public.pingme_accounts
+  for each row execute function pingme_private.require_confirmed_owner();
