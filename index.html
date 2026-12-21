@@ -84,7 +84,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.0</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.1</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -251,24 +251,7 @@
           <button id="leave-account" hidden onclick="leaveAccount()" class="text-xs text-amber-300">Keluar dari akun</button>
         </div>
 
-        <details id="secure-panel" hidden class="rounded-2xl p-4 border border-emerald-800 bg-slate-900 space-y-3 text-xs leading-relaxed">
-          <summary class="text-emerald-300 cursor-pointer py-1 font-bold">Enkripsi ujung ke ujung · Kunci saya</summary>
-          <p>1. Buat cadangan di HP ini. Simpan berkas dan kode secara terpisah. Jangan bagikan keduanya, termasuk kepada admin.</p>
-          <button id="make-key" class="rounded-xl p-3 bg-emerald-400 text-slate-950 font-bold" onclick="beginKeys()">Buat cadangan kunci</button>
-          <p id="recovery-code" class="break-all font-mono select-all text-amber-200"></p>
-          <a id="backup-file" hidden class="underline text-emerald-300">Unduh cadangan .p22</a>
-          <p>2. Pilih kembali berkas dan masukkan kode untuk aktivasi atau pemulihan. Jika perangkat dan cadangan hilang, admin tidak bisa memulihkan kunci dengan reset sandi.</p>
-          <form onsubmit="restoreKeys(event)" class="space-y-2">
-            <input type="file" id="key-file" required class="w-full" aria-label="Cadangan kunci">
-            <input type="password" id="key-code" required placeholder="Kode pemulihan 43 karakter" autocomplete="off" class="w-full p-3 rounded-xl bg-slate-950">
-            <button id="restore-key" class="rounded-xl p-3 bg-slate-700 font-bold">Daftarkan atau pulihkan kunci</button>
-          </form>
-          <p id="secure-note" role="status" class="text-amber-200"></p>
-          <p class="text-amber-200">Simpan berkas dan kode di luar HP. Jika keduanya hilang, kunci terdaftar tidak dapat diganti. Pindah perangkat tidak menghapus salinan lokal di HP lama.</p>
-          <p>3. Tunjukkan QR keamanan langsung kepada teman. Pindai milik teman lewat + PIN → Scan QR. Di ruang obrolan ketuk Keamanan untuk mengaktifkan enkripsi pesan baru.</p>
-          <button class="rounded-xl p-3 bg-slate-700" onclick="keyQr()">QR keamanan</button>
-          <button class="rounded-xl p-3 bg-slate-700" onclick="restoreUnread().then(()=>showToast('Pemeriksaan selesai.'))">Coba buka pesan terkunci</button>
-        </details>
+        <button type="button" hidden id="secure-panel" onclick="threadSettings(null)" class="w-full rounded-xl p-4 border border-emerald-800 bg-slate-900 text-emerald-300 font-bold text-sm">Keamanan obrolan dan pemulihan</button>
         <button hidden type="button" id="storage-note" onclick="saveState()" aria-live="polite"></button>
         <details id="security-faq" class="rounded-2xl p-4 bg-slate-900 border border-slate-700 text-xs space-y-3 leading-relaxed">
           <summary class="font-bold text-emerald-300 cursor-pointer py-1">Informasi aplikasi · FAQ keamanan data</summary>
@@ -377,6 +360,16 @@
 
   </div>
 
+  <div id="key-guide" role="dialog" aria-modal="true" aria-labelledby="guide-title" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
+    <section class="bg-slate-900 border border-slate-700 w-full max-w-sm rounded-3xl p-5 max-h-[90dvh] overflow-y-auto">
+      <div class="flex gap-3 items-center justify-between">
+        <span id="guide-step" class="text-xs font-bold text-emerald-300 truncate"></span>
+        <button type="button" class="px-3 py-2 bg-slate-800 rounded-xl text-sm" onclick="finishGuide()">Tutup</button>
+      </div>
+      <h2 id="guide-title" class="font-bold text-xl pt-3 pb-2"></h2>
+      <div id="guide-body" class="space-y-4"></div>
+    </section>
+  </div>
   <div id="msg-actions" class="hidden fixed inset-0 z-50 items-center justify-center bg-black/80 p-4">
     <div class="rounded-3xl w-full max-w-sm bg-slate-900 p-4">
       <div class="flex justify-between items-center mb-3"><b id="action-title" class="text-sm"></b><button class="p-2" onclick="closeModal('msg-actions')">✕</button></div>
@@ -1079,6 +1072,7 @@
     }
 
     function closeModal(id) {
+      if(id==='key-guide')endGuide();
       if (id === 'add-pin-modal') stopQrCameraScan();
       const el = document.getElementById(id);
       if (!el) return;
@@ -1189,34 +1183,174 @@
       }
     }
 
-    function securityMessage(msg){byId('secure-note').textContent=msg;}
-    async function beginKeys(){
-      if(!account)return showAccountLogin();
-      if(byId('recovery-code').textContent&&!confirm('Buat cadangan baru? Jangan gunakan berkas dan kode sebelumnya.'))return;
-      const btn=byId('make-key');btn.disabled=true;
-      try{
-        const {backup,code}=await P22.prepare();
-        const link=byId('backup-file');
-        link.href=URL.createObjectURL(new Blob([backup],{type:'application/octet-stream'}));
-        link.download='PingMe-'+myNumber()+'.p22';link.hidden=false;
-        byId('recovery-code').textContent=code;
-        securityMessage('Unduh berkas dan simpan kode terpisah di tempat aman. Pilih berkas dan ketik atau tempel kode di bawah untuk mendaftarkan kunci.');
-      }catch(e){securityMessage(e.message==='Kunci sudah terdaftar. Gunakan cadangan asli.'?e.message:'Kunci belum dibuat. Periksa internet dan browser.');}
-      finally{btn.disabled=false;}
+    let draftKeys=null,guideEpoch=0,guideTimer;
+    function endGuide(){
+      clearTimeout(guideTimer);guideEpoch++;
+      byId('guide-body').replaceChildren();
+      if(draftKeys?.url){URL.revokeObjectURL(draftKeys.url);delete draftKeys.url;}
     }
-    async function restoreKeys(e){
-      e.preventDefault();if(!account)return showAccountLogin();
-      const btn=byId('restore-key'),file=byId('key-file').files[0];
-      if(!file||file.size>6000||btn.disabled)return securityMessage('Pilih berkas .p22 yang benar.');
-      btn.disabled=true;
+    function clearDraft(){
+      if(draftKeys?.url)URL.revokeObjectURL(draftKeys.url);
+      draftKeys=null;
+    }
+    function guidePage(title,desc,step){
+      const body=byId('guide-body');
+      body.replaceChildren();
+      byId('guide-step').textContent=step||'Keamanan obrolan';
+      byId('guide-title').textContent=title;
+      if(desc)shopText(body,desc,'text-sm text-slate-300 leading-relaxed');
+      byId('key-guide').querySelector('section').scrollTop=0;
+      return body;
+    }
+    function primary(box,label,fn){
+      const b=actionButton(box,label,fn);
+      b.className='w-full text-center rounded-xl bg-emerald-400 text-slate-950 font-bold text-sm p-3 disabled:opacity-50';
+      return b;
+    }
+    function finishGuide(){
+      closeModal('key-guide');
+      if(currentChat())void securityBar(currentChat());
+    }
+    function showDownload(item){
+      const box=guidePage('Simpan berkas cadangan','Ketuk tombol di bawah. Periksa folder Download di HP. Simpan juga salinannya di tempat aman di luar HP.','Langkah 1 dari 2 · PIN '+myNumber());
+      const d=draftKeys;
+      d.url??=URL.createObjectURL(new Blob([d.backup],{type:'application/octet-stream'}));
+      const a=document.createElement('a');
+      a.download='PingMe-'+myNumber()+'.p22';a.href=d.url;a.id='backup-file';
+      a.textContent='Unduh '+a.download;
+      a.className='block text-center text-sm rounded-xl p-3 bg-emerald-400 text-slate-950 font-bold';
+      box.append(a);
+      a.onclick=()=>{
+        if(byId('file-saved'))return;
+        a.className='block text-center text-emerald-300 underline text-sm p-2';
+        a.textContent='Unduh ulang jika belum tersimpan';
+        primary(box,'Berkas sudah tersimpan →',()=>{d.downloaded=true;showCode(item)}).id='file-saved';
+      };
+    }
+    function showCode(item){
+      const box=guidePage('Simpan kode pemulihan','Salin kode ini ke pengelola sandi atau catat di kertas. Simpan terpisah dari berkas. Jangan kirim ke siapa pun, termasuk admin.','Langkah 2 dari 2 · PIN '+myNumber());
+      const d=draftKeys;
+      const code=shopText(box,d.code,'font-mono text-sm break-all select-all p-3 rounded-xl bg-slate-950 text-amber-200');
+      code.id='recovery-code';
+      const copy=actionButton(box,'Salin kode',async()=>{
+        try{await navigator.clipboard.writeText(d.code);copy.textContent='Tersalin · Tempel di tempat aman';}
+        catch(_){copyText(d.code,'Simpan terpisah dari berkas.');}
+      });
+      const label=document.createElement('label');
+      label.className='flex items-start gap-3 text-sm leading-relaxed cursor-pointer';
+      label.innerHTML='<input type="checkbox" id="code-kept" class="mt-1 w-5 h-5 shrink-0">Saya sudah menyimpan kode. Jika HP hilang, saya perlu kode dan berkas untuk membuka kembali pesan.';
+      box.append(label);
+      const done=primary(box,'Selesaikan pengaturan HP ini',async()=>{
+        if(!label.firstChild.checked)return;
+        try{await P22.restore(d.backup,d.code);}
+        catch(_){return showToast('Belum terdaftar. Cek internet dan coba lagi dengan cadangan yang sama.');}
+        clearDraft();await threadSettings(item);
+      });
+      done.disabled=true;done.id='register-key';
+      label.firstChild.onchange=()=>done.disabled=!label.firstChild.checked;
+      actionButton(box,'Kembali ke berkas',()=>{d.downloaded=false;showDownload(item)});
+    }
+    function guideRestore(item,required){
+      const box=guidePage('Gunakan cadangan saya','Pilih berkas .p22 milik PIN '+myNumber()+' lalu tempel kode yang disimpan bersama pengaturan awal. Jangan gunakan kode akun lain.','Pemulihan di HP ini');
+      const form=document.createElement('form');
+      form.className='space-y-3 text-sm';
+      form.innerHTML='<input type="file" id="key-file" required class="w-full text-xs" aria-label="Cadangan kunci"><input type="password" id="key-code" required placeholder="Tempel kode pemulihan" autocomplete="off" class="w-full p-3 rounded-xl bg-slate-950"><button id="restore-key" class="w-full rounded-xl p-3 bg-emerald-400 text-slate-950 font-bold">Gunakan cadangan</button><p role="status" class="text-amber-200"></p>';
+      box.append(form);
+      form.onsubmit=async e=>{
+        e.preventDefault();
+        const btn=form.querySelector('button'),file=form.querySelector('#key-file').files[0],note=form.querySelector('p');
+        if(btn.disabled)return;
+        if(!file||file.size>6000)return note.textContent='Pilih berkas cadangan .p22.';
+        btn.disabled=true;
+        try{
+          await P22.restore((await file.text()).trim(),form.querySelector('#key-code').value.trim());
+          clearDraft();form.reset();void restoreUnread().catch(()=>{});
+          await threadSettings(item);
+        }catch(_){note.textContent='Periksa apakah berkas dan kode berasal dari akun yang sama. Cek juga koneksi.';}
+        finally{btn.disabled=false;}
+      };
+      if(!required)actionButton(box,'Kembali',()=>threadSettings(item));
+    }
+    function qrOptions(box,unverified){
+      const more=document.createElement('details');
+      more.className='text-sm space-y-2';
+      more.innerHTML='<summary class="text-emerald-300 cursor-pointer py-2">Periksa identitas dengan QR</summary>';
+      box.append(more);
+      shopText(more,'Saat bertemu, tunjukkan QR keamanan ini. Di HP teman, buka + PIN → Scan QR. Lakukan bergantian agar kedua pihak dapat memastikan identitas.');
+      if(unverified?.length)shopText(more,'Belum diperiksa: '+unverified.join(', '));
+      actionButton(more,'Tampilkan QR saya',()=>{finishGuide();return keyQr()});
+      actionButton(more,'Pindai QR teman',()=>{finishGuide();if(currentChat())closeChatRoom();switchTab('chats');openAddPinModal();switchAddPinTab('qr')});
+    }
+    async function threadSettings(item=currentChat()){
+      if(!account)return showAccountLogin();
+      endGuide();const epoch=guideEpoch;
+      openModal('key-guide');guidePage('Memeriksa HP ini…','', 'PIN '+myNumber());
+      const relevant=()=>epoch===guideEpoch&&(!item||item===currentChat());
       try{
-        await P22.restore((await file.text()).trim(),byId('key-code').value.trim());
-        byId('key-code').value='';byId('recovery-code').textContent='';
-        const link=byId('backup-file');link.hidden=true;URL.revokeObjectURL(link.href);link.removeAttribute('href');
-        securityMessage('Kunci siap. Buka obrolan lalu pilih Keamanan untuk mengaktifkan enkripsi.');
-        await restoreUnread();
-      }catch(_){securityMessage('Kunci belum aktif. Periksa berkas, kode pemulihan, akun dan koneksi.');}
-      finally{btn.disabled=false;}
+        const r=item?await P22.status(item):null;
+        const key=r?r.keys[state.myPin]:await P22.api('key');
+        if(!relevant())return;
+        if(!key){
+          if(draftKeys?.uid===account.uid)return draftKeys.downloaded?showCode(item):showDownload(item);
+          const box=guidePage('Siapkan HP ini','Cukup sekali untuk semua obrolan. PingMe akan membantu Anda menyimpan berkas dan kode untuk berjaga-jaga jika HP hilang.','PIN '+myNumber());
+          primary(box,'Mulai',async()=>{
+            const data=await P22.prepare();
+            if(!relevant())return;
+            draftKeys={...data,uid:account.uid};showDownload(item);
+          }).id='make-key';
+          actionButton(box,'Saya sudah punya berkas dan kode',()=>guideRestore(item,false));
+          return;
+        }
+        const device=await P22.load().catch(()=>null);
+        if(!relevant())return;
+        if(!device||await P22.fp(device.bundle)!==await P22.fp(key))return guideRestore(item,true);
+        if(!item){
+          const box=guidePage('HP ini sudah siap','Buka obrolan yang ingin dilindungi dan ketuk tombol keamanan di atas pesan.','✓ PIN '+myNumber());
+          primary(box,'Buka daftar obrolan',()=>{finishGuide();switchTab('chats')});
+          qrOptions(box);
+          actionButton(box,'Coba buka pesan terkunci',async()=>{await restoreUnread();showToast('Pemeriksaan selesai.')});
+          return;
+        }
+        const pending=[],unverified=[];
+        for(const pin of r.members){
+          if(pin===state.myPin)continue;
+          const name=item.shared?nameOf(item,pin):item.name;
+          if(!r.keys[pin])pending.push(name);
+          else if(!await P22.check(pin,r.keys[pin]))unverified.push(name);
+        }
+        if(!relevant())return;
+        const canLock=!item.shared||isAdmin(item);
+        if(r.locked){
+          const box=guidePage('Enkripsi sudah aktif','Pesan baru bertanda 🔒 dilindungi. Pesan lama tetap seperti semula. Bot tidak membalas pesan terenkripsi.',item.name);
+          primary(box,'Kembali ke obrolan',finishGuide);qrOptions(box,unverified);void securityBar(item);return;
+        }
+        if(pending.length||!canLock){
+          const box=guidePage(pending.length?'HP ini sudah siap':'Menunggu admin grup',pending.length?'Sekarang buka obrolan ini di HP '+pending.join(', ')+'. Ketuk “Lindungi obrolan” lalu ikuti panduan di sana.':'Minta admin grup mengetuk “Lindungi obrolan” lalu mengaktifkan enkripsi.',item.name);
+          shopText(box,'Halaman ini akan diperbarui otomatis. Obrolan belum terenkripsi.');
+          primary(box,'Periksa lagi',()=>threadSettings(item));
+          const watch=async()=>{
+            if(!relevant())return;
+            try{
+              const next=await P22.status(item);
+              if(!relevant())return;
+              if(next.locked||next.members.filter(pin=>!next.keys[pin]).length!==pending.length)return threadSettings(item);
+            }catch(_){}
+            if(relevant())guideTimer=setTimeout(watch,5000);
+          };
+          guideTimer=setTimeout(watch,5000);return;
+        }
+        const box=guidePage('Semua peserta siap','Enkripsi berlaku untuk pesan baru di obrolan ini. Setelah diaktifkan, enkripsi tidak bisa dimatikan. Bot otomatis tidak akan membalas.',item.name);
+        if(unverified.length)shopText(box,'Identitas belum diperiksa lewat QR. Sebaiknya cocokkan sebelum membahas hal pribadi.');
+        qrOptions(box,unverified);
+        primary(box,'Aktifkan enkripsi',async()=>{
+          if(!relevant())return;
+          await P22.status(item,'lock');finishGuide();showToast('Enkripsi aktif untuk pesan baru.');void flushQueue(true);
+        }).id='lock-chat';
+      }catch(_){
+        if(!relevant())return;
+        const box=guidePage('Belum bisa memeriksa keamanan','Periksa koneksi. Jika kunci berubah, jangan kirim informasi pribadi.');
+        primary(box,'Coba lagi',()=>threadSettings(item));
+      }
     }
     async function keyQr(){
       try{
@@ -1225,7 +1359,7 @@
         const box=byId('qr-canvas-box');box.replaceChildren();
         byId('qr-pin-text').textContent='Verifikasi kunci · '+myNumber();
         openModal('qr-modal');new QRCode(box,{text:raw,width:216,height:216,correctLevel:QRCode.CorrectLevel.M});
-      }catch(_){securityMessage('Buat atau pulihkan kunci terlebih dahulu.');}
+      }catch(_){showToast('Kode QR belum tersedia. Coba lagi.');}
     }
     async function securityBar(item){
       const btn=byId('secure-thread');btn.hidden=!account||!!(item.id&&!item.shared);
@@ -1234,36 +1368,9 @@
       try{
         const r=await P22.status(item);
         if(currentChat()!==item)return;
-        btn.textContent=r.locked?'🔒 Pesan baru terenkripsi · Keamanan':'Keamanan · Enkripsi belum aktif';
+        btn.textContent=r.locked?'🔒 Pesan baru terenkripsi · Keamanan':'Lindungi obrolan';
         if(r.locked)await P22.load();
-      }catch(_){if(currentChat()===item)btn.textContent='Keamanan · Periksa koneksi atau pulihkan kunci';}
-    }
-    async function threadSettings(){
-      const item=currentChat();if(!item||!account)return;
-      const box=settingScreen('Keamanan obrolan');
-      try{
-        const r=await P22.status(item);
-        if(item!==currentChat())return;
-        shopText(box,r.locked?'Enkripsi aktif untuk pesan baru.':'Belum terenkripsi. Semua peserta harus membuat kunci melalui Privasi.');
-        let ready=true;
-        for(const pin of r.members){
-          const k=r.keys[pin],me=pin===state.myPin;
-          const label=me?'Anda':item.shared?nameOf(item,pin):item.name;
-          if(!k)ready=false;
-          const verified=k&&await P22.check(pin,k);
-          shopText(box,label+' · '+(!k?'Belum punya kunci':me?'Terdaftar':verified?'QR terverifikasi':'QR belum diperiksa'));
-        }
-        shopText(box,'Cocokkan kunci langsung. Teman membuka Privasi → QR keamanan. Pindai lewat + PIN → Scan QR. Jangan gunakan QR dari orang lain.');
-        if(r.locked)shopText(box,'Riwayat lama tetap seperti semula. Hanya pesan berlabel 🔒 yang terenkripsi. Bot otomatis tidak aktif untuk pesan terenkripsi.');
-        if(!r.locked&&ready&&(!item.shared||isAdmin(item))){
-          actionButton(box,'Aktifkan enkripsi',async()=>{
-            try{await P22.load();}catch(_){return showToast('Pulihkan kunci Anda melalui Privasi.');}
-            if(!confirm('Aktifkan untuk semua peserta? Tidak bisa dibatalkan. Perangkat lama perlu diperbarui. Simpan cadangan kunci sebelum pindah HP.'))return;
-            await P22.status(item,'lock');closeModal('msg-actions');await securityBar(item);void flushQueue(true);
-          });
-        }else if(!r.locked&&item.shared&&!isAdmin(item))shopText(box,'Hanya admin grup dapat mengaktifkan enkripsi.');
-        actionButton(box,'Buka pengaturan kunci',()=>{closeModal('msg-actions');closeChatRoom();switchTab('privasi');byId('secure-panel').open=true;byId('secure-panel').scrollIntoView();});
-      }catch(_){shopText(box,'Tidak bisa memeriksa kunci. Cek jaringan. Jika kunci berubah, jangan lanjutkan.');}
+      }catch(_){if(currentChat()===item)btn.textContent='Ketuk untuk memeriksa keamanan';}
     }
     async function secureReceive(m,wire,from,room,id){
       try{
@@ -1494,7 +1601,7 @@
               const m=contact.messages.at(-1);
               m.clientKey=row.client_key;
               await secureReceive(m,txt,sPin,null,row.client_key);
-              if(m.encrypted)contact.secured=true;
+              if(m.encrypted&&!contact.secured){contact.secured=true;if(currentChat()===contact)void securityBar(contact);}
             }
             if(account&&row.number_order_id){
               contact.messages.at(-1).numberOrder=row.number_order_id;
@@ -3034,7 +3141,7 @@
               time:new Date(p.sent).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),status:'[D]'};
             if(p.body.startsWith('P22.{')){
               await secureReceive(msg,p.body,p.author,g.id,p.id);
-              if(msg.encrypted)g.secured=true;
+              if(msg.encrypted&&!g.secured){g.secured=true;if(currentChat()===g)void securityBar(g);}
             }
             const a=p.body.startsWith('P22.{')?null:p.attachment;
             if(a&&safePath(a.path)&&['image','video','audio','file'].includes(a.kind)&&typeof a.name==='string'){
@@ -3330,7 +3437,7 @@
       const inp=byId('ai-prompt-input'),box=byId('ai-chat-box'),q=inp.value.trim();
       if(!q)return;
       const topics=[
-        [/enkripsi|e2ee|kunci pemulihan/i,'Buka Privasi → Enkripsi ujung ke ujung. Semua peserta perlu menyimpan cadangan dan mengaktifkan kunci. Verifikasi QR, lalu pilih Keamanan di obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
+        [/enkripsi|e2ee|kunci pemulihan/i,'Buka obrolan dan ketuk Lindungi obrolan di atas pesan. Ikuti panduan pada kedua HP. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
         [/pin cantik/i,'Di Etalase pilih PIN cantik, cek 6 angka dan email akun, lalu unggah struk Rp10.000 selama waktu reservasi.'],
         [/admin.*(iklan|etalase|rekening)|rekening.*admin/i,'Akun admin iklan yang ditunjuk masuk seperti biasa, lalu buka Privasi → Admin Iklan. Cocokkan referensi dengan mutasi bank sebelum menyetujui pesanan.'],
         [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk, harga, lalu tayangkan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
