@@ -16,6 +16,9 @@
         if(params.get('type')==='recovery'&&params.has('access_token')&&params.has('refresh_token')){
           window.takeRecovery=()=>{delete window.takeRecovery;return {access_token:params.get('access_token'),refresh_token:params.get('refresh_token')}};
         }
+        if(params.get('type')==='signup'&&!params.has('error')&&params.has('access_token')){
+          window.takeConfirmation=()=>{delete window.takeConfirmation;return params.get('access_token')};
+        }
         window.pingmeConfirmation = params.has('error') ? 'error' : 'returned';
         history.replaceState(null, '', location.pathname + location.search);
       }
@@ -58,7 +61,7 @@
       <div class="min-h-full flex flex-col justify-center py-5 gap-5">
         <div class="text-center"><img src="/pingme-192.png" alt="" class="w-20 h-20 mx-auto mb-4">
           <h1 class="text-3xl font-black tracking-tight">PingMe</h1>
-          <p class="text-slate-300 text-sm mt-2">Masuk atau daftar dengan email Anda</p></div>
+          <p class="text-slate-300 text-sm mt-2">Sudah punya PIN? Masuk dengan email yang sama.</p></div>
         <div id="welcome-form"></div>
         <p class="text-center text-xs text-slate-400">Pengguna baru akan dipandu mengamankan obrolan setelah email dikonfirmasi.</p>
         <button type="button" class="text-emerald-300 text-xs py-2" onclick="closeWelcome()">Lihat aplikasi tanpa masuk</button>
@@ -103,7 +106,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.5</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.6</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -224,6 +227,8 @@
               <span class="text-slate-300">Nada Voice Call</span>
               <div class="flex items-center space-x-1">
                 <select id="tone-voice-select" onchange="saveTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
+                  <option value="sunrise">Fajar Panjang</option>
+                  <option value="river">Aliran Nada</option>
                   <option value="classic">Klasik Retro</option>
                   <option value="pulse">Pulse Lembut</option>
                   <option value="silent">Hening</option>
@@ -235,6 +240,8 @@
               <span class="text-slate-300">Nada Video Call</span>
               <div class="flex items-center space-x-1">
                 <select id="tone-video-select" onchange="saveTones()" class="bg-slate-900 text-white text-[11px] rounded-lg px-2 py-1 border border-slate-700">
+                  <option value="sunrise">Fajar Panjang</option>
+                  <option value="river">Aliran Nada</option>
                   <option value="harmony">Harmoni Kristal</option>
                   <option value="classic">Klasik Retro</option>
                   <option value="silent">Hening</option>
@@ -247,14 +254,14 @@
 
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
           <h3 class="text-sm font-bold text-emerald-300">Akun PingMe</h3>
-          <p id="account-status" role="status" class="text-xs text-slate-300">Gunakan email milik Anda di perangkat ini. Pilih Masuk jika sudah terdaftar. Untuk akun baru, pilih Daftar lalu konfirmasi email.</p>
+          <p id="account-status" role="status" class="text-xs text-slate-300">Satu akun untuk satu perangkat. Jika PIN sudah aktif di browser lain, buka PingMe di sana. Pindah browser akan menutup sesi lama.</p>
           <form id="account-form" method="post" onsubmit="event.preventDefault();accountForm(event)" class="space-y-2">
             <button hidden id="pick-email" type="button" onclick="pickOwnEmail()" class="rounded-xl p-3 w-full bg-emerald-900 text-sm">Pilih email saya dari kontak HP</button>
             <input aria-label="Email" inputmode="email" autocapitalize="none" spellcheck="false" type="email" name="email" autocomplete="email" required placeholder="Email" class="w-full rounded-xl bg-slate-950 p-3 text-sm">
             <input aria-label="Kata sandi" type="password" name="password" autocomplete="current-password" required minlength="10" placeholder="Kata sandi minimal 10 karakter" autocapitalize="none" class="w-full rounded-xl bg-slate-950 p-3 text-sm">
             <div class="flex gap-2 text-xs font-bold">
               <button type="submit" value="signin" class="flex-1 rounded-xl p-3 bg-emerald-500 text-slate-950">Masuk</button>
-              <button type="submit" value="signup" class="flex-1 rounded-xl p-3 bg-slate-700">Daftar</button>
+              <button type="submit" value="signup" class="flex-1 rounded-xl p-3 bg-slate-700">Daftar baru</button>
             </div>
           </form>
           <button type="button" id="resend-email" onclick="resendSignup()" class="text-sm text-emerald-300 py-2 disabled:text-slate-400">Kirim ulang email konfirmasi</button>
@@ -733,7 +740,17 @@
         if (e.name!=='AbortError') document.getElementById('account-status').textContent='Pilih email dari saran browser atau masukkan alamat Anda.';
       }
     }
+    const bindingKey='pingme_primary_uid';
+    function otherOwner(uid){
+      const owner=localStorage.getItem(bindingKey);
+      return !!owner&&owner!==uid;
+    }
     function prepareEmail() {
+      if(localStorage.getItem(bindingKey)){
+        const signup=document.querySelector('#account-form [value=signup]');
+        if(signup)signup.hidden=true;
+        byId('account-status').textContent='Browser ini sudah terhubung ke satu PIN. Masuk dengan email semula.';
+      }
       const form=document.getElementById('account-form');
       if (!form.elements.email.value) form.elements.email.value=localStorage.getItem('pingme_pending_email') || '';
       if (navigator.contacts?.select && navigator.contacts?.getProperties) {
@@ -794,6 +811,14 @@
       form.dataset.busy = 'yes';
       status.textContent = 'Memeriksa akun…';
       try {
+        if(e.submitter?.value==='signup'){
+          if(localStorage.getItem(bindingKey)){
+            status.textContent='Browser ini sudah memiliki akun. Gunakan email semula.';return;
+          }
+          if(!confirm('Sudah punya PIN di HP ini? Pilih Batal dan masuk dengan email lama. Pilih OK hanya jika ini akun pertama di HP ini.')){
+            status.textContent='Masuk dengan email lama agar PIN tetap sama.';return;
+          }
+        }
         const credentials = {email: form.elements.email.value.trim(), password: form.elements.password.value};
         const auth = client().auth;
         const result = e.submitter?.value === 'signup'
@@ -805,6 +830,10 @@
           status.textContent = 'Periksa email untuk konfirmasi dan folder Spam. Setelah konfirmasi, pilih Masuk. Jika sudah pernah mendaftar, gunakan sandi lama atau pilih Lupa kata sandi.';
           if(!byId('resend-email').disabled)cooldown(byId('resend-email'));
           return;
+        }
+        if(otherOwner(result.data.session.user.id)){
+          await auth.signOut({scope:'local'});
+          status.textContent='Akun berbeda. Masuk dengan email pemilik PIN di browser ini.';return;
         }
         localStorage.removeItem('pingme_pending_email');
         localStorage.setItem('pingme_verified_mode','1');
@@ -940,6 +969,7 @@
       const api = client();
       const {data:{user},error} = await api.auth.getUser();
       if (error || !user?.email_confirmed_at) throw Error('Confirmation required');
+      if(otherOwner(user.id))throw Error('DifferentOwner');
       const lookup = () => api.from('pingme_accounts').select('pin,contact_pin').eq('owner_id',user.id).maybeSingle();
       let result = await lookup();
       if (result.error) throw result.error;
@@ -956,6 +986,7 @@
       const active=await api.rpc('pingme_activate',{take_over:false});
       if (active.error) throw active.error;
       if (!active.data) throw Error('TransferRequired');
+      localStorage.setItem(bindingKey,user.id);
       const key = 'pingme_verified_' + user.id;
       const priorRecord=JSON.parse(localStorage.getItem(key)||'{}');
       const marked=priorRecord.historyStore===1;
@@ -984,7 +1015,7 @@
       try {
         const api=client();
         const user=(await api.auth.getUser()).data.user;
-        if (!user || user.email.toLowerCase()!==form.elements.email.value.trim().toLowerCase()) throw Error();
+        if (!user || otherOwner(user.id) || user.email.toLowerCase()!==form.elements.email.value.trim().toLowerCase()) throw Error();
         const result=await api.auth.signInWithPassword({email:user.email,password:form.elements.password.value});
         if (result.error || result.data.user.id!==user.id) throw Error();
         const activation=await api.rpc('pingme_activate',{take_over:true});
@@ -1023,16 +1054,6 @@
       return SB_URL + '/rest/v1/' + (account ? 'pingme_inbox' : 'messages');
     }
 
-    function generatePermanentPin() {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let p1 = '', p2 = '';
-      for (let i = 0; i < 4; i++) {
-        p1 += chars[Math.floor(Math.random() * chars.length)];
-        p2 += chars[Math.floor(Math.random() * chars.length)];
-      }
-      return p1 + '-' + p2;
-    }
-
     const savedRaw = localStorage.getItem('pingme_verified_mode') ? null :
       (localStorage.getItem('pingme_state_v1') || localStorage.getItem('pingme_state'));
     const savedParsed = savedRaw ? JSON.parse(savedRaw) : null;
@@ -1049,7 +1070,7 @@
     }
     const legacyPin = identity.pin || localStorage.getItem('pingme_user_pin');
     const defaults = {
-      myPin: legacyPin || generatePermanentPin(),
+      myPin: legacyPin || '',
       myName: 'Pengguna PingMe',
       myBio: 'Online di PingMe...',
       myPhoto: '',
@@ -1079,7 +1100,7 @@
       if (Array.isArray(defaults[key]) && state[key] == null) state[key] = defaults[key];
     }
     const needsPin = !window.state.myPin || window.state.myPin === '---- ----';
-    if (needsPin) window.state.myPin = legacyPin || generatePermanentPin();
+    if (needsPin) window.state.myPin = legacyPin || '';
     if ((!prior.myPin || needsPin) && !localStorage.getItem('pingme_verified_mode')) saveState();
 
     // Retain the old record until the larger per-account copy commits.
@@ -1424,6 +1445,7 @@
       if(raw.backup)delete next.needsBackup;
       window.state=next;
       if(!await saveState()){window.state=previous;throw Error('storage');}
+      showTones();
       if(raw.backup)await restoreUnread();
       return true;
     }
@@ -3162,9 +3184,9 @@
     function ringPhone(c){
       const ring=()=>{
         if(c!==call||c.phase!=='ringing')return;
-        playTone(c.mode);
-        try{navigator.vibrate?.([450,200,450]);}catch(_){}
-        c.ringTimer=setTimeout(ring,2100);
+        const delay=playTone(c.mode,c)||4800;
+        try{navigator.vibrate?.([450,200,450,500,450,200,450]);}catch(_){}
+        c.ringTimer=setTimeout(ring,delay);
       };
       ring();
       if(pendingAction?.id===c.id){
@@ -3175,6 +3197,7 @@
     }
     function stopRing(c){
       clearTimeout(c.ringTimer);
+      c.stopMelody?.();c.stopMelody=null;
       if(c.ringTimer)try{navigator.vibrate?.(0);}catch(_){}
       navigator.serviceWorker?.controller?.postMessage({type:'CALL_DONE',id:c.id});
     }
@@ -3758,6 +3781,7 @@
 
 
     function saveTones() {
+      stopPreview?.();stopPreview=null;
       state.tones = { msg: document.getElementById('tone-msg-select').value, voice: document.getElementById('tone-voice-select').value, video: document.getElementById('tone-video-select').value };
       saveState();
     }
@@ -3793,18 +3817,60 @@
         try{navigator.mediaSession.playbackState='none';navigator.mediaSession.metadata=null;}catch(_){}
       }
     },true);
-    function playTone(type) {
-      try {
-        const ctx = unlockedTone || new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        osc.frequency.value = type === 'msg' ? 880 : (type === 'voice' ? 520 : 660);
-        osc.connect(ctx.destination);
-        osc.start();
-        setTimeout(() => { osc.stop(); if(ctx!==unlockedTone)ctx.close(); }, 250);
-      } catch (_) {}
+    let stopPreview;
+    function playTone(type,owner){
+      const choice=state.tones?.[type]||defaults.tones[type];
+      if(type!=='msg'){
+        stopPreview?.();stopPreview=null;
+        if(!owner&&call?.phase==='ringing')return;
+      }
+      if(choice==='silent')return;
+      try{
+        const ctx=unlockedTone??=new (window.AudioContext||window.webkitAudioContext)();
+        if(ctx.state==='suspended')void ctx.resume().catch(()=>{});
+        const patterns={
+          classic:[659,784,988,784,659,784,988,1175,988,784,659,523],
+          pulse:[440,554,659,0,440,554,659,831,659,554,440,0],
+          harmony:[523,659,784,1047,988,784,659,784,880,1047,1175,1047],
+          sunrise:[587,740,880,1175,880,740,659,784,988,1319,988,784,740,880,1175,1480],
+          river:[784,659,587,523,587,659,784,988,880,784,659,587,523,659,784,1047],
+          beep:[880],crystal:[1175,1568]
+        };
+        const notes=Object.hasOwn(patterns,choice)?patterns[choice]:patterns[defaults.tones[type]];
+        const beat=type==='msg'?0.13:0.34;
+        const bus=ctx.createGain(),voices=[];
+        bus.gain.value=type==='msg'?0.13:0.22;
+        bus.connect(ctx.destination);
+        const cancel=()=>{
+          bus.disconnect();
+          for(const o of voices)try{o.stop()}catch(_){}
+        };
+        if(owner)owner.stopMelody=cancel;
+        else if(type!=='msg')stopPreview=cancel;
+        const start=ctx.currentTime+0.025;
+        notes.forEach((hz,i)=>{
+          if(!hz)return;
+          const at=start+i*beat;
+          const osc=ctx.createOscillator(),gain=ctx.createGain();
+          osc.type=choice==='classic'?'triangle':'sine';
+          osc.frequency.value=hz;
+          gain.gain.setValueAtTime(0,at);
+          gain.gain.linearRampToValueAtTime(1,at+0.018);
+          gain.gain.exponentialRampToValueAtTime(0.001,at+beat*1.3);
+          osc.connect(gain);gain.connect(bus);
+          voices.push(osc);osc.start(at);osc.stop(at+beat*1.32);
+        });
+        voices.at(-1).onended=()=>bus.disconnect();
+        return Math.round(beat*notes.length*1000)+620;
+      }catch(_){}
     }
 
-
+    function showTones(){
+      for(const type of ['voice','video','msg']){
+        const select=byId('tone-'+type+'-select');
+        if(select)select.value=state.tones?.[type]||defaults.tones[type];
+      }
+    }
     function askPingMeAI(e){
       e.preventDefault();
       const inp=byId('ai-prompt-input'),box=byId('ai-chat-box'),q=inp.value.trim();
@@ -3937,6 +4003,17 @@
 
     window.addEventListener('DOMContentLoaded', async () => {
       if(window.takeRecovery)return recover(window.takeRecovery());
+      if(window.takeConfirmation){
+        // Close only the short-lived email callback session, never the app session.
+        const token=window.takeConfirmation();
+        try{
+          const response=await fetch(SB_URL+'/auth/v1/logout?scope=local',{
+            method:'POST',redirect:'error',credentials:'omit',keepalive:true,
+            headers:{apikey:SB_KEY,Authorization:'Bearer '+token},signal:AbortSignal.timeout(6000)
+          });
+          if(!response.ok)window.confirmationCleanupFailed=true;
+        }catch(_){window.confirmationCleanupFailed=true}
+      }
       installEyes(byId('account-form'));
       byId('forgot-panel')?.addEventListener?.('toggle',()=>{
         const input=byId('reset-request').elements.address;
@@ -3958,6 +4035,10 @@
           shell.replaceChildren(panel);
           panel.classList.add('m-4','overflow-y-auto');
           document.getElementById('leave-account').hidden = false;
+          if(error.message==='DifferentOwner'){
+            byId('account-status').textContent='Browser ini terikat ke akun lain. Keluar lalu masuk dengan email semula.';
+            byId('account-form').hidden=true;return;
+          }
           if(error.message==='HistoryUnavailable'){
             byId('account-status').textContent='Riwayat di HP belum dapat dibuka. Jangan hapus data situs. Coba buka kembali setelah memeriksa ruang penyimpanan.';
             actionButton(panel,'Coba lagi',()=>location.reload());return;
@@ -3987,6 +4068,7 @@
         }
         shell.inert = false;
       }
+      showTones();
       renderAll();
       if (!account) {
         prepareEmail();
@@ -4017,7 +4099,7 @@
         const status = document.getElementById('account-status');
         status.textContent = window.pingmeConfirmation === 'error'
           ? 'Tautan kedaluwarsa atau sudah digunakan. Untuk sandi baru, buka Lupa kata sandi dan minta tautan terbaru. Untuk pendaftaran, coba Masuk atau kirim ulang konfirmasi.'
-          : 'Silakan masuk dengan email dan kata sandi untuk membuka PIN terverifikasi.';
+          : 'Silakan masuk dengan email yang sama di browser utama HP. PIN tetap sama.'+(window.confirmationCleanupFailed?' Sesi konfirmasi belum ditutup. Periksa jaringan.':'');
         status.scrollIntoView({block:'center'});
       }
       if(account){

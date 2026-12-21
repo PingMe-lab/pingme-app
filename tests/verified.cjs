@@ -95,3 +95,27 @@ function device(pin, verified=true) {
   assert.match(A.el('toast-box').textContent,/Izinkan/)
   console.log('PASS: account isolation, unconfirmed user, video offer/answer, track, mute, peer check, hangup, voice decline, permission denial')
 })()
+
+{
+  const {context:x}=device(a)
+  let stopped=0,started=0,last=0
+  x.AudioContext=class{
+    currentTime=0
+    createGain(){return {connect(){},disconnect(){},gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}}}}
+    createOscillator(){return {frequency:{},connect(){},start(){started++},stop(t){if(t===undefined)stopped++;else last=t}}}
+  }
+  for(const mode of ['voice','video']){
+    for(const tone of ['classic','sunrise','river',mode==='voice'?'pulse':'harmony']){
+      const c={}
+      x.state.tones[mode]=tone
+      assert(x.playTone(mode,c)>4000)
+      assert(last>3.7)
+      x.stopRing(c)
+      assert.equal(stopped,started)
+    }
+    x.state.tones[mode]='silent'
+    x.playTone(mode,{})
+    assert.equal(started,stopped)
+  }
+  console.log('PASS long voice/video melodies, immediate stop and silent mode')
+}
