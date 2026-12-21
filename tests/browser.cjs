@@ -220,6 +220,37 @@ async function main(){
     })
     await A.waitForFunction(()=>document.querySelector('.story-preview img')?.naturalWidth===144&&document.querySelector('.story-avatar img')?.naturalWidth===250)
     console.log('PASS photo status thumbnail and profile portrait')
+    const ts=Date.now()
+    const sample=[1,2,3].map(i=>({id:'read-'+i,ts:ts+i,pin:bob,author:'Bob',text:'story '+i}))
+    const render=async n=>A.evaluate(async rows=>{
+      const old=rpcValue
+      try{rpcValue=async()=>rows;await refreshStories()}finally{rpcValue=old}
+      return stories.map(s=>s.seen)
+    },sample.slice(0,n))
+    const seenRing=()=>A.evaluate(()=>document.querySelectorAll('#status-bar .story-ring')[1].classList.contains('border-slate-600'))
+    assert.deepEqual(await render(2),[false,false])
+    await A.evaluate(async()=>{await viewStatus(0);closeModal('status-viewer-modal')})
+    assert(!await seenRing())
+    await A.reload()
+    await A.waitForFunction(()=>document.querySelector('#header-pin').textContent==='111111')
+    assert.deepEqual(await render(2),[true,false])
+    await A.evaluate(async()=>{await viewStatus(1);closeModal('status-viewer-modal')})
+    assert(await seenRing())
+    await A.reload()
+    await A.waitForFunction(()=>document.querySelector('#header-pin').textContent==='111111')
+    assert.deepEqual(await render(2),[true,true])
+    assert(await seenRing())
+    assert.deepEqual(await render(3),[true,true,false])
+    assert(!await seenRing())
+    assert(await A.evaluate(()=>{
+      const original=account.uid
+      try{account.uid='different';return !readStoryMarks().size}finally{account.uid=original}
+    }))
+    assert(await A.evaluate(()=>{
+      localStorage.setItem(storyReadKey(),JSON.stringify([['expired',Date.now()-10]]))
+      return !readStoryMarks().size&&!localStorage.getItem(storyReadKey())
+    }))
+    console.log('PASS partial/full story reads survive reload, new story reopens ring, scoped to viewer, expired marks removed')
     assert.deepEqual(errors,[])
   } finally {await browser.close()}
 }

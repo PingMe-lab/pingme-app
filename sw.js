@@ -1,8 +1,8 @@
-const CACHE_NAME = 'pingme-pwa-v2291';
+const CACHE_NAME = 'pingme-pwa-v2292';
 const ASSETS_TO_CACHE=['./','./index.html','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json'];
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS_TO_CACHE))
+    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS_TO_CACHE.map(path=>new Request(new URL(path,self.location.href),{cache:"reload"}))))
   );
   self.skipWaiting();
 });
@@ -22,7 +22,7 @@ self.addEventListener('fetch', event => {
   if (new URL(url).origin!==self.location.origin || url.includes('/api/') || url.includes('?')) return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request,event.request.mode==='navigate'?{cache:'no-store'}:undefined)
       .then(res => {
         if (res && res.status === 200 && res.type === 'basic') {
           const clone = res.clone();
