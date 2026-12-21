@@ -3,11 +3,19 @@ const api = 'https://mrpplokhcoyphapawtmd.supabase.co'
 const apikey = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd'
 const push=require('web-push')
 const crypto=require('node:crypto')
-function allowed(subscription){
+function issue(subscription){
+  if(typeof subscription?.endpoint!=='string'||!subscription.endpoint)return 'ENDPOINT'
+  try{
+    if(!allowedHost(subscription))return 'PROVIDER'
+  }catch{return 'ENDPOINT'}
+  if(!subscription.keys?.p256dh||!subscription.keys?.auth)return 'KEYS'
+  return null
+}
+function allowed(subscription){return !issue(subscription)}
+function allowedHost(subscription){
   const url=new URL(subscription.endpoint)
   return url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&
-    /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)*push\.apple\.com|(?:[a-z0-9-]+\.)*notify\.windows\.com)$/.test(url.hostname)&&
-    !!subscription.keys?.p256dh && !!subscription.keys?.auth
+    /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)*push\.apple\.com|(?:[a-z0-9-]+\.)*notify\.windows\.com)$/.test(url.hostname)
 }
 function seal(sub,key){
   const iv=crypto.randomBytes(12)
@@ -44,7 +52,11 @@ module.exports=async(req,res)=>{
     const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(x)
     const contact=typeof peer==='string'&&/^PM-[0-9A-F]{12}$/.test(peer)
     let data
-    if(op==='subscribe'&&sub&&allowed(sub))data={sealed:seal(sub,key)}
+    if(op==='subscribe'){
+      const error=issue(sub)
+      if(error)return res.status(400).json({error})
+      data={sealed:seal(sub,key)}
+    }
     else if((op==='ring'||op==='missed')&&uuid(call)&&contact)data={peer,call}
     else if(op==='message'&&contact&&uuid(messageKey))data={peer,key:messageKey}
     else if(op==='group'&&uuid(room))data={room}
