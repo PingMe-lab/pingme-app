@@ -43,7 +43,7 @@ grant execute on function public.pingme_secure(text,jsonb) to authenticated;
 
 -- Prevent older clients from posting unencrypted chat to a locked room.
 create function pingme_private.guard_secure() returns trigger language plpgsql security definer set search_path='' as $$
-declare target text; content text;
+declare target text; content text; actual text[]; expected text[];
 begin
  if tg_table_name='pingme_inbox' then
   target:=least(new.sender_pin,new.receiver_pin)||':'||greatest(new.sender_pin,new.receiver_pin);
@@ -53,10 +53,27 @@ begin
  else
   target:=new.room::text;content:=new.body;
   if tg_op='UPDATE' and content='[Pesan dihapus]' then return new;end if;
-  if exists(select from pingme_private.secure_threads where id=target) and (left(content,4)<>'P22.' or new.attachment is not null or new.quote<>'') then raise exception 'Secure group required';end if;
+  if exists(select from pingme_private.secure_threads where id=target) then
+   if left(content,4)<>'P22.' or new.attachment is not null or new.quote<>'' then raise exception 'Secure group required';end if;
+   select array_agg(v->'header'->>'kid' order by v->'header'->>'kid') into actual
+    from jsonb_array_elements(substring(content from 5)::jsonb->'recipients') v;
+   select array_agg(member order by member) into expected
+    from pingme_private.rooms r,unnest(r.members) as member where r.id=new.room;
+   if actual is distinct from expected then raise exception 'Membership changed';end if;
+  end if;
  end if;
  return new;
 end $$;
 revoke all on function pingme_private.guard_secure() from public,anon,authenticated;
 create trigger require_secure_dm before insert or update of text on public.pingme_inbox for each row execute function pingme_private.guard_secure();
 create trigger require_secure_group before insert or update of body on pingme_private.posts for each row execute function pingme_private.guard_secure();
+
+create function pingme_private.require_member_keys() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if new.members is distinct from old.members and exists(select from pingme_private.secure_threads where id=new.id::text)
+  and exists(select from unnest(new.members) member where not exists(select from pingme_private.device_keys where pin=member))
+ then raise exception 'Member needs key';end if;
+ return new;
+end $$;
+revoke all on function pingme_private.require_member_keys() from public,anon,authenticated;
+create trigger secure_members before update of members on pingme_private.rooms for each row execute function pingme_private.require_member_keys();

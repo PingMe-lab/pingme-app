@@ -264,6 +264,7 @@
             <button id="restore-key" class="rounded-xl p-3 bg-slate-700 font-bold">Daftarkan atau pulihkan kunci</button>
           </form>
           <p id="secure-note" role="status" class="text-amber-200"></p>
+          <p class="text-amber-200">Simpan berkas dan kode di luar HP. Jika keduanya hilang, kunci terdaftar tidak dapat diganti. Pindah perangkat tidak menghapus salinan lokal di HP lama.</p>
           <p>3. Tunjukkan QR keamanan langsung kepada teman. Pindai milik teman lewat + PIN → Scan QR. Di ruang obrolan ketuk Keamanan untuk mengaktifkan enkripsi pesan baru.</p>
           <button class="rounded-xl p-3 bg-slate-700" onclick="keyQr()">QR keamanan</button>
           <button class="rounded-xl p-3 bg-slate-700" onclick="restoreUnread().then(()=>showToast('Pemeriksaan selesai.'))">Coba buka pesan terkunci</button>
@@ -1191,6 +1192,7 @@
     function securityMessage(msg){byId('secure-note').textContent=msg;}
     async function beginKeys(){
       if(!account)return showAccountLogin();
+      if(byId('recovery-code').textContent&&!confirm('Buat cadangan baru? Jangan gunakan berkas dan kode sebelumnya.'))return;
       const btn=byId('make-key');btn.disabled=true;
       try{
         const {backup,code}=await P22.prepare();
@@ -1252,9 +1254,10 @@
           shopText(box,label+' · '+(!k?'Belum punya kunci':me?'Terdaftar':verified?'QR terverifikasi':'QR belum diperiksa'));
         }
         shopText(box,'Cocokkan kunci langsung. Teman membuka Privasi → QR keamanan. Pindai lewat + PIN → Scan QR. Jangan gunakan QR dari orang lain.');
+        if(r.locked)shopText(box,'Riwayat lama tetap seperti semula. Hanya pesan berlabel 🔒 yang terenkripsi. Bot otomatis tidak aktif untuk pesan terenkripsi.');
         if(!r.locked&&ready&&(!item.shared||isAdmin(item))){
           actionButton(box,'Aktifkan enkripsi',async()=>{
-            await P22.load();
+            try{await P22.load();}catch(_){return showToast('Pulihkan kunci Anda melalui Privasi.');}
             if(!confirm('Aktifkan untuk semua peserta? Tidak bisa dibatalkan. Perangkat lama perlu diperbarui. Simpan cadangan kunci sebelum pindah HP.'))return;
             await P22.status(item,'lock');closeModal('msg-actions');await securityBar(item);void flushQueue(true);
           });
@@ -1288,6 +1291,12 @@
     async function dmWire(item,m,text){
       const payload={id:m.clientKey,text,quote:m.replyText||'',product:m.product||null};
       if(m.cryptoFile)payload.file={attachment:1,path:m.filePath,name:m.fileName,kind:m.mediaType,info:m.cryptoFile};
+      if(payload.product?.image?.length>26000&&/^data:image[/]jpeg;base64,/.test(payload.product.image)){
+        const image=new Image();image.src=payload.product.image;await image.decode();
+        const c=document.createElement('canvas');c.width=c.height=120;
+        c.getContext('2d').drawImage(image,0,0,120,120);
+        payload.product={...payload.product,image:c.toDataURL('image/jpeg',0.65)};
+      }
       const wire=await P22.seal(item,payload,!!m.encrypted||!!m.cryptoFile);
       if(wire)m.encrypted=true;
       if(wire&&m.filePath&&!m.cryptoFile)throw Error('Upload again');
@@ -1441,7 +1450,7 @@
               if(msg&&Number.isSafeInteger(evt.id)){
                 if(evt.op==='delete_dm')eraseBubble(msg);
                 if(evt.op==='edit_dm'&&typeof evt.text==='string'&&msg.text!=='[Pesan dihapus]'){
-                  if(evt.text.startsWith('P22.'))await secureReceive(msg,evt.text,sPin,null,msg.clientKey);
+                  if(evt.text.startsWith('P22.{'))await secureReceive(msg,evt.text,sPin,null,msg.clientKey);
                   else if(!msg.encrypted&&!msg.unreadable)msg.text=evt.text;
                   msg.edited=true;
                 }
@@ -1481,7 +1490,7 @@
               mine: false
             });
 
-            if(account&&txt.startsWith('P22.')){
+            if(account&&txt.startsWith('P22.{')){
               const m=contact.messages.at(-1);
               m.clientKey=row.client_key;
               await secureReceive(m,txt,sPin,null,row.client_key);
@@ -1496,7 +1505,7 @@
               contact.messages.at(-1).adOrder=row.ad_order_id;
               if(recent){state.contacts=state.contacts.filter(c=>c!==contact);state.contacts.unshift(contact);showToast('Pesanan iklan masuk. Ketuk pesan untuk memeriksa.');}
             }
-            if(!txt.startsWith('P22.')&&!row.number_order_id&&!row.ad_order_id&&recent&&account&&state.botEnabled)void autoReply(contact,row).catch(()=>{});
+            if(!txt.startsWith('P22.{')&&!row.number_order_id&&!row.ad_order_id&&recent&&account&&state.botEnabled)void autoReply(contact,row).catch(()=>{});
             if (state.activeChatId === sPin && !state.activeIsGroup) {
               receipts.add(sPin);
             } else {
@@ -1876,7 +1885,7 @@
             ${m.remoteMedia && Number.isSafeInteger(m.cloudId) ? `<button type="button" class="text-emerald-300 underline" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();loadAttachment(this,${m.cloudId})">Buka lampiran</button>` : ''}
             ${m.numberOrder?'<button type="button" class="block text-emerald-300 font-bold underline py-2">Buka pesanan PIN →</button>':''}
             ${m.adOrder?'<button type="button" class="block text-emerald-300 font-bold underline py-2">Buka konfirmasi pesanan →</button>':''}
-            ${m.encrypted&&!m.queued&&m.status!=='Gagal dikirim'?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<div>${escapeText(m.text)}${m.edited?' <small>· diedit</small>':''}</div>
+            ${m.encrypted&&!m.queued&&(!m.mine||['[D]','[R]'].includes(m.status))?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<div>${escapeText(m.text)}${m.edited?' <small>· diedit</small>':''}</div>
             <div class="text-[9px] opacity-75 text-right mt-1">${m.time || ''} ${m.mine ? (m.status || '[D]') : ''}</div>
           </div>
         </div>
@@ -3023,11 +3032,11 @@
             const ix=g.messages.findIndex(m=>m.postId===p.id);
             const msg={postId:p.id,text:p.body,author:p.author,sender:nameOf(g,p.author),mine:p.author===state.myPin,replyText:p.quote,edited:p.edited,
               time:new Date(p.sent).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),status:'[D]'};
-            if(p.body.startsWith('P22.')){
+            if(p.body.startsWith('P22.{')){
               await secureReceive(msg,p.body,p.author,g.id,p.id);
               if(msg.encrypted)g.secured=true;
             }
-            const a=p.body.startsWith('P22.')?null:p.attachment;
+            const a=p.body.startsWith('P22.{')?null:p.attachment;
             if(a&&safePath(a.path)&&['image','video','audio','file'].includes(a.kind)&&typeof a.name==='string'){
               Object.assign(msg,{filePath:a.path,fileName:a.name,mediaType:a.kind});
             }
@@ -3099,7 +3108,7 @@
     async function addMemberToActiveGroup(){
       const g=currentRoom(),input=byId('add-member-pin-input');
       try{const {pin}=await resolveContact(input.value.trim());await changeGroup(g,'add',{peer:pin});input.value='';}
-      catch(_){showToast('PIN tidak ditemukan atau Anda bukan admin.');}
+      catch(e){showToast(e.message==='Member needs key'?'Calon anggota harus mendaftarkan kunci di Privasi.':'PIN tidak ditemukan atau Anda bukan admin.');}
     }
     async function updateGroupLogo(e){
       const g=currentRoom(),file=e.target.files?.[0];e.target.value='';
