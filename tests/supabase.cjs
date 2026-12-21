@@ -380,7 +380,17 @@ async function main(){
       await p.evaluate(()=>openChatRoom(state.contacts[0].pin,false))
     }
     const rpc=(p,op,data={})=>p.evaluate(({op,data})=>chatOp(op,data),{op,data:{room,...data}})
+    const claimAlert=(p,op,data)=>p.evaluate(async({op,data})=>{
+      const res=await client().rpc('pingme_alert',{op,data})
+      if(res.error)throw Error(res.error.message)
+      return res.data
+    },{op,data})
+    await rpc(B,'subscribe',{sealed:'x'.repeat(60)})
+    assert.deepEqual((await claimAlert(B,'test',{})).targets,['x'.repeat(60)])
     await rpc(A,'post',{text:'Pertama'})
+    assert.deepEqual((await claimAlert(A,'group',{room})).targets,['x'.repeat(60)])
+    assert.equal(await claimAlert(A,'group',{room}),null)
+    console.log('PASS session-bound test and group push, no replay')
     await rpc(B,'post',{text:'Kedua',quote:'Pertama'})
     await B.evaluate(()=>syncRooms())
     const first=await B.evaluate(()=>state.groups[0].messages[0].postId)
@@ -552,6 +562,12 @@ async function main(){
     await B.waitForFunction(()=>currentChat().messages.some(m=>m.text==='Edit terkirim'))
     console.log('PASS offline queue on reconnect and edit before and after delivery')
     await rpc(B,'subscribe',{sealed:'x'.repeat(60)})
+    const alertKey=randomUUID()
+    assert.equal(await claimAlert(A,'message',{peer,key:alertKey}),null)
+    assert(await A.evaluate(({peer,key})=>cloudSendRow(peer,'tes notifikasi',false,'',key),{peer,key:alertKey}))
+    assert.deepEqual((await claimAlert(A,'message',{peer,key:alertKey})).targets,['x'.repeat(60)])
+    assert.equal(await claimAlert(A,'message',{peer,key:alertKey}),null)
+    console.log('PASS private message notification scope and duplicate protection')
     for(const mode of ['voice','video']){
       await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
       await B.locator('#incoming-call-banner button').first().waitFor()
@@ -574,7 +590,20 @@ async function main(){
       for(const p of [A,B])await p.waitForFunction(()=>window.peers.at(-1).connectionState==='closed')
       console.log('PASS '+mode+' via authenticated inbox')
     }
+    const missedId=randomUUID()
+    await A.evaluate(async({peer,id})=>{
+      const c={peer,id,mode:'video'}
+      await signal(c,'offer',{type:'offer',sdp:'test'})
+      await signal(c,'end')
+    },{peer,id:missedId})
+    assert.deepEqual((await claimAlert(A,'missed',{peer,call:missedId})).targets,['x'.repeat(60)])
+    assert.equal(await claimAlert(A,'missed',{peer,call:missedId}),null)
+    await B.waitForFunction(id=>state.callRecords?.some(c=>c.id===id&&c.unread),missedId)
     await B.locator('[onclick="closeChatRoom()"]').click()
+    await B.locator('#missed-calls').click()
+    assert(await B.evaluate(()=>state.callRecords.every(c=>!c.unread)))
+    await B.evaluate(()=>closeModal('msg-actions'))
+    console.log('PASS missed call delivery, history and badge reset')
     await B.locator('[data-tab="privasi"]').click()
     assert.equal(await B.evaluate(async()=> (await client().rpc('pingme_current')).data),true)
     const oldPath=await B.evaluate(()=>state.contacts[0].messages.find(m=>m.filePath).filePath)

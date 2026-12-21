@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pingme-pwa-v226';
+const CACHE_NAME = 'pingme-pwa-v227';
 const ASSETS_TO_CACHE=['./','./index.html','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json'];
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -10,7 +10,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))
+      Promise.all(keys.filter(key => key !== CACHE_NAME && key.startsWith("pingme-pwa-")).map(key => caches.delete(key)))
     )
   );
   self.clients.claim();
@@ -58,39 +58,119 @@ self.addEventListener('sync', event => {
   }
 });
 
+// Only counts, event identifiers and sync cursors. No message text or auth tokens.
+let work=Promise.resolve()
+const ledgerKey=new URL('./.pingme-badge',self.location.href).href
+function transaction(event,fn){
+  work=work.catch(()=>{}).then(async()=>{
+    const cache=await caches.open('pingme-alerts')
+    const old=await cache.match(ledgerKey)
+    const state=old?await old.json():{total:0,dm:0,groups:{},calls:[],pending:{}}
+    await fn(state)
+    await cache.put(ledgerKey,new Response(JSON.stringify(state)))
+    const total=state.total+Object.keys(state.pending).length
+    try{
+      if(total)await self.navigator.setAppBadge?.(total)
+      else await self.navigator.clearAppBadge?.()
+    }catch(_){}
+  })
+  event.waitUntil(work)
+}
+function synced(s,d){
+  if(d.kind==='message')return d.seq<=s.dm
+  if(d.kind==='group')return d.seq<=(s.groups[d.room]||0)
+  return s.calls.includes(d.id)
+}
+async function closeTag(tag){
+  for(const n of await self.registration.getNotifications({tag}))n.close()
+}
+async function notify(title,options){
+  options.icon='./pingme-192.png'
+  try{await self.registration.showNotification(title,options)}
+  catch(_){await self.registration.showNotification(title,{body:options.body,tag:options.tag,data:options.data,icon:options.icon})}
+}
 self.addEventListener('push',event=>{
   if(!event.data)return
-  const {id,video,until}=event.data.json()
-  if(!/^[a-f0-9-]{36}$/.test(id)||Date.now()>until)return
-  event.waitUntil((async()=>{
+  const d=event.data.json()
+  d.kind=d.kind||'ring'
+  if(!Number.isFinite(d.until)||Date.now()>d.until)return
+  if(['ring','missed'].includes(d.kind)&&!/^[a-f0-9-]{36}$/.test(d.id))return
+  if(['message','group'].includes(d.kind)&&!Number.isSafeInteger(d.seq))return
+  transaction(event,async s=>{
     const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true})
-    tabs.forEach(c=>c.postMessage({type:'FORCE_POLL_NOW'}))
-    if(tabs.some(c=>c.focused&&c.visibilityState==='visible'))return
-    await self.registration.showNotification(video?'PingMe · Panggilan video':'PingMe · Panggilan suara',{
-      body:'Ketuk untuk membuka panggilan',tag:'call-'+id,data:{id,until},
-      vibrate:[500,200,500,300,500],renotify:true,
-      actions:[{action:'accept',title:'Terima'},{action:'reject',title:'Tolak'}]
-    })
-  })())
+    const visible=tabs.some(c=>c.focused&&c.visibilityState==='visible')
+    for(const c of tabs)c.postMessage({type:'FORCE_POLL_NOW',kind:d.kind})
+    if(d.kind==='test'){
+      await notify('Tes PingMe berhasil',{body:'HP ini menerima notifikasi dari server.',tag:'pm-test',data:d,vibrate:[300,150,300]})
+      return
+    }
+    const tag='call-'+d.id
+    if(d.kind==='ring'){
+      if(visible||s.calls.includes(d.id)||s.pending['missed-'+d.id])return
+      await notify(d.video?'PingMe · Panggilan video':'PingMe · Panggilan suara',{
+        body:'Ketuk untuk membuka panggilan',tag,data:d,renotify:true,
+        vibrate:[500,200,500,300,500,200,500],actions:[{action:'accept',title:'Angkat'},{action:'reject',title:'Tolak'}]})
+      return
+    }
+    if(!['message','group','missed'].includes(d.kind))return
+    if(d.kind==='missed')await closeTag(tag)
+    const key=d.kind+'-'+(d.id||d.seq)
+    if(synced(s,d)||s.pending[key])return
+    s.pending[key]=d
+    if(!visible){
+      const missed=d.kind==='missed'
+      await notify(missed?'PingMe · Panggilan tak terjawab':d.kind==='group'?'PingMe · Pesan grup':'PingMe · Pesan baru',{
+        tag:'pm-'+key,data:d,body:missed?'Ketuk untuk melihat riwayat panggilan':'Buka PingMe untuk membaca pesan.',vibrate:[180,100,180]})
+    }
+  })
 })
 self.addEventListener('message',event=>{
-  if(event.data?.type==='CALL_DONE'){
-    event.waitUntil(self.registration.getNotifications({tag:'call-'+event.data.id}).then(list=>list.forEach(n=>n.close())))
-  }
+  const m=event.data||{}
+  if(m.type==='PM_ACTION')event.waitUntil((async()=>{
+    const cache=await caches.open('pingme-alerts')
+    const key=new URL('./.pm-open',self.location.href).href
+    const stored=await cache.match(key)
+    if(stored&&await cache.delete(key)){
+      const action=await stored.json()
+      if(action.until>Date.now())event.source?.postMessage(action)
+    }
+  })())
+  if(m.type==='CALL_DONE')event.waitUntil(closeTag('call-'+m.id))
+  if(m.type!=='PM_BADGE'&&m.type!=='PM_CLEAR')return
+  transaction(event,async s=>{
+    if(m.type==='PM_CLEAR'){
+      Object.assign(s,{total:0,dm:0,groups:{},calls:[],pending:{}})
+      for(const n of await self.registration.getNotifications())n.close()
+      return
+    }
+    Object.assign(s,{total:m.total,dm:m.dm,groups:m.groups,calls:m.calls})
+    for(const [key,d] of Object.entries(s.pending))if(synced(s,d)||Date.now()>d.until+86400000)delete s.pending[key]
+    for(const n of await self.registration.getNotifications()){
+      const d=n.data
+      if(!d||!synced(s,d))continue
+      if(d.kind==='message'&&!m.unreadDM.includes(d.seq)||
+        d.kind==='group'&&!m.unreadGroups.includes(d.seq)||
+        d.kind==='missed'&&!m.missed.includes(d.id)||d.kind==='ring')n.close()
+    }
+  })
 })
 self.addEventListener('notificationclick',event=>{
-  const {id,until}=event.notification.data||{}
-  const action=until>Date.now()?event.action:''
+  const d=event.notification.data||{}
+  const action=d.kind==='missed'?'history':d.until>Date.now()?event.action:''
   event.notification.close()
   event.waitUntil((async()=>{
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
     const tab=windows.find(c=>c.focused)||windows[0]
     if(tab){
-      await tab.focus()
-      tab.postMessage({type:'FORCE_POLL_NOW'})
-      if(action)tab.postMessage({type:'CALL_ACTION_FROM_NOTIF',action,id})
+      await tab.focus().catch(()=>{})
+      tab.postMessage({type:'FORCE_POLL_NOW',kind:d.kind})
+      if(action)tab.postMessage({type:'CALL_ACTION_FROM_NOTIF',action,id:d.id})
     }else if(self.clients.openWindow){
-      await self.clients.openWindow(action?'./#call='+encodeURIComponent(id)+'&action='+encodeURIComponent(action):'./')
+      if(action){
+        const cache=await caches.open('pingme-alerts')
+        await cache.put(new URL('./.pm-open',self.location.href).href,new Response(JSON.stringify({type:'CALL_ACTION_FROM_NOTIF',action,id:d.id,until:d.until})))
+      }
+      await self.clients.openWindow('./')
     }
   })())
 })
