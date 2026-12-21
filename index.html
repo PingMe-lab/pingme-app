@@ -83,9 +83,9 @@
       <div class="min-h-full flex flex-col justify-center py-5 gap-5">
         <div class="text-center"><img src="/pingme-192.png" alt="" class="w-20 h-20 mx-auto mb-4">
           <h1 class="text-3xl font-black tracking-tight">PingMe</h1>
-          <p class="text-slate-300 text-sm mt-2">Sudah punya PIN? Masuk dengan email yang sama.</p></div>
+          <p class="text-slate-300 text-sm mt-2">PIN dibuat otomatis setelah email dikonfirmasi.</p></div>
         <div id="welcome-form"></div>
-        <p class="text-center text-xs text-slate-400">Pengguna baru akan dipandu mengamankan obrolan setelah email dikonfirmasi.</p>
+        <p class="text-center text-xs text-slate-400">Gunakan satu browser dari awal. Jika memilih Chrome, buka tautan email di Chrome juga.</p>
         <button type="button" class="text-emerald-300 text-xs py-2" onclick="closeWelcome()">Lihat aplikasi tanpa masuk</button>
       </div>
     </section>
@@ -128,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.4</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.5</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -148,7 +148,8 @@
         <button id="missed-calls" hidden type="button" onclick="openMissed()" class="text-left text-xs text-rose-300 font-bold px-4 py-2"></button>
         <button hidden type="button" id="refresh-rooms" class="text-left text-[11px] text-emerald-300 px-4 py-2" onclick="refreshGroups(true)">↻ Sinkronkan grup</button>
         <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Masuk atau daftar untuk terhubung dengan akun terverifikasi</button>
-        <button id="finish-protection" hidden class="rounded-xl bg-amber-950 text-amber-200 text-xs p-3 mx-3 mb-2" onclick="threadSettings(null)">Simpan cadangan untuk mengaktifkan enkripsi otomatis →</button>
+        <button id="finish-protection" hidden class="rounded-xl bg-amber-950 text-amber-200 text-xs p-3 mx-3 mb-2" onclick="threadSettings(null)">🔒 Enkripsi belum aktif · Aktifkan sekarang</button>
+        <button hidden id="restore-suggestion" onclick="moveScreen(true)" class="text-sm text-emerald-300 p-2">Punya cadangan riwayat? Pulihkan di sini</button>
         <button hidden id="help-inbox" class="bg-indigo-950 text-indigo-100 p-3 text-xs font-bold" onclick="openHelpInbox()"></button>
         <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
       </section>
@@ -298,7 +299,7 @@
 
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
           <h3 class="text-sm font-bold text-emerald-300">Akun PingMe</h3>
-          <p id="account-status" role="status" class="text-xs text-slate-300">Satu akun untuk satu perangkat. Jika PIN sudah aktif di browser lain, buka PingMe di sana. Pindah browser akan menutup sesi lama.</p>
+          <p id="account-status" role="status" class="text-xs text-slate-300">Isi email dan buat sandi, lalu pilih Daftar baru. Sudah punya akun? Pilih Masuk.</p>
           <form id="account-form" method="post" onsubmit="event.preventDefault();accountForm(event)" class="space-y-2">
             <button hidden id="pick-email" type="button" onclick="pickOwnEmail()" class="rounded-xl p-3 w-full bg-emerald-900 text-sm">Pilih email saya dari kontak HP</button>
             <input aria-label="Email" inputmode="email" autocapitalize="none" spellcheck="false" type="email" name="email" autocomplete="email" required placeholder="Email" class="w-full rounded-xl bg-slate-950 p-3 text-sm">
@@ -865,9 +866,6 @@
         if(localStorage.getItem(bindingKey)){
           status.textContent='Browser ini sudah memiliki akun. Gunakan email semula.';return;
         }
-        if(!confirm('Sudah punya PIN di HP ini? Pilih Batal dan masuk dengan email lama. Pilih OK hanya jika ini akun pertama di HP ini.')){
-          status.textContent='Masuk dengan email lama agar PIN tetap sama.';return;
-        }
       }
       form.dataset.busy = 'yes';
       status.textContent = 'Memeriksa akun…';
@@ -880,7 +878,7 @@
         if (result.error) throw result.error;
         if (!result.data.session) {
           localStorage.setItem('pingme_pending_email',credentials.email);
-          status.textContent = 'Periksa email untuk konfirmasi dan folder Spam. Setelah konfirmasi, pilih Masuk. Jika sudah pernah mendaftar, gunakan sandi lama atau pilih Lupa kata sandi.';
+          status.textContent = 'Periksa email untuk konfirmasi. Buka tautannya, lalu kembali ke browser ini dan pilih Masuk. Cek Spam jika email belum masuk.';
           if(!byId('resend-email').disabled)cooldown(byId('resend-email'));
           return;
         }
@@ -1379,9 +1377,10 @@
       }
     }
 
-    let draftKeys=null,guideEpoch=0,guideTimer;
+    let draftKeys=null,guideEpoch=0,guideTimer,backupUrl;
     function endGuide(){
       clearTimeout(guideTimer);guideEpoch++;
+      if(backupUrl){URL.revokeObjectURL(backupUrl);backupUrl=null;}
       byId('guide-body').replaceChildren();
       if(draftKeys?.url){URL.revokeObjectURL(draftKeys.url);delete draftKeys.url;}
     }
@@ -1424,7 +1423,7 @@
       };
     }
     function showCode(item){
-      const box=guidePage('Simpan kode pemulihan','Salin kode ini ke pengelola sandi atau catat di kertas. Simpan terpisah dari berkas. Jangan kirim ke siapa pun, termasuk admin.','Langkah 2 dari 2 · PIN '+myNumber());
+      const box=guidePage('Simpan kode pemulihan','Salin 43 karakter ini ke pengelola sandi atau catat di kertas. Kode hanya tampil sekarang. Simpan terpisah dari berkas dan rahasiakan.','Langkah 2 dari 2 · PIN '+myNumber());
       const d=draftKeys;
       const code=shopText(box,d.code,'font-mono text-sm break-all select-all p-3 rounded-xl bg-slate-950 text-amber-200');
       code.id='recovery-code';
@@ -1561,22 +1560,31 @@
     }
 
     function guideRestore(item,required){
-      const box=guidePage('Gunakan cadangan saya','Pilih berkas .p22 milik PIN '+myNumber()+' lalu tempel kode yang disimpan bersama pengaturan awal. Jangan gunakan kode akun lain.','Pemulihan di HP ini');
+      const box=guidePage('Pulihkan chat terenkripsi','Pilih berkas .p22 untuk PIN '+myNumber()+'. Tempel kode 43 karakter yang disimpan terpisah saat mengaktifkan enkripsi. Sandi masuk dan isi berkas tidak bisa menggantikan kode. Jika kode hilang, gunakan browser pertama dan jangan hapus datanya.','Pemulihan di HP ini');
       const form=document.createElement('form');
       form.className='space-y-3 text-sm';
-      form.innerHTML='<input type="file" id="key-file" required class="w-full text-xs" aria-label="Cadangan kunci"><input type="password" id="key-code" required placeholder="Tempel kode pemulihan" autocomplete="off" class="w-full p-3 rounded-xl bg-slate-950"><button id="restore-key" class="w-full rounded-xl p-3 bg-emerald-400 text-slate-950 font-bold">Gunakan cadangan</button><p role="status" class="text-amber-200"></p>';
+      form.innerHTML='<input type="file" id="key-file" required class="w-full text-xs" aria-label="Cadangan kunci"><input type="password" id="key-code" required aria-label="Kode pemulihan" placeholder="Tempel kode 43 karakter" autocomplete="off" class="w-full p-3 rounded-xl bg-slate-950"><div id="key-count" class="text-xs text-slate-300">0 / 43 karakter</div><button id="restore-key" class="w-full rounded-xl p-3 bg-emerald-400 text-slate-950 font-bold">Gunakan cadangan</button><p role="status" class="text-amber-200"></p>';
       box.append(form);
+      const field=byId('key-code'),clean=()=>field.value.replace(/\s/g,'');
+      field.oninput=()=>{byId('key-count').textContent=clean().length+' / 43 karakter';form.querySelector('p').textContent='';};
+      actionButton(box,'Lanjut ke Obrolan',()=>{finishGuide();if(currentChat())closeChatRoom();else switchTab('chats')});
       form.onsubmit=async e=>{
         e.preventDefault();
         const btn=form.querySelector('button'),file=form.querySelector('#key-file').files[0],note=form.querySelector('p');
         if(btn.disabled)return;
+        if(file?.name.toLowerCase().endsWith('.pingme'))return note.textContent='Buka Privasi → Pindah perangkat untuk berkas .pingme.';
+        if(!/^[A-Za-z0-9_-]{43}$/.test(clean()))return note.textContent='Kode harus 43 karakter. Gunakan kode pemulihan yang disimpan saat mengaktifkan enkripsi.';
         if(!file||file.size>6000)return note.textContent='Pilih berkas cadangan .p22.';
         btn.disabled=true;
         try{
-          await P22.restore((await file.text()).trim(),form.querySelector('#key-code').value.trim());
+          await P22.restore((await file.text()).trim(),clean());
           clearDraft();completeSetup();form.reset();void restoreUnread().catch(()=>{});
           await threadSettings(item);
-        }catch(_){note.textContent='Periksa apakah berkas dan kode berasal dari akun yang sama. Cek juga koneksi.';}
+        }catch(err){
+          note.textContent=['Cadangan ini milik akun lain.','Cadangan tidak sesuai dengan kunci terdaftar.'].includes(err.message)?err.message:
+            err.code==='ERR_JWE_DECRYPTION_FAILED'?'Kode tidak cocok dengan berkas ini. Cari kode asli untuk cadangan ini.':
+            err.code==='ERR_JWE_INVALID'?'Berkas tidak terbaca. Pilih cadangan .p22 asli.':'Pemulihan belum selesai. Periksa koneksi dan ruang penyimpanan.';
+        }
         finally{btn.disabled=false;}
       };
       if(!required)actionButton(box,'Kembali',()=>threadSettings(item));
@@ -1592,20 +1600,28 @@
       actionButton(more,'Pindai QR teman',()=>{finishGuide();if(currentChat())closeChatRoom();switchTab('chats');openAddPinModal();switchAddPinTab('qr')});
     }
     function completeSetup(){
-      delete state.needsBackup;byId('finish-protection').hidden=true;saveState();
+      delete state.restoreNeeded;delete state.needsBackup;byId('finish-protection').hidden=true;saveState();
     }
-    async function prepareNewAccount(){
-      if(!account.firstRegistration&&!state.needsBackup)return;
-      state.needsBackup=true;saveState();
-      byId('finish-protection').hidden=false;
-      if(!account.firstRegistration)return;
-      if(!byId('add-pin-modal').classList.contains('hidden')){
-        const uid=account.uid;
-        const data=await P22.prepare();
-        if(!draftKeys&&state.needsBackup&&account.uid===uid)draftKeys={...data,uid};
+    async function prepareNewAccount(moved){
+      const uid=account.uid,button=byId('finish-protection');
+      if(moved)byId('restore-suggestion').hidden=false;
+      if(account.firstRegistration){state.needsBackup=true;saveState();}
+      if(!moved&&!state.needsBackup&&!state.restoreNeeded)return;
+      button.textContent='Periksa keamanan obrolan';
+      button.hidden=false;
+      const key=await P22.api('key');
+      if(account?.uid!==uid)return;
+      if(!key){
+        state.needsBackup=true;delete state.restoreNeeded;saveState();
+        button.textContent='🔒 Enkripsi belum aktif · Aktifkan sekarang';
         return;
       }
-      await threadSettings(null);
+      const local=await P22.load().catch(()=>null);
+      const matches=local&&await P22.fp(local.bundle)===await P22.fp(key);
+      if(account?.uid!==uid)return;
+      if(matches){completeSetup();if(moved)await restoreUnread();return;}
+      delete state.needsBackup;state.restoreNeeded=true;saveState();
+      button.textContent='🔒 Pulihkan kunci untuk chat terenkripsi';
     }
     async function threadSettings(item=currentChat()){
       if(!account)return showAccountLogin();
@@ -1618,7 +1634,7 @@
         if(!relevant())return;
         if(!key){
           if(draftKeys?.uid===account.uid)return draftKeys.downloaded?showCode(item):showDownload(item);
-          if(!item&&account.firstRegistration&&state.needsBackup){
+          if(!item&&state.needsBackup){
             const data=await P22.prepare();
             if(!relevant())return;
             draftKeys={...data,uid:account.uid};return showDownload(item);
@@ -1635,10 +1651,17 @@
         const device=await P22.load().catch(()=>null);
         if(!relevant())return;
         if(!device||await P22.fp(device.bundle)!==await P22.fp(key))return guideRestore(item,true);
-        if(state.needsBackup)completeSetup();
+        if(state.needsBackup||state.restoreNeeded)completeSetup();
         if(!item){
           const box=guidePage('HP ini sudah siap','Pesan pribadi baru otomatis terenkripsi jika kedua akun sudah siap. Cari tanda 🔒. Untuk grup, admin mengaktifkannya lewat Lindungi obrolan.','✓ PIN '+myNumber());
           primary(box,'Buka daftar obrolan',()=>{finishGuide();switchTab('chats')});
+          if(typeof device.backup==='string'&&device.backup.length>0&&device.backup.length<6000){
+            const link=document.createElement('a');
+            link.id='redownload-key';link.download='PingMe-'+myNumber()+'.p22';
+            link.href=backupUrl=URL.createObjectURL(new Blob([device.backup],{type:'application/octet-stream'}));
+            link.textContent='Unduh ulang .p22 · Tetap perlu kode asli';
+            link.className='block text-center text-sm text-emerald-300 p-2 underline';box.append(link);
+          }
           qrOptions(box);
           actionButton(box,'Coba buka pesan terkunci',async()=>{await restoreUnread();showToast('Pemeriksaan selesai.')});
           return;
@@ -4846,7 +4869,7 @@
             form.append(button);
             form.onsubmit=e=>{e.preventDefault();transferAccount(button);};
             button.onclick=()=>transferAccount(button);
-            document.getElementById('account-status').textContent='Akun sudah terhubung ke perangkat lain. Verifikasi ulang dengan kata sandi untuk mengeluarkan perangkat lama. Sebelum pindah, cadangkan data lewat Privasi di perangkat lama. Setelah pindah, pilih berkas .pingme untuk memulihkan data.';
+            document.getElementById('account-status').textContent='Browser lain di HP yang sama juga dihitung sebagai perangkat baru. Pindah akan mengeluarkan sesi lama. Untuk menyimpan riwayat, buat cadangan di Privasi dulu. Jika enkripsi aktif, pastikan berkas dan kode pemulihan tersedia. Jika belum siap, gunakan browser pertama.';
             return;
           }
           if(navigator.onLine===false||error.status===0||/fetch|network|retryable/i.test(error.name+' '+error.message)){
@@ -4895,11 +4918,9 @@
       if(account){
         byId('secure-panel').hidden=false;
         byId('move-panel').hidden=false;
-        if(sessionStorage.getItem('restore-after-transfer')===account.uid){
-          sessionStorage.removeItem('restore-after-transfer');
-          switchTab('privasi');void moveScreen(true);
-        }
-        void prepareNewAccount().catch(()=>showToast('Buka Privasi untuk menyimpan cadangan.'));
+        const moved=sessionStorage.getItem('restore-after-transfer')===account.uid;
+        if(moved)sessionStorage.removeItem('restore-after-transfer');
+        void prepareNewAccount(moved).catch(()=>showToast('Cek koneksi lalu buka Keamanan obrolan di Privasi.'));
         void saveState();
         void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},15000);
         window.addEventListener('focus',()=>{if(helpRole)void checkHelp()});
