@@ -93,6 +93,11 @@ async function device(browser,email,signup,scanned){
     assert.equal(await form.locator('[name=password]').getAttribute('type'),'text')
     await eye.click()
     assert.equal(await form.locator('[name=password]').getAttribute('type'),'password')
+    assert.equal(await p.evaluate(()=>state.myPin),'')
+    p.once('dialog',d=>d.dismiss())
+    await form.locator('[value=signup]').click()
+    assert.match(await p.locator('#account-status').textContent(),/email lama/)
+    p.once('dialog',d=>d.accept())
     await form.locator('[value=signup]').click()
     await p.waitForFunction(()=>!document.getElementById('account-form').dataset.busy)
     const status=await p.locator('#account-status').textContent()
@@ -101,7 +106,9 @@ async function device(browser,email,signup,scanned){
     const callback=await confirm(email)
     const confirmation=await ctx.newPage()
     try {
+      const revoked=confirmation.waitForResponse(r=>r.request().method()==='POST'&&r.url()===api+'/auth/v1/logout?scope=local',{timeout:9000})
       await confirmation.goto(callback)
+      assert((await revoked).ok())
       await confirmation.waitForFunction(()=>location.hash==='' && document.querySelector('#account-status').textContent.includes('Silakan masuk'))
       assert.equal(await confirmation.locator('[name=email]').inputValue(),email)
     } catch (_) {throw Error('Confirmation page did not return to login')}
@@ -120,6 +127,7 @@ async function device(browser,email,signup,scanned){
     await p.locator('#transfer-account').click()
   }
   await p.waitForFunction(()=>/^[0-9]{6}$/.test(document.querySelector('#header-pin')?.textContent))
+  assert(await p.evaluate(()=>!otherOwner(account.uid)&&otherOwner('someone-else')&&localStorage.getItem(bindingKey)===account.uid))
   const pin=await p.locator('#header-pin').innerText()
   if(signup){
     assert(Number(pin)>100003)
