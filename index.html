@@ -80,7 +80,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v21.5</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v21.6</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -519,18 +519,21 @@
 
   <!-- TAMBAH PRODUK ETALASE -->
   <div id="new-product-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm max-h-[88dvh] overflow-y-auto p-5 space-y-3">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-extrabold text-white">🏪 Pasang Produk di Etalase</h3>
         <button type="button" onclick="closeModal('new-product-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
       <form onsubmit="publishProduct(event)" class="space-y-2.5">
-        <p class="text-xs text-amber-200">Produk dan PIN penjual dapat dilihat pengguna terverifikasi. Foto dipotong persegi.</p>
+        <p class="text-xs text-amber-200">Produk dan PIN penjual dapat dilihat pengguna terverifikasi. Foto opsional. Slot pertama gratis tanpa menunggu konfirmasi admin.</p>
         <input maxlength="100" id="prod-title" type="text" required placeholder="Nama Produk / Jasa *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
         <input maxlength="50" id="prod-price" type="text" required placeholder="Harga (mis: Rp 150.000) *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
         <textarea maxlength="1000" id="prod-desc" rows="2" placeholder="Deskripsi singkat..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
-        <input id="prod-img" type="file" accept="image/*" class="text-xs text-slate-300" />
-        <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">📢 Tayangkan di Etalase</button>
+        <input id="prod-img" onchange="prepareProductPhoto()" type="file" accept="image/*" class="text-xs text-slate-300" />
+        <img hidden id="prod-preview" alt="Pratinjau foto produk" class="w-28 h-28 rounded-xl">
+        <button hidden id="prod-clear" type="button" onclick="prepareProductPhoto(true)" class="text-rose-300 text-xs py-2">Hapus foto</button>
+        <p id="prod-feedback" role="status" class="text-xs text-amber-200"></p>
+        <button id="prod-send" type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">📢 Tayangkan di Etalase</button>
       </form>
     </div>
   </div>
@@ -845,6 +848,7 @@
     function openModal(id) {
       const el = document.getElementById(id);
       if (!el) return;
+      if(id==='new-product-modal'&&!account)return showAccountLogin();
       if (id === 'new-group-modal') renderGroupMemberOptions();
       el.classList.remove('hidden');
       el.style.display = 'flex';
@@ -1649,9 +1653,8 @@
     }
     async function receiptPhoto(file){
       if(!file||file.size>10*1024*1024||!/^image\/(png|jpeg|webp)$/i.test(file.type))throw Error();
-      const img=new Image();img.src=URL.createObjectURL(file);
+      const img=await readPhoto(file);
       try{
-        await img.decode();
         const c=document.createElement('canvas');
         for(const edge of [2000,1600,1280,1024]){
           const scale=Math.min(1,edge/Math.max(img.width,img.height));
@@ -1662,7 +1665,7 @@
           if(encoded&&encoded.length<=1200000)return encoded;
         }
         throw Error();
-      }finally{URL.revokeObjectURL(img.src);}
+      }finally{img.close?.();}
     }
     function receiptForm(box,v,existing){
       const form=document.createElement('form');form.className='space-y-3';box.append(form);
@@ -1722,7 +1725,7 @@
         if(o.expires)shopText(div,'Berlaku hingga '+new Date(o.expires).toLocaleString('id-ID'));
         if(o.has_proof)showProof(div,o);
         else if(o.status==='Menunggu'){
-          shopText(div,'Pesanan lama belum memiliki bukti transfer. Jangan transfer lagi.');
+          shopText(div,admin?'Belum bisa disetujui. Pemesan perlu membuka Etalase → Lengkapi bukti transfer dan mengunggah struk.':'Untuk pesanan ini, unggah struk jika sudah membayar. Jangan transfer lagi. Slot gratis tetap dapat dipakai.','text-amber-200 text-xs');
           if(!admin)receiptForm(div,v,o);
         }
         if(admin&&o.status==='Menunggu'){
@@ -1730,7 +1733,9 @@
             if(op==='approve'&&!o.has_proof)continue;
             actionButton(div,label,async()=>{
               if(!confirm(op==='approve'?'Sudah cek Rp50.000 masuk dan referensi belum dipakai? Aktifkan satu slot untuk PIN '+o.contact_pin+' selama 30 hari?':'Tolak pesanan ini?'))return;
-              await shop(op,{id:o.id});await openAdminServerModal();
+              try{await shop(op,{id:o.id});}
+              catch(err){showToast(err.message?.includes('Invalid order')?'Status pesanan berubah atau struk belum tersedia.':'Konfirmasi belum diterima. Periksa status pesanan.');}
+              await openAdminServerModal();
             });
           }
         }
@@ -1805,25 +1810,84 @@
         shopText(box,'Slot aktif sejak admin menyetujui pembayaran. Saat slot habis, produk terbaru yang melebihi kuota disembunyikan.');
         receiptForm(box,v);
       }
-      orderHistory(box,v,false);openModal('ad-rent-modal');
+      orderHistory(box,v,false);openModal('ad-rent-modal');box.scrollTop=0;
+    }
+    // Decode immediately while the picker still grants access to the file.
+    async function readPhoto(file){
+      try{
+        if(typeof createImageBitmap==='function')return await createImageBitmap(file);
+      }catch(_){}
+      const src=await asData(file);
+      return new Promise((resolve,reject)=>{
+        const img=new Image();
+        img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Cannot read photo'));img.src=src;
+      });
+    }
+    async function productPhoto(file){
+      const img=await readPhoto(file);
+      try{
+        const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+        const side=Math.min(img.width,img.height);
+        if(!side)throw Error();
+        for(const edge of [420,320,240,180]){
+          canvas.width=canvas.height=edge;
+          ctx.fillStyle='white';ctx.fillRect(0,0,edge,edge);
+          ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,edge,edge);
+          const data=canvas.toDataURL('image/jpeg',0.78);
+          if(data.startsWith('data:image/jpeg;base64,')&&data.length<=64000)return data;
+        }
+        throw Error();
+      }finally{img.close?.();}
+    }
+    let photoRevision=0;
+    async function prepareProductPhoto(clear=false){
+      const rev=++photoRevision,pick=byId('prod-img'),img=byId('prod-preview'),status=byId('prod-feedback'),btn=byId('prod-send');
+      if(clear)pick.value='';
+      const file=pick.files[0];
+      img.hidden=true;img.removeAttribute('src');status.textContent='';
+      byId('prod-clear').hidden=!file;btn.disabled=!!file;
+      if(!file)return;
+      status.textContent='Menyiapkan foto…';
+      try{
+        const photo=await productPhoto(file);
+        if(rev!==photoRevision)return;
+        img.src=photo;img.hidden=false;status.textContent='Foto siap tayang.';btn.disabled=false;
+      }catch(_){
+        if(rev===photoRevision)status.textContent='Foto tidak terbaca. Pilih ulang JPG atau PNG, atau tekan Hapus foto untuk tayang tanpa foto.';
+      }
     }
     async function publishProduct(e){
       e.preventDefault();
       if(!account){closeModal('new-product-modal');return showAccountLogin();}
-      const form=e.currentTarget,btn=form.querySelector('button[type=submit]');
+      const form=e.currentTarget,btn=byId('prod-send'),status=byId('prod-feedback'),pick=byId('prod-img');
       if(btn.disabled)return;
-      btn.disabled=true;
+      const payload={title:byId('prod-title').value.trim(),price:byId('prod-price').value.trim(),description:byId('prod-desc').value.trim(),image:byId('prod-preview').getAttribute('src')||''};
+      if(!payload.title||!payload.price){status.textContent='Isi nama produk dan harga.';return;}
+      if(pick.files.length&&!payload.image){status.textContent='Silakan pilih ulang foto.';return;}
+      btn.disabled=pick.disabled=byId('prod-clear').disabled=true;
+      status.textContent='Menyimpan produk…';
       try{
-        const file=byId('prod-img').files[0];
-        await shop('publish',{title:byId('prod-title').value.trim(),price:byId('prod-price').value.trim(),description:byId('prod-desc').value.trim(),image:file?await portrait(file):''});
-        form.reset();closeModal('new-product-modal');await loadStore();showToast('Produk sudah tayang.');
-      }catch(err){showToast(err.message?.includes('Slot full')?'Slot penuh. Hapus produk atau sewa slot tambahan.':'Produk belum tersimpan. Cek data dan jaringan.');}
-      finally{btn.disabled=false;}
+        await shop('publish',payload);
+        form.reset();closeModal('new-product-modal');void prepareProductPhoto(true);
+        await loadStore();showToast('Produk sudah tayang.');
+      }catch(err){
+        const msg=String(err.message||'');
+        status.textContent=/Slot full/.test(msg)?'Kuota penuh. Periksa produk di Etalase atau sewa tambahan.':
+          /Inactive|JWT|Login/.test(msg)?'Sesi sudah berakhir. Masuk kembali di Privasi.':
+          /image/.test(msg)?'Foto ditolak. Coba pilih foto lain atau hapus foto.':
+          /23514/.test(err.code)?'Periksa panjang nama produk, harga dan deskripsi.':
+          'Belum ada konfirmasi dari server. Periksa Etalase sebelum mencoba lagi. '+(err.code||'');
+      }finally{btn.disabled=pick.disabled=byId('prod-clear').disabled=false;}
     }
     function renderEtalase(){
       const v=shopView,box=byId('etalase-list');if(!v)return;
       box.replaceChildren();
       byId('my-ad-slots').textContent=v.products.filter(p=>p.mine&&p.live).length+' / '+v.slots+' slot terpakai';
+      if(!v.admin&&v.orders.some(o=>o.status==='Menunggu'&&!o.has_proof)){
+        shopText(box,'Pesanan sewa sebelumnya belum memiliki struk. Tidak perlu transfer ulang.','text-xs text-amber-200');
+        actionButton(box,'Lengkapi bukti transfer',openAdRentModal);
+      }
+      if(v.products.filter(p=>p.mine&&p.live).length===0)shopText(box,'Slot gratis tersedia. Pilih + Jual tanpa menunggu persetujuan sewa.','text-xs text-emerald-300');
       if(!v.products.length)shopText(box,'Belum ada produk. Tekan + Jual untuk mulai.');
       for(const p of v.products){
         const card=document.createElement('article');card.className='p-4 bg-slate-900 rounded-2xl space-y-2 [overflow-wrap:anywhere]';box.append(card);
