@@ -83,7 +83,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v21.8</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v21.9</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -250,6 +250,7 @@
           <button id="leave-account" hidden onclick="leaveAccount()" class="text-xs text-amber-300">Keluar dari akun</button>
         </div>
 
+        <button hidden type="button" id="storage-note" onclick="saveState()" aria-live="polite"></button>
         <details id="security-faq" class="rounded-2xl p-4 bg-slate-900 border border-slate-700 text-xs space-y-3 leading-relaxed">
           <summary class="font-bold text-emerald-300 cursor-pointer py-1">Informasi aplikasi · FAQ keamanan data</summary>
           <p><b>Data apa yang dipakai?</b><br>Email untuk verifikasi dan pemulihan. PIN publik, nama dan foto untuk mengenali akun. Pesan, lampiran, keanggotaan grup dan pesanan disimpan agar layanan berfungsi. PingMe menggunakan Vercel untuk aplikasi web dan Supabase untuk akun dan penyimpanan.</p>
@@ -826,9 +827,17 @@
       if (active.error) throw active.error;
       if (!active.data) throw Error('TransferRequired');
       const key = 'pingme_verified_' + user.id;
-      const saved = JSON.parse(localStorage.getItem(key) || '{}');
+      const priorRecord=JSON.parse(localStorage.getItem(key)||'{}');
+      const marked=priorRecord.historyStore===1;
+      let saved=priorRecord;
+      if(marked){
+        try{
+          saved=JSON.parse(await dbHistory(key));
+          if(!saved||saved.myPin!==pin)throw Error('Invalid record');
+        }catch(_){throw Error('HistoryUnavailable');}
+      }
       if (saved.myPin && saved.myPin !== pin) throw Error('PIN mismatch');
-      account = {pin, number, key, uid:user.id};
+      account = {pin, number, key, uid:user.id,large:marked,marked};
       window.state = {...structuredClone(defaults), ...saved, myPin:pin, activeChatId:null, activeIsGroup:false, replyTo:null};
       seenIds.clear();
       api.auth.onAuthStateChange((event, session) => {
@@ -942,14 +951,85 @@
     if (needsPin) window.state.myPin = legacyPin || generatePermanentPin();
     if ((!prior.myPin || needsPin) && !localStorage.getItem('pingme_verified_mode')) saveState();
 
-    function saveState() {
-      try {
-        localStorage.setItem(account?.key || 'pingme_state_v1', JSON.stringify(window.state));
-      } catch (_) {
-        showToast('Penyimpanan gagal. PIN atau perubahan mungkin hilang saat halaman dimuat ulang.');
-      }
+    // Retain the old record until the larger per-account copy commits.
+    var historyHandle,historyWrite,storageProblem;
+    function openHistory(){
+      if(!historyHandle)historyHandle=new Promise((resolve,reject)=>{
+        const r=indexedDB.open('pingme-history',1);
+        r.onupgradeneeded=()=>r.result.createObjectStore('accounts');
+        r.onsuccess=()=>{
+          const db=r.result;
+          db.onversionchange=()=>{db.close();historyHandle=null;};
+          db.onclose=()=>{historyHandle=null;};
+          resolve(db);
+        };
+        r.onerror=()=>reject(r.error);
+        r.onblocked=()=>reject(Error('Blocked'));
+      }).catch(e=>{historyHandle=null;throw e;});
+      return historyHandle;
     }
-
+    async function dbHistory(key,raw){
+      const db=await openHistory();
+      return new Promise((resolve,reject)=>{
+        const tx=db.transaction('accounts',raw===undefined?'readonly':'readwrite');
+        const store=tx.objectStore('accounts');
+        const req=raw===undefined?store.get(key):store.put(raw,key);
+        tx.oncomplete=()=>resolve(req.result);
+        tx.onabort=()=>reject(tx.error||Error('Write failed'));
+      });
+    }
+    function storageNote(error,bytes){
+      const el=document.getElementById('storage-note');
+      if(!el)return;
+      const size=bytes?' · '+Math.ceil(bytes/1024)+' KB':'';
+      el.textContent=error?'Perubahan belum tersimpan di HP. '+(error.name==='QuotaExceededError'?'Ruang penyimpanan penuh. ':error.name==='SecurityError'?'Akses penyimpanan ditolak. ':'')+'Jangan hapus data situs. Ketuk untuk mencoba lagi.':'Data lokal tersimpan · '+(account?.large?'IndexedDB':'Browser')+size;
+      el.className='text-xs text-left rounded-xl p-3 '+(error?'text-amber-200 bg-amber-950':'text-emerald-300 bg-slate-950');
+      el.hidden=false;
+    }
+    function saveState(){
+      const owner=account,key=owner?.key||'pingme_state_v1';
+      let raw;
+      try{
+        raw=JSON.stringify(window.state);
+        if(!owner||(!owner.large&&raw.length<300000)){
+          localStorage.setItem(key,raw);
+          if(owner){storageProblem=false;storageNote(null,typeof Blob==='undefined'?0:new Blob([raw]).size);}
+          return true;
+        }
+      }catch(e){
+        if(!owner||!raw){
+          storageProblem=true;storageNote(e);
+          showToast('Perubahan belum tersimpan di perangkat. Jangan tutup halaman.');return false;
+        }
+      }
+      owner.large=true;
+      const previous=historyWrite;
+      const persist=async()=>{
+        try{
+          await dbHistory(key,raw);
+          if(!owner.marked){
+            localStorage.setItem(key,JSON.stringify({myPin:owner.pin,historyStore:1}));
+            owner.marked=true;
+          }
+          storageProblem=false;storageNote(null,new Blob([raw]).size);
+          return true;
+        }catch(e){
+          if(!owner.marked){
+            try{
+              localStorage.setItem(key,raw);
+              storageProblem=false;storageNote(null,new Blob([raw]).size);
+              return true;
+            }catch(_){}
+          }
+          if(!storageProblem)showToast('Belum tersimpan di HP. Jangan tutup halaman. Buka Privasi untuk mencoba lagi.');
+          storageProblem=true;storageNote(e);return false;
+        }
+      };
+      const write=previous?previous.then(persist,persist):persist();
+      historyWrite=write;
+      write.then(()=>{if(historyWrite===write)historyWrite=null;});
+      return write;
+    }
     function showToast(msg) {
       const t = document.getElementById('toast-box');
       if (!t) return;
@@ -2669,6 +2749,9 @@
         if (call === c) $call('call-play').hidden = true;
       } catch (_) { if (call === c) $call('call-play').hidden = false; }
     }
+    window.addEventListener('beforeunload',e=>{
+      if(historyWrite||storageProblem){e.preventDefault();e.returnValue='';}
+    });
     window.addEventListener('pagehide',rejectOrEndCall);
     window.addEventListener('storage', event => {
       if (event.key === 'pingme_verified_mode') location.reload();
@@ -2998,14 +3081,14 @@
 
     function deleteVault(i) { state.vault.splice(i, 1); saveState(); renderVault(); }
 
-    function saveMyProfile() {
+    async function saveMyProfile() {
       const n = document.getElementById('profile-name-input').value.trim();
       const b = document.getElementById('profile-bio-input').value.trim();
       if (n) state.myName = n;
       if (b) state.myBio = b;
-      saveState();
+      const ok=await saveState();
       renderHeader();
-      showToast('Profil disimpan!');
+      if(ok)showToast('Profil disimpan!');
     }
 
 
@@ -3208,6 +3291,10 @@
           shell.replaceChildren(panel);
           panel.classList.add('m-4');
           document.getElementById('leave-account').hidden = false;
+          if(error.message==='HistoryUnavailable'){
+            byId('account-status').textContent='Riwayat di HP belum dapat dibuka. Jangan hapus data situs. Coba buka kembali setelah memeriksa ruang penyimpanan.';
+            actionButton(panel,'Coba lagi',()=>location.reload());return;
+          }
           if (error.message==='TransferRequired') {
             const form=document.getElementById('account-form');
             const user=(await client().auth.getUser()).data.user;
@@ -3266,6 +3353,7 @@
         status.scrollIntoView({block:'center'});
       }
       if(account){
+        void saveState();
         void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},20000);
         const refresh=()=>refreshGroups();
         window.addEventListener('online',refresh);
