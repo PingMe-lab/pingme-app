@@ -13,7 +13,7 @@ const html=fs.readFileSync('index.html','utf8')
 assert(!html.includes('.supabase.co') && process.env.LOCAL_ANON)
 const sdk=fs.readFileSync('node_modules/@supabase/supabase-js/dist/umd/supabase.js','utf8')
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-async function confirm(email){
+async function confirm(email,recovery=false){
   const inbox='http://127.0.0.1:54324/api/v1/'
   for(let i=0;i<30;i++){
     const res=await fetch(inbox+'messages')
@@ -26,7 +26,7 @@ async function confirm(email){
       const [entry]=await (await fetch(mailbox)).json()
       if(entry)body=(await (await fetch(mailbox+'/'+entry.id)).json()).body.html
     }
-    if(!body){await wait(500);continue}
+    if(!body||(recovery&&!body.includes('recovery'))){await wait(500);continue}
     const match=body.match(/href="([^"]*\/verify\?[^"]+)"/)
     if(!match)throw Error('No confirmation link in local mail')
     const link=new URL(match[1].replaceAll('&amp;','&'))
@@ -470,7 +470,7 @@ async function main(){
     await A.context().setOffline(false)
     await B.waitForFunction(()=>currentChat().messages.some(m=>m.text==='Kedua offline'))
     assert.equal(await B.evaluate(()=>currentChat().messages.filter(m=>m.text==='Sesudah edit').length),1)
-    await A.locator('#chat-messages').getByText('Sesudah edit',{exact:true}).click()
+    await A.locator('#chat-messages').getByText(/^Sesudah edit/).click()
     A.once('dialog',d=>d.accept('Edit terkirim'))
     await A.locator('#action-list').getByText('Edit',{exact:true}).click()
     await B.waitForFunction(()=>currentChat().messages.some(m=>m.text==='Edit terkirim'))
@@ -560,7 +560,7 @@ async function main(){
     await A.locator('#action-list').getByText('Kirim tautan pemulihan').click()
     await A.locator('#action-list').getByText(/Permintaan pengiriman diterima/).waitFor()
     await A.waitForFunction(async()=>!(await helpAdmin('count')))
-    const back=await confirm('bob@example.com')
+    const back=await confirm('bob@example.com',true)
     const reset=await buyer.context().newPage()
     await reset.goto(back)
     const change=reset.locator('#change-secret')
