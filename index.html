@@ -246,7 +246,7 @@
               <input type="email" required autocomplete="email" name="address" aria-label="Email pemulihan" placeholder="Email terdaftar" class="w-full rounded-xl bg-slate-950 p-3">
               <button class="rounded-xl bg-emerald-400 text-slate-950 p-3 font-bold w-full">Kirim tautan pemulihan</button>
               <button type="button" id="support-link" onclick="askHelp(true)" class="w-full p-3 bg-slate-800 rounded-xl font-bold text-emerald-300">Hubungi Admin PingMe</button>
-              <p class="text-xs text-slate-400">Kirim tautan untuk memulihkan sendiri. Jika kesulitan, pilih Hubungi Admin PingMe. Email dan PIN (jika ada) akan terlihat di Pusat Admin selama 24 jam, termasuk bila pendaftaran belum selesai.</p>
+              <p class="text-xs text-slate-400">Pilih Kirim tautan untuk memulihkan sendiri. Jika kesulitan, pilih Hubungi Admin PingMe. Email dan PIN (jika ada) akan terlihat di Pusat Admin selama 24 jam, termasuk bila pendaftaran belum selesai.</p>
               <p role="status" class="text-xs text-amber-200"></p>
             </form>
           </details>
@@ -809,14 +809,14 @@
     const resetMail=email=>client().auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'});
     async function askHelp(admin){
       const form=byId('reset-request'),note=form.querySelector('[role=status]');
-      if(form.dataset.busy||!form.reportValidity())return;
+      if(form.dataset.busy||!form.reportValidity()||(!admin&&form.querySelector('button').disabled))return;
       form.dataset.busy='1';note.textContent='Memproses…';
       try{
         const address=form.elements.address.value.trim();
         const r=admin?await client().rpc('pingme_contact_admin',{address}):await resetMail(address);
         if(r.error)throw r.error;
         note.textContent=admin?'Permintaan bantuan diterima. Admin dapat memeriksa pendaftaran dan mengirim tautan ke email terdaftar.':'Jika terdaftar, periksa email dan folder Spam. Gunakan tautan terbaru.';
-              cooldown(admin?byId('support-link'):form.querySelector('button'));
+        cooldown(admin?byId('support-link'):form.querySelector('button'));
       }catch(err){note.textContent=mailError(err)||'Belum diproses. Periksa email dan koneksi, lalu coba lagi.';}
       finally{delete form.dataset.busy;}
     }

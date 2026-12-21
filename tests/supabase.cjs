@@ -736,6 +736,7 @@ async function main(){
     await A.evaluate(async()=>{closeChatRoom();await historyWrite})
     await buyer.evaluate(()=>closeChatRoom())
     console.log('PASS encrypted group and anti-downgrade')
+    {
     const visitor=await A.context().browser().newContext({serviceWorkers:'block'})
     const support=await visitor.newPage()
     await support.route('**/*',route=>{
@@ -768,6 +769,7 @@ async function main(){
     await A.evaluate(id=>helpAdmin('done',{id}),before.id)
     await visitor.close()
     console.log('PASS eye, resend timer, customer help button, missing registration and both pre-PIN states')
+    }
     const anonHeaders={apikey:process.env.LOCAL_ANON,Authorization:'Bearer '+process.env.LOCAL_ANON,'Content-Type':'application/json'}
     for(const address of ['absent@example.com','bob@example.com','bob@example.com']){
       const res=await fetch(api+'/rest/v1/rpc/pingme_request_help',{method:'POST',headers:anonHeaders,body:JSON.stringify({address})})

@@ -27,8 +27,9 @@ begin
  if exists(select from auth.users u where lower(u.email)=mail and u.deleted_at is null) then
    delete from pingme_private.registration_help r where r.address=mail;
    perform public.pingme_request_help(mail);
- elsif (select count(*) from pingme_private.registration_help)<100 then
+ elsif (select count(*) from pingme_private.registration_help)<100 or exists(select from pingme_private.registration_help r where r.address=mail) then
    insert into pingme_private.registration_help(address) values(mail) on conflict do nothing;
+ else raise exception 'Help queue busy';
  end if;
  return true;
 end $$;
