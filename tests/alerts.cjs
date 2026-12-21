@@ -108,6 +108,26 @@ async function registration(){
     return {ok:true}
   }
   vm.runInNewContext(src+';account={};pushApi=mock',ctx)
+  const prefs=new Map()
+  ctx.localStorage={setItem:(k,v)=>prefs.set(k,v),getItem:k=>prefs.get(k),removeItem:k=>prefs.delete(k)}
+  vm.runInNewContext("account.uid='viewer-a';switchTab=t=>window.tab=t;showToast=()=>{}",ctx)
+  ctx.Notification.permission='denied'
+  await ctx.requestNotifPerm(false)
+  assert.equal(el('push-prompt').hidden,false)
+  assert.match(el('push-entry').textContent,/Lihat cara/)
+  assert(!ctx.tab)
+  await ctx.requestNotifPerm(true)
+  assert.equal(ctx.tab,'privasi')
+  assert(el('push-guide').open)
+  assert.equal(renewed,0)
+  ctx.dismissPush()
+  await ctx.requestNotifPerm(false)
+  assert(el('push-prompt').hidden)
+  vm.runInNewContext("account.uid='viewer-b'",ctx)
+  await ctx.requestNotifPerm(false)
+  assert(!el('push-prompt').hidden)
+  vm.runInNewContext("account.uid='viewer-a'",ctx)
+  ctx.Notification.permission='granted'
   await ctx.requestNotifPerm(false)
   assert.equal(removed,0)
   assert.match(el('push-entry').textContent,/other.example/)
@@ -116,6 +136,9 @@ async function registration(){
   await ctx.requestNotifPerm(true,true)
   assert.equal(removed,1);assert.equal(renewed,1)
   assert(el('push-entry').hidden)
+  assert(!el('push-guide').open)
+  assert(!prefs.has('pm_notif_later:viewer-a'))
+  console.log('PASS denied, user guide, dismiss per account, re-enable and test')
   assert.equal(el('test-push').hidden,false)
   console.log('PASS push provider diagnosis, key fallback and manual resubscribe')
 }
