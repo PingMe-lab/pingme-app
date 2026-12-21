@@ -808,17 +808,17 @@
       e.preventDefault();
       const form = e.currentTarget, status = document.getElementById('account-status');
       if (form.dataset.busy) return;
+      if(e.submitter?.value==='signup'){
+        if(localStorage.getItem(bindingKey)){
+          status.textContent='Browser ini sudah memiliki akun. Gunakan email semula.';return;
+        }
+        if(!confirm('Sudah punya PIN di HP ini? Pilih Batal dan masuk dengan email lama. Pilih OK hanya jika ini akun pertama di HP ini.')){
+          status.textContent='Masuk dengan email lama agar PIN tetap sama.';return;
+        }
+      }
       form.dataset.busy = 'yes';
       status.textContent = 'Memeriksa akun…';
       try {
-        if(e.submitter?.value==='signup'){
-          if(localStorage.getItem(bindingKey)){
-            status.textContent='Browser ini sudah memiliki akun. Gunakan email semula.';return;
-          }
-          if(!confirm('Sudah punya PIN di HP ini? Pilih Batal dan masuk dengan email lama. Pilih OK hanya jika ini akun pertama di HP ini.')){
-            status.textContent='Masuk dengan email lama agar PIN tetap sama.';return;
-          }
-        }
         const credentials = {email: form.elements.email.value.trim(), password: form.elements.password.value};
         const auth = client().auth;
         const result = e.submitter?.value === 'signup'
