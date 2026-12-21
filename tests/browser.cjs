@@ -4,6 +4,7 @@ const { chromium } = require('playwright-core')
 const fs = require('node:fs')
 const assert = require('node:assert/strict')
 const html = fs.readFileSync('index.html','utf8')
+const bundle22=require('../build.cjs')()
 const messages = [], errors = []
 const alice = 'PM-111111111111', bob = 'PM-222222222222'
 async function device(browser,pin) {
@@ -12,6 +13,7 @@ async function device(browser,pin) {
     const req = route.request()
     const u = new URL(req.url())
     if (u.href === 'https://pingme.test/') return route.fulfill({contentType:'text/html',body:html})
+    if(u.pathname==='/secure.js')return route.fulfill({contentType:'text/javascript',body:bundle22})
     if(u.pathname.endsWith('/jsQR.js')) return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('node_modules/jsqr/dist/jsQR.js')})
     if(u.pathname.endsWith('/qrcode.js')) return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('node_modules/qrcodejs/qrcode.js')})
     if (req.resourceType()==='script') return route.fulfill({contentType:'text/javascript',body:''})
@@ -33,6 +35,7 @@ async function device(browser,pin) {
     const user={id:pin,email_confirmed_at:'2026-01-01'}
     window.supabase={createClient:()=>({
       rpc:async(name,args)=> {
+        if(name==='pingme_secure')return {data:{target:[pin,args.data.peer].sort().join(':'),members:[pin,args.data.peer],keys:{},locked:false}}
         if(name!=='pingme_contact') return {data:true}
         const n=args.code.startsWith('PM-')?args.code.slice(3,9):args.code
         return {data:{pin:'PM-'+n+n,contact_pin:n}}

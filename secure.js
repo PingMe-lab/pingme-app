@@ -1,0 +1,126 @@
+// Standard JOSE General JWE for multiple recipients, signed inside with ES256.
+// Public identities are immutable. Each installation imports non-exportable private keys.
+import {GeneralEncrypt,generalDecrypt,CompactSign,compactVerify,CompactEncrypt,compactDecrypt,base64url} from 'jose'
+const utf=new TextEncoder(), decoder=new TextDecoder(), enc=base64url.encode,dec=base64url.decode
+const pack=v=>utf.encode(JSON.stringify(v)),unpack=b=>JSON.parse(decoder.decode(b))
+const rand=n=>crypto.getRandomValues(new Uint8Array(n))
+const alg=name=>({name,namedCurve:'P-256'})
+const api=(op,data={})=>rpcValue('pingme_secure',op,data)
+const keyId=()=> 'device22:'+account.uid
+const fp=async key=>enc(new Uint8Array(await crypto.subtle.digest('SHA-256',pack([key.ex,key.sig]))))
+const target=(peer,room)=>room||[state.myPin,peer].sort().join(':')
+const validate=(ok,msg='Kunci atau tanda tangan tidak cocok.')=>{if(!ok)throw Error(msg)}
+let active
+async function load(){
+  if(active?.uid===account.uid)return active
+  active=await dbHistory(keyId())
+  validate(active?.uid===account.uid,'Pulihkan kunci di Privasi sebelum membuka pesan.')
+  return active
+}
+async function prepare(){
+  validate(account&&crypto.subtle)
+  validate(!await api('key'),'Kunci sudah terdaftar. Gunakan cadangan asli.')
+  const secret=rand(32)
+  const raw={pin:state.myPin}
+  for(const [field,name,uses] of [['ex','ECDH',['deriveBits']],['sig','ECDSA',['sign','verify']]]){
+    const pair=await crypto.subtle.generateKey(alg(name),true,uses)
+    raw[field]=await crypto.subtle.exportKey('jwk',pair.privateKey)
+  }
+  const backup=await new CompactEncrypt(pack(raw)).setProtectedHeader({alg:'dir',enc:'A256GCM',typ:'pingme-backup'}).encrypt(secret)
+  return {backup,code:enc(secret)}
+}
+async function restore(backup,code){
+  validate(backup.length<6000&&code.length===43)
+  const raw=unpack((await compactDecrypt(backup,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})).plaintext)
+  validate(raw.pin===state.myPin,'Cadangan ini milik akun lain.')
+  const bundle={},value={uid:account.uid,backup}
+  for(const [field,name,uses] of [['ex','ECDH',['deriveBits']],['sig','ECDSA',['sign']]]){
+    const jwk=raw[field]
+    value[field]=await crypto.subtle.importKey('jwk',jwk,alg(name),false,uses)
+    bundle[field]=enc(Uint8Array.of(4,...dec(jwk.x),...dec(jwk.y)))
+  }
+  const old=await api('key')
+  validate(!old||await fp(old)===await fp(bundle),'Cadangan tidak sesuai dengan kunci terdaftar.')
+  value.bundle=bundle
+  await dbHistory(keyId(),value)
+  await api('register',{bundle})
+  active=value
+  return fp(bundle)
+}
+async function check(pin,key,manual=false){
+  validate(key&&key.ex&&key.sig,'Ada anggota yang belum membuat kunci.')
+  const hash=await fp(key),id='trusted22:'+account.uid+':'+pin
+  const previous=await dbHistory(id)
+  validate(!previous||previous.hash===hash,'Kunci kontak berubah. Pengiriman dihentikan.')
+  if(!previous||manual)await dbHistory(id,{hash,verified:manual})
+  return manual||previous?.verified
+}
+async function verify(raw){
+  const [prefix,pin,hash,extra]=raw.split(':')
+  validate(prefix==='P22QR'&&sixPin.test(pin)&&!extra&&pin!==myNumber())
+  const peer=(await resolveContact(pin)).pin
+  const key=await api('key',{peer})
+  validate(key&&hash===await fp(key),'QR tidak cocok dengan kunci akun.')
+  await check(peer,key,true)
+  return pin
+}
+async function status(item,op='status'){
+  const r=await api(op,item.shared?{room:item.id}:{peer:item.pin})
+  validate(r?.target===target(item.pin,item.shared?item.id:null)&&Array.isArray(r.members))
+  validate(!item.secured||r.locked,'Kunci percakapan tidak dapat diperiksa.')
+  if(r.locked&&!item.secured){item.secured=true;saveState()}
+  return r
+}
+async function seal(item,payload,required=false){
+  const r=await status(item)
+  if(!r.locked){validate(!required);return null}
+  const device=await load()
+  const members=[...r.members].sort()
+  validate(members.includes(state.myPin)&&new Set(members).size===members.length)
+  if(!item.shared)validate(members.length===2&&members.includes(item.pin))
+  else validate(JSON.stringify(members)===JSON.stringify([...item.members].sort()),'Anggota berubah. Sinkronkan grup dahulu.')
+  validate(await fp(r.keys[state.myPin])===await fp(device.bundle))
+  const signed=await new CompactSign(pack({from:state.myPin,to:r.target,members,...payload})).setProtectedHeader({alg:'ES256',typ:'pingme22'}).sign(device.sig)
+  const jwe=new GeneralEncrypt(utf.encode(signed)).setProtectedHeader({enc:'A256GCM',alg:'ECDH-ES+A256KW'})
+  for(const pin of members){
+    const key=r.keys[pin]
+    await check(pin,key)
+    const pub=await crypto.subtle.importKey('raw',dec(key.ex),alg('ECDH'),true,[])
+    jwe.addRecipient(pub).setUnprotectedHeader({kid:pin})
+  }
+  const wire='P22.'+JSON.stringify(await jwe.encrypt())
+  validate(utf.encode(wire).length<=64000,'Pesan terlalu panjang. Kirim lebih singkat.')
+  return wire
+}
+async function read(wire,author,room,id){
+  const device=await load()
+  const jwe=JSON.parse(wire.slice(4))
+  const recipient=jwe.recipients.find(x=>x.header?.kid===state.myPin)
+  validate(recipient)
+  const {plaintext}=await generalDecrypt({...jwe,recipients:[recipient]},device.ex,{keyManagementAlgorithms:['ECDH-ES+A256KW'],contentEncryptionAlgorithms:['A256GCM']})
+  const key=await api('key',{peer:author})
+  await check(author,key)
+  const pub=await crypto.subtle.importKey('raw',dec(key.sig),alg('ECDSA'),true,['verify'])
+  const signed=await compactVerify(decoder.decode(plaintext),pub,{algorithms:['ES256']})
+  const msg=unpack(signed.payload)
+  validate(signed.protectedHeader.typ==='pingme22'&&msg.from===author&&msg.to===target(author,room)&&msg.members.includes(state.myPin)&&typeof msg.text==='string')
+  if(!room)validate(msg.id===id&&!!id)
+  if(room&&msg.edit)validate(msg.edit===id)
+  return msg
+}
+async function protect(file,path){
+  const raw=rand(32),iv=rand(12)
+  const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt'])
+  const bytes=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:utf.encode(path)},key,await file.arrayBuffer()))
+  const info={key:enc(raw),iv:enc(iv),tag:enc(bytes.slice(-16)),type:file.type}
+  return {info,blob:new Blob([bytes.subarray(0,-16)],{type:'application/octet-stream'})}
+}
+async function reveal(blob,path,info){
+  if(!info)return blob
+  const key=await crypto.subtle.importKey('raw',dec(info.key),'AES-GCM',false,['decrypt'])
+  const bytes=await new Blob([blob,dec(info.tag)]).arrayBuffer()
+  const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:dec(info.iv),additionalData:utf.encode(path)},key,bytes)
+  const type=/^(image\/(png|jpeg|webp|gif|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|application\/pdf)$/i.test(info.type)?info.type:'application/octet-stream'
+  return new Blob([clear],{type})
+}
+window.P22={prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}

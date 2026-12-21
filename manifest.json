@@ -2,7 +2,7 @@
   "id": "/?source=pwa",
   "name": "PingMe — Komunikasi Berbasis PIN Tanpa Nomor HP",
   "short_name": "PingMe",
-  "description": "Aplikasi komunikasi terenkripsi berbasis PIN tanpa nomor HP, lengkap dengan Etalase, Kanal Anonim, Brankas, dan AI PingMe.",
+  "description": "Komunikasi berbasis PIN dengan enkripsi opsional untuk obrolan pribadi dan grup.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -25,3 +25,4 @@
     }
   ]
 }
+

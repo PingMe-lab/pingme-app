@@ -11,6 +11,7 @@ const html=fs.readFileSync('index.html','utf8')
   .replace(/const SB_KEY = '[^']+'/, "const SB_KEY = '"+process.env.LOCAL_ANON+"'")
   .replace('</head>','<style>.hidden{display:none!important}</style></head>')
 assert(!html.includes('.supabase.co') && process.env.LOCAL_ANON)
+const bundle22=require('../build.cjs')()
 const sdk=fs.readFileSync('node_modules/@supabase/supabase-js/dist/umd/supabase.js','utf8')
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function confirm(email,recovery=false){
@@ -44,7 +45,7 @@ async function device(browser,email,signup,scanned){
   await ctx.route('**/*',async route=>{
     const url=new URL(route.request().url())
     if(url.href===site || url.origin===api)return route.continue()
-    if(route.request().resourceType()==='script')return route.fulfill({contentType:'text/javascript',body:url.href.includes('supabase-js')?sdk:''})
+    if(route.request().resourceType()==='script')return route.fulfill({contentType:'text/javascript',body:url.pathname==='/supabase.js'?sdk:url.pathname==='/secure.js'?bundle22:''})
     return route.abort()
   })
   await ctx.addInitScript(()=>{
@@ -567,6 +568,63 @@ async function main(){
     assert.equal(await A.evaluate(()=>state.myBio),'Profil uji penyimpanan')
     await A.evaluate(async()=>{state.vault.pop();await saveState()})
     console.log('PASS IndexedDB profile, notes and pending message after reload')
+    const setup=async p=>p.evaluate(async()=>{
+      const {backup,code}=await P22.prepare()
+      let rejected=false
+      try{await P22.restore(backup,'0'.repeat(43))}catch{rejected=true}
+      if(!rejected)throw Error('Wrong recovery accepted')
+      await P22.restore(backup,code)
+      const stored=await P22.load()
+      if(stored.ex.extractable||stored.sig.extractable)throw Error('Extractable live key')
+      return {backup,code,pin:state.myPin,qr:'P22QR:'+myNumber()+':'+await P22.fp(stored.bundle)}
+    })
+    const k1=await setup(A)
+    await assert.rejects(A.evaluate(()=>P22.status(state.contacts[0],'lock')))
+    const k2=await setup(buyer)
+    await assert.rejects(A.evaluate(s=>P22.verify(s+'X'),k2.qr))
+    await A.evaluate(s=>P22.verify(s),k2.qr)
+    await buyer.evaluate(s=>P22.verify(s),k1.qr)
+    await assert.rejects(A.evaluate(({backup,code})=>P22.restore(backup,code),k2))
+    await A.evaluate(async pin=>{
+      openChatRoom(pin,false)
+      await P22.status(currentChat(),'lock')
+      await sendTextMessage(null,false,'Uji privat 22')
+      if(!currentChat().messages.at(-1).encrypted)throw Error('Not sealed '+currentChat().messages.at(-1).status)
+    },k2.pin)
+    await buyer.evaluate(pin=>{closeModal('pretty-modal');switchTab('chats');openChatRoom(pin,false)},k1.pin)
+    await buyer.waitForFunction(()=>currentChat().messages.some(m=>m.encrypted&&m.text==='Uji privat 22'))
+    assert.equal(await A.evaluate(()=>cloudSendRow(currentChat().pin,'Plaintext blocked',false,'')),false)
+    const proof22=await buyer.evaluate(async()=>{
+      const m=currentChat().messages.find(m=>m.text==='Uji privat 22')
+      const [r]=await inboxRows(state.myPin,'id=eq.'+m.cloudId)
+      return r.text.startsWith('P22.')&&!r.text.includes(m.text)&&r.extra_html===null
+    })
+    assert(proof22)
+    await A.evaluate(()=>mutateMessage(currentChat(),currentChat().messages.at(-1),'edit','Revisi 22'))
+    await buyer.waitForFunction(()=>currentChat().messages.some(m=>m.encrypted&&m.text==='Revisi 22'))
+    console.log('PASS private JWE, QR, recovery key validation, encrypted edit and no plaintext fallback')
+    await A.evaluate(()=>sendAttachment(new File(['Isi dokumen 22'],'uji22.txt',{type:'text/plain'}),'file','Dokumen 22'))
+    await buyer.waitForFunction(()=>currentChat().messages.some(m=>m.encrypted&&m.cryptoFile&&m.text==='Dokumen 22'))
+    assert(await buyer.evaluate(async()=>{
+      const m=currentChat().messages.find(m=>m.text==='Dokumen 22')
+      const {data}=await client().storage.from(fileBucket).download(m.filePath)
+      return !((await data.text()).includes('Isi dokumen 22'))&&(await (await P22.reveal(data,m.filePath,m.cryptoFile)).text())==='Isi dokumen 22'
+    }))
+    console.log('PASS private encrypted file storage and recovery')
+    const group22=await A.evaluate(async pin=>{
+      const id=await chatOp('create',{text:'Grup aman',members:[pin,state.myPin]})
+      await syncRooms()
+      const g=state.groups.find(x=>x.id===id)
+      await P22.status(g,'lock')
+      await changeGroup(g,'post',{text:'Teks grup 22',quote:'Balasan 22'})
+      return id
+    },k2.pin)
+    await buyer.evaluate(()=>syncRooms())
+    assert(await buyer.evaluate(id=>state.groups.find(g=>g.id===id)?.messages.some(m=>m.encrypted&&m.text==='Teks grup 22'&&m.replyText==='Balasan 22'),group22))
+    await assert.rejects(buyer.evaluate(room=>chatOp('post',{room,text:'Test plaintext'}),group22))
+    await A.evaluate(async()=>{closeChatRoom();await historyWrite})
+    await buyer.evaluate(()=>closeChatRoom())
+    console.log('PASS encrypted group and anti-downgrade')
     const anonHeaders={apikey:process.env.LOCAL_ANON,Authorization:'Bearer '+process.env.LOCAL_ANON,'Content-Type':'application/json'}
     for(const address of ['absent@example.com','bob@example.com','bob@example.com']){
       const res=await fetch(api+'/rest/v1/rpc/pingme_request_help',{method:'POST',headers:anonHeaders,body:JSON.stringify({address})})
