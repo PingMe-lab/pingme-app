@@ -106,7 +106,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.7</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.8</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -595,6 +595,16 @@
   </div>
 
   <!-- CALL & VIDEO CALL -->
+  <section id="conference" class="hidden fixed inset-0 z-50 bg-slate-950 flex-col text-center p-4 gap-3">
+    <header class="pt-3"><h2 id="conference-title" class="font-bold text-xl truncate"></h2><p id="conference-status" class="text-sm text-emerald-300"></p></header>
+    <div id="conference-grid" class="flex-1 overflow-auto grid grid-cols-2 gap-2 content-center"></div>
+    <div class="flex justify-center flex-wrap gap-2 pb-4 text-xs font-bold">
+      <button hidden id="conference-play" class="p-3 rounded-xl bg-emerald-700" onclick="groupPlay()">Putar suara</button>
+      <button id="conference-mic" class="p-3 rounded-xl bg-slate-800" onclick="groupToggle(false)">Matikan mikrofon</button>
+      <button id="conference-camera" class="p-3 rounded-xl bg-slate-800" onclick="groupToggle(true)">Matikan kamera</button>
+      <button id="conference-leave" class="p-3 rounded-xl bg-rose-600" onclick="rejectOrEndCall()">Keluar</button>
+    </div>
+  </section>
   <div id="call-modal" class="hidden fixed inset-0 bg-slate-950/95 z-50 flex-col justify-between p-6 text-center">
     <div class="space-y-1 pt-4">
       <div id="call-mode-badge" class="text-[11px] font-bold text-emerald-400 uppercase tracking-widest">Panggilan suara</div>
@@ -3199,7 +3209,7 @@
       const headers=await sessionHeaders();
       const r=await fetch('/api/ring',{method:'POST',keepalive:true,signal:AbortSignal.timeout(15000),
         headers:{'Content-Type':'application/json',Authorization:headers.Authorization},body:JSON.stringify(body)});
-      if(!r.ok)throw Error('Push not enabled');
+      if(!r.ok)throw Object.assign(Error('Push not enabled'),{status:r.status});
       return r.json();
     }
     function pushStatus(msg,ready=false){
@@ -3210,34 +3220,79 @@
       byId('notification-choice').textContent=ready?'Periksa lagi':'Aktifkan';
       byId('test-push').hidden=!ready;
     }
+    let pushReady,preparedKey,preparedSub,retryAt=0,retryIndex=0,warming;
+    function limitPush(p,ms=12000){
+      let timer;
+      return Promise.race([p,new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('Timeout')),ms))]).finally(()=>clearTimeout(timer));
+    }
+    async function preparePush(){
+      if(warming)return warming;
+      warming=(async()=>{
+        const reg=await limitPush(navigator.serviceWorker.register('./sw.js'));
+        const ready=reg.active?reg:await limitPush(navigator.serviceWorker.ready);
+        if(!ready.pushManager)throw Error('Unsupported');
+        const {key}=await pushApi({op:'key'});
+        const raw=key.replace(/-/g,'+').replace(/_/g,'/');
+        const data=Uint8Array.from(atob(raw.padEnd(Math.ceil(raw.length/4)*4,'=')),c=>c.charCodeAt(0));
+        if(data.length!==65)throw Error('Key');
+        let sub=await limitPush(ready.pushManager.getSubscription());
+        const old=sub?.options?.applicationServerKey;
+        if(sub&&((sub.expirationTime&&sub.expirationTime<=Date.now())||
+           (old&&(old.byteLength!==data.length||new Uint8Array(old).some((v,i)=>v!==data[i]))))){
+          if(!await limitPush(sub.unsubscribe()))throw Error('Expired');
+          sub=null;
+        }
+        pushReady=ready;preparedKey=data;preparedSub=sub;
+      })().finally(()=>warming=null);
+      return warming;
+    }
     async function requestNotifPerm(ask=true){
       if(!account)return showAccountLogin();
       if(registering)return;
       if(!('Notification' in window)||!navigator.serviceWorker||!window.PushManager)
-        return pushStatus('Notifikasi tidak tersedia. Pasang PingMe di layar utama dan buka dari ikon.');
+        return pushStatus('Buka PingMe di Chrome terbaru atau dari ikon yang dipasang lewat Chrome.');
       registering=true;
+      clearTimeout(retryAt);
+      let phase='izin';
       try{
         if(ask&&Notification.permission==='default')await Notification.requestPermission();
-        if(Notification.permission==='denied')return pushStatus('Izinkan notifikasi PingMe di setelan browser dan HP, lalu ketuk untuk mencoba lagi.');
-        if(Notification.permission!=='granted')return pushStatus('Aktifkan panggilan dan pesan saat PingMe tertutup');
-        pushStatus('Memeriksa notifikasi…');
-        const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(reject,10000))]);
-        const {key}=await pushApi({op:'key'});
-        const data=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(88,'=')),c=>c.charCodeAt(0));
-        let sub=await reg.pushManager.getSubscription();
-        const old=sub?.options?.applicationServerKey;
-        if(old&&(old.byteLength!==data.length||new Uint8Array(old).some((v,i)=>v!==data[i]))){
-          await sub.unsubscribe();sub=null;
+        if(Notification.permission==='denied')return pushStatus('Izinkan notifikasi PingMe di setelan situs Chrome dan pengaturan HP. Ketuk untuk memeriksa lagi.');
+        if(Notification.permission!=='granted'){
+          pushStatus('Aktifkan panggilan dan pesan saat PingMe tertutup');
+          void preparePush().catch(()=>{});return;
         }
-        sub??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:data});
-        const result=await pushApi({op:'subscribe',sub});
+        pushStatus('Memeriksa notifikasi…');
+        phase='koneksi';
+        if(!pushReady||!preparedKey||!ask)await preparePush();
+        phase='layanan HP';
+        // Use the tap immediately on retry. Reuse the same valid subscription.
+        const sub=preparedSub??await limitPush(pushReady.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:preparedKey}),20000);
+        preparedSub=sub;
+        phase='server';
+        const result=await pushApi({op:'subscribe',sub:sub.toJSON()});
         if(!result.ok)throw Error();
-        lastRegistration=Date.now();
+        preparedSub=null;
+        lastRegistration=Date.now();retryIndex=0;
         pushStatus('HP terdaftar untuk panggilan dan pesan. Ketuk Tes untuk memeriksa penerimaan.',true);
         updateAppBadgeCount();
         if(ask)showToast('HP terdaftar. Coba Tes notifikasi di Privasi.');
-      }catch(_){lastRegistration=0;pushStatus('Notifikasi belum terdaftar. Periksa internet dan izin, lalu ketuk untuk mencoba lagi.');}
-      finally{registering=false;}
+      }catch(err){
+        lastRegistration=0;
+        const status=err.status;
+        const name=err.name;
+        let hint='Koneksi belum siap. Coba data seluler lalu ketuk lagi.';
+        if(status===401||status===403)hint='Sesi belum terverifikasi. Buka kembali PingMe dari ikon biasa.';
+        else if(status===400||err.message==='Unsupported')hint='Layanan notifikasi browser belum didukung. Gunakan Chrome terbaru.';
+        else if(name==='NotAllowedError')hint='Ketuk lagi. Jika tetap gagal, izinkan notifikasi di pengaturan HP dan Chrome.';
+        else if(phase==='layanan HP')hint='Periksa izin notifikasi dan layanan Google Play. Coba data seluler lalu ketuk lagi.';
+        else if(phase==='server'&&status)hint='Server belum menerima pendaftaran. Ketuk untuk mengulang.';
+        const code=status||(['AbortError','InvalidStateError','NotAllowedError','NotSupportedError','SecurityError'].includes(name)?name:err.message==='Timeout'?'waktu habis':'jaringan');
+        pushStatus('Notifikasi · '+phase+' ('+code+'). '+hint);
+        if(name==='InvalidStateError'){pushReady=null;preparedSub=null;}
+        if(Notification.permission==='granted'&&retryIndex<2&&name!=='NotAllowedError'&&!status){
+          retryAt=setTimeout(()=>{if(account&&!document.hidden)void requestNotifPerm(false)},[8000,30000][retryIndex++]);
+        }
+      }finally{registering=false;}
     }
     async function testPush(button){
       button.disabled=true;
@@ -3252,7 +3307,7 @@
       if(!account||!c.offer)return;
       const records=state.callRecords??=[];
       if(records.some(x=>x.id===c.id))return;
-      records.unshift({id:c.id,peer:c.peer,mode:c.mode,time:c.at||Date.now(),missed,unread:missed});
+      records.unshift({id:c.id,peer:c.peer,groupName:c.group?.name,mode:c.mode,time:c.at||Date.now(),missed,unread:missed});
       records.length=Math.min(records.length,100);
       saveState();updateAppBadgeCount();
       if(missed&&pendingAction?.action==='history'&&pendingAction.id===c.id)openMissed();
@@ -3266,7 +3321,7 @@
         const card=document.createElement('div');
         card.className='rounded-xl bg-slate-900 p-3 space-y-2';
         box.append(card);
-        shopText(card,(c.mode==='video'?'📹 Video · ':'📞 Suara · ')+peerLabel(c.peer),'text-sm font-bold text-white');
+        shopText(card,(c.mode==='video'?'📹 Video · ':'📞 Suara · ')+(c.groupName||peerLabel(c.peer)),'text-sm font-bold text-white');
         shopText(card,new Date(c.time).toLocaleString('id-ID'));
         if(state.contacts.some(x=>x.pin===c.peer))actionButton(card,'Buka obrolan',()=>{closeModal('msg-actions');switchTab('chats');openChatRoom(c.peer,false);});
         c.unread=false;
@@ -3342,7 +3397,8 @@
       for (const id of ['call-local-video','call-remote-video','call-remote-audio']) $call(id).srcObject = null;
       $call('incoming-call-banner').classList.add('hidden');
       closeModal('call-modal');
-      if(inform)void signal(c,'end').then(sent=>{
+      if(c.room)leaveGroupCall(c,inform);
+      else if(inform)void signal(c,'end').then(sent=>{
         if(sent&&missed)return pushApi({op:'missed',peer:c.peer,call:c.id,mode:c.mode});
       }).catch(()=>{});
       if (reason) showToast(reason);
@@ -3367,17 +3423,24 @@
           if (call.id !== sig.id) void signal({peer,id:sig.id,mode:sig.mode},'busy');
           return;
         }
-        const incoming=beginCall(peer,sig.mode,sig.id,sig.description);
+        let incoming;
+        if(sig.description.room){
+          await syncRooms();
+          const group=state.groups.find(x=>x.id===sig.description.room);
+          if(call||!groupValid(group,peer,sig.description.pins))return;
+          incoming=newGroup(group,peer,sig.description.pins,sig.id,sig.mode,sig.description);
+        }else incoming=beginCall(peer,sig.mode,sig.id,sig.description);
         incoming.at=at;
         clearTimeout(incoming.timer);
         incoming.timer=setTimeout(()=>finishCall(incoming,'Panggilan tak terjawab.',true),Math.max(1000,45000-Math.max(0,Date.now()-at)));
-        $call('incoming-call-label').textContent = (sig.mode === 'video' ? 'Video dari ' : 'Suara dari ') + peerLabel(peer);
+        $call('incoming-call-label').textContent = (sig.mode === 'video' ? 'Video dari ' : 'Suara dari ') + (incoming.room?incoming.group.name+' · '+nameOf(incoming.group,peer):peerLabel(peer));
         $call('incoming-call-banner').classList.remove('hidden');
         if(document.visibilityState==='visible')void signal(incoming,'ringing');
         ringPhone(incoming);
         return;
       }
       const c = call;
+      if(c?.room&&c.id===sig.id)return meshSignal(c,peer,sig);
       if (!c || c.id !== sig.id || c.peer !== peer) return;
       if(sig.action==='ringing'&&!c.offer&&c.phase==='waiting'){
         c.ack=true;$call('call-status-text').textContent='Berdering di perangkat penerima…';return;
@@ -3528,7 +3591,242 @@
         finishCall(c,err.name === 'NotAllowedError' ? 'Izinkan mikrofon dan kamera untuk panggilan.' : 'Panggilan gagal. Periksa perangkat dan jaringan.', Boolean(c.offer));
       }
     }
+    // A room call uses one local stream and one connection per accepted member.
+    function groupPick(mode){
+      const g=currentRoom();
+      if(!g?.shared)return showToast('Gunakan grup bersama.');
+      if(!mayPost(g))return showToast('Hanya admin dapat memulai panggilan di grup ini.');
+      const peers=g.members.filter(p=>p!==state.myPin);
+      if(!peers.length)return showToast('Tambahkan anggota grup dahulu.');
+      const box=settingScreen(mode==='video'?'Video grup':'Telepon grup');
+      shopText(box,'Pilih hingga 4 teman. Panggilan berakhir saat pemanggil keluar.');
+      const picks=[];
+      for(const pin of peers){
+        const label=document.createElement('label'),check=document.createElement('input');
+        check.type='checkbox';check.checked=peers.length<=4;
+        label.className='flex items-center gap-3 rounded-xl bg-slate-800 p-3 text-sm';
+        label.append(check,document.createTextNode(nameOf(g,pin)));box.append(label);
+        picks.push({pin,check});
+      }
+      const start=actionButton(box,'Panggil',async()=>{
+        const selected=picks.filter(x=>x.check.checked).map(x=>x.pin);
+        if(call||!selected.length||selected.length>4)return;
+        closeModal('msg-actions');
+        await launchGroup(g.id,mode,selected);
+      });
+      start.id='start-group-call';
+      const update=()=>{
+        const n=picks.filter(x=>x.check.checked).length;
+        for(const {check} of picks)check.disabled=!check.checked&&n>=4;
+        start.disabled=!n;start.textContent=n?'Panggil '+n+' anggota':'Pilih anggota';
+      };
+      for(const {check} of picks)check.onchange=update;
+      update();
+    }
+    function groupValid(g,host,pins){
+      return !!(g?.shared&&(!g.locked||g.admins.includes(host))&&Array.isArray(pins)&&pins.length>=2&&pins.length<=5&&
+        new Set(pins).size===pins.length&&pins.includes(host)&&pins.includes(state.myPin)&&
+        pins.every(p=>verifiedPin.test(p)&&g.members.includes(p)));
+    }
+    const groupSend=(c,peer,action,data)=>signal({peer,mode:c.mode,id:c.id},action,data);
+    function newGroup(g,host,pins,id,mode,offer){
+      const c={room:g.id,group:g,peer:host,host,pins,id,mode,offer,phase:offer?'ringing':'dialing',
+        links:new Map(),tiles:new Map(),joined:new Set([host]),pending:new Set(pins.filter(p=>p!==host)),early:new Map(),left:new Set()};
+      call=c;return c;
+    }
+    async function launchGroup(room,mode,selected){
+      if(call)return;
+      try{await syncRooms()}catch(_){return showToast('Periksa jaringan lalu coba lagi.')}
+      const g=state.groups.find(x=>x.id===room),pins=[state.myPin,...selected];
+      if(call||!groupValid(g,state.myPin,pins))return showToast('Keanggotaan berubah. Pilih ulang anggota.');
+      return enterGroup(newGroup(g,state.myPin,pins,crypto.randomUUID(),mode,null));
+    }
+    function groupTile(c,pin,stream){
+      if(call!==c)return;
+      let tile=c.tiles.get(pin);
+      if(!tile){
+        const box=document.createElement('div'),status=document.createElement('div');
+        box.className='rounded-2xl overflow-hidden bg-slate-800 flex flex-col justify-center min-w-0';
+        const media=document.createElement(c.mode==='video'?'video':'audio');
+        media.autoplay=true;media.playsInline=true;media.muted=pin===state.myPin;
+        media.className='w-full object-cover bg-black';media.style.height=c.mode==='video'?'clamp(84px,18dvh,210px)':'0';
+        const label=document.createElement('div');
+        label.textContent=nameOf(c.group,pin);label.className='font-bold text-sm truncate px-2 pt-2';
+        status.className='text-xs text-emerald-300 pb-2';status.textContent=pin===state.myPin?'Mikrofon aktif':'Memanggil…';
+        box.append(media,label,status);byId('conference-grid').append(box);
+        tile={box,media,status};c.tiles.set(pin,tile);
+      }
+      if(stream){
+        tile.media.srcObject=stream;
+        tile.media.play().catch(()=>{if(call===c)byId('conference-play').hidden=false});
+      }
+      return tile;
+    }
+    function groupStatus(c){
+      if(call!==c)return;
+      const live=[...c.links.values()].filter(l=>l.pc.connectionState==='connected').length;
+      byId('conference-status').textContent=(c.mode==='video'?'Video':'Suara')+' · '+(1+live)+' terhubung'+(c.pending.size?' · '+c.pending.size+' menunggu':'');
+    }
+    async function enterGroup(c){
+      const video=c.mode==='video',me=state.myPin;
+      byId('conference-leave').textContent=c.host===me?'Akhiri semua':'Keluar';
+      c.phase='joining';
+      byId('incoming-call-banner').classList.add('hidden');
+      byId('conference-title').textContent=c.group.name;byId('conference-status').textContent='Menyiapkan perangkat…';
+      byId('conference-camera').hidden=!video;byId('conference-camera').textContent='Matikan kamera';
+      byId('conference-mic').textContent='Matikan mikrofon';byId('conference-play').hidden=true;
+      byId('conference-grid').replaceChildren();openModal('conference');
+      try{
+        const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},
+          video:video?{width:{ideal:480},height:{ideal:360},frameRate:{ideal:15,max:20},facingMode:'user'}:false});
+        if(call!==c){stream.getTracks().forEach(t=>t.stop());return;}
+        c.stream=stream;c.ice=await callNetwork();
+        await syncRooms();
+        if(call!==c)return;
+        if(!groupValid(state.groups.find(g=>g.id===c.room),c.host,c.pins))throw Error();
+        c.phase='live';c.joined.add(me);c.pending.delete(me);
+        for(const p of c.pins)groupTile(c,p,p===me?stream:null);
+        groupStatus(c);
+        if(me===c.host){
+          c.timer=setTimeout(()=>{
+            if(call!==c)return;
+            for(const p of [...c.pending]){endInvite(c,p);dropMember(c,p,'Tidak menjawab');}
+          },45000);
+          await Promise.all([...c.pending].map(async p=>{
+            const ok=await groupSend(c,p,'offer',{type:'offer',room:c.room,pins:c.pins});
+            if(call!==c)return;
+            if(!ok)return dropMember(c,p,'Gagal mengundang');
+            if(c.pending.has(p))void pushApi({op:'ring',call:c.id,mode:c.mode,peer:p,group:true}).catch(()=>{});
+          }));
+        }else{
+          if(!await groupSend(c,c.host,'join'))throw Error();
+        }
+        if(call!==c)return;
+        c.connectTimeout=setTimeout(()=>{
+          if(call===c&&![...c.links.values()].some(l=>l.pc.connectionState==='connected'))finishCall(c,'Tidak ada anggota yang terhubung.',true);
+        },65000);
+      }catch(err){finishCall(c,err.name==='NotAllowedError'?'Izinkan mikrofon dan kamera.':'Gagal bergabung. Periksa izin dan jaringan.',true);}
+    }
+    function endInvite(c,p){
+      void groupSend(c,p,'end').then(ok=>ok&&pushApi({op:'missed',call:c.id,peer:p,mode:c.mode})).catch(()=>{});
+    }
+    function leaveGroupCall(c,inform){
+      clearTimeout(c.connectTimeout);
+      if(inform){
+        if(state.myPin===c.host){
+          for(const p of c.pending)endInvite(c,p);
+          for(const p of c.joined)if(p!==state.myPin)void groupSend(c,p,'end');
+        }else void groupSend(c,c.host,'end');
+      }
+      for(const l of c.links.values()){clearTimeout(l.timer);l.pc.close()}
+      for(const t of c.tiles.values())t.media.srcObject=null;
+      byId('conference-grid').replaceChildren();closeModal('conference');
+    }
+    function groupToggle(video){
+      const c=call;
+      if(!c?.room||!c.stream)return;
+      const track=video?c.stream.getVideoTracks()[0]:c.stream.getAudioTracks()[0];
+      if(!track)return;
+      track.enabled=!track.enabled;
+      byId(video?'conference-camera':'conference-mic').textContent=(track.enabled?'Matikan ':'Aktifkan ')+(video?'kamera':'mikrofon');
+      if(!video)c.tiles.get(state.myPin).status.textContent=track.enabled?'Mikrofon aktif':'Mikrofon mati';
+    }
+    function groupPlay(){
+      byId('conference-play').hidden=true;
+      for(const t of call?.tiles?.values()||[])if(t.media.srcObject)t.media.play().catch(()=>byId('conference-play').hidden=false);
+    }
+    function announce(c){
+      const payload={members:[...c.joined],gone:[...c.left],rev:c.rev=(c.rev||0)+1};
+      for(const p of c.joined)if(p!==c.host)void groupSend(c,p,'members',payload);
+    }
+    function dropMember(c,p,msg){
+      if(call!==c||c.left.has(p))return;
+      if(p===c.host)return finishCall(c,'Panggilan grup berakhir.');
+      c.left.add(p);c.pending.delete(p);c.joined.delete(p);
+      const link=c.links.get(p);
+      if(link){clearTimeout(link.timer);c.links.delete(p);link.pc.close()}
+      const t=c.tiles.get(p);
+      if(t){t.media.srcObject=null;t.status.textContent=msg;}
+      if(c.host===state.myPin){
+        if(!c.pending.size&&c.joined.size<=1)return finishCall(c,'Panggilan grup selesai.');
+        announce(c);
+      }
+      groupStatus(c);
+    }
+    async function meshLink(c,p){
+      if(c.links.has(p)||c.left.has(p)||call!==c)return;
+      const pc=new RTCPeerConnection({iceServers:c.ice}),l={pc,lateIce:[]};
+      c.links.set(p,l);
+      groupTile(c,p).status.textContent='Menghubungkan…';
+      for(const t of c.stream.getTracks())pc.addTrack(t,c.stream);
+      pc.ontrack=e=>{
+        if(call===c&&c.links.has(p)){
+          l.remote??=new MediaStream();l.remote.addTrack(e.track);groupTile(c,p,l.remote);
+        }
+      };
+      pc.onicecandidate=e=>{
+        if(e.candidate&&call===c&&c.links.has(p))void groupSend(c,p,'gice',e.candidate.toJSON());
+      };
+      pc.onconnectionstatechange=()=>{
+        if(call!==c||!c.links.has(p))return;
+        if(pc.connectionState==='connected'){
+          clearTimeout(l.timer);clearTimeout(c.connectTimeout);
+          groupTile(c,p).status.textContent='Terhubung';groupStatus(c);
+        }else if(['failed','disconnected'].includes(pc.connectionState)){
+          groupTile(c,p).status.textContent='Koneksi terputus';groupStatus(c);
+          clearTimeout(l.timer);
+          l.timer=setTimeout(()=>dropMember(c,p,'Terputus'),12000);
+        }
+      };
+      if(state.myPin<p){
+        await pc.setLocalDescription(await pc.createOffer());
+        if(call===c)await groupSend(c,p,'goffer',pc.localDescription);
+      }
+      for(const sig of c.early.get(p)||[])await meshSignal(c,p,sig);
+      c.early.delete(p);
+    }
+    async function meshSignal(c,p,sig){
+      if(!c.pins.includes(p)||p===state.myPin||c.left.has(p)||sig.mode!==c.mode)return;
+      const act=sig.action,d=sig.description,owner=c.host===state.myPin;
+      if(act==='end'||act==='busy'){
+        if(owner||p===c.host)dropMember(c,p,act==='busy'?'Sibuk':'Keluar');
+        return;
+      }
+      if(c.phase!=='live')return;
+      if(act==='ringing'&&owner&&c.pending.has(p)){groupTile(c,p).status.textContent='Berdering…';return;}
+      if(act==='join'&&owner&&c.pending.has(p)){
+        c.pending.delete(p);c.joined.add(p);announce(c);groupStatus(c);
+        return meshLink(c,p);
+      }
+      if(act==='members'&&p===c.host&&!owner){
+        if(!d||!Number.isSafeInteger(d.rev)||d.rev<=(c.rev||0)||!Array.isArray(d.gone)||!Array.isArray(d.members)||
+          !d.members.includes(state.myPin)||!d.members.includes(c.host)||!d.members.every(x=>c.pins.includes(x)))return;
+        c.rev=d.rev;
+        for(const pin of d.gone)if(c.pins.includes(pin)&&pin!==state.myPin)dropMember(c,pin,'Keluar');
+        for(const pin of d.members)if(pin!==state.myPin&&!c.left.has(pin)){
+          c.joined.add(pin);c.pending.delete(pin);await meshLink(c,pin);
+        }
+        groupStatus(c);return;
+      }
+      if(!['goffer','ganswer','gice'].includes(act))return;
+      const l=c.links.get(p);
+      if(!l){
+        const queue=c.early.get(p)||[];
+        if(queue.length<48)queue.push(sig);
+        c.early.set(p,queue);return;
+      }
+      if(act==='gice'){
+        if(typeof d?.candidate!=='string'||d.candidate.length>2048)return;
+        if(l.pc.remoteDescription)await l.pc.addIceCandidate(d).catch(()=>{});
+        else if(l.lateIce.length<40)l.lateIce.push(d);
+      }else if(act==='goffer'&&p<state.myPin&&d?.type==='offer'&&!l.pc.remoteDescription){
+        await applyRemote(l,d);
+        await l.pc.setLocalDescription(await l.pc.createAnswer());
+        await groupSend(c,p,'ganswer',l.pc.localDescription);
+      }else if(act==='ganswer'&&p>state.myPin&&d?.type==='answer'&&!l.pc.remoteDescription)await applyRemote(l,d);
+    }
     function startCall(mode) {
+      if(account&&state.activeIsGroup&&!call)return groupPick(mode);
       if (!account) return showToast('Gunakan akun terverifikasi di Privasi untuk menelepon.');
       if (call || state.activeIsGroup || !verifiedPin.test(state.activeChatId)) return showToast('Pilih satu kontak terverifikasi.');
       return connectCall(beginCall(state.activeChatId,mode,crypto.randomUUID()));
@@ -3537,6 +3835,7 @@
       if (call?.phase !== 'ringing') return;
       recordCall(call,false);
       stopRing(call);call.phase = 'answering';
+      if(call.room){clearTimeout(call.timer);return enterGroup(call);}
       return connectCall(call);
     }
     function toggleMic() {
@@ -3674,6 +3973,9 @@
             if(ix>=0)g.messages[ix]=msg;
             else {g.messages.push(msg);if(!opened&&!msg.mine)g.unread++;}
           }
+        }
+        if(call?.room&&!groupValid(state.groups.find(g=>g.id===call.room),call.host,call.pins)){
+          finishCall(call,'Keanggotaan atau izin grup berubah.',true);
         }
         if(changed){
           saveState();renderChatList();updateAppBadgeCount();
@@ -4258,7 +4560,10 @@
         const pictures=()=>syncPhotos().catch(()=>{});
         pictures();setInterval(pictures,30000);
         const wakePush=()=>{
-          if(document.hidden)return;
+          if(document.hidden){
+            if(window.Notification?.permission==='granted')badgeToWorker({type:'PM_BACKGROUND'});
+            return;
+          }
           markVisibleRead();
           if(Date.now()-lastRegistration>300000||window.Notification?.permission!=='granted')void requestNotifPerm(false);
         };

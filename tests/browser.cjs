@@ -145,6 +145,42 @@ async function main(){
       await B.locator('#call-modal [onclick="rejectOrEndCall()"]').click()
       for(const p of [A,B]) await p.waitForFunction(()=>testPeers.at(-1).connectionState==='closed')
     }
+    const charlie='PM-333333333333',C=await device(browser,charlie)
+    const group={id:'ff226017-9c53-493a-b9e5-aac168ad5cdd',name:'Tiga anggota',members:[alice,bob,charlie],admins:[alice],shared:true,messages:[],rev:1,unread:0}
+    const all=[A,B,C]
+    for(const p of all)await p.evaluate(g=>{
+      if(state.activeChatId)closeChatRoom()
+      state.groups=[g];openChatRoom(g.id,true)
+    },group)
+    assert.equal(await C.evaluate(g=>groupValid(g,g.members[0],[...g.members,'PM-999999999999']),group),false)
+    for(const mode of ['voice','video']){
+      await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
+      await A.locator('#start-group-call').click()
+      await Promise.all([B,C].map(async p=>{
+        await p.locator('#incoming-call-banner button').first().click()
+      }))
+      await Promise.all(all.map(p=>p.waitForFunction(async mode=>{
+        if(!call?.links||call.links.size!==2)return false
+        for(const l of call.links.values()){
+          if(l.pc.connectionState!=='connected')return false
+          const rows=[...(await l.pc.getStats()).values()].filter(s=>s.type==='inbound-rtp')
+          if(!rows.some(s=>s.kind==='audio'&&s.packetsReceived>3))return false
+          if(mode==='video'&&!rows.some(s=>s.kind==='video'&&s.framesDecoded>1))return false
+        }
+        return true
+      },mode,{timeout:40000})))
+      await B.locator('#conference-mic').click()
+      assert.equal(await B.evaluate(()=>call.stream.getAudioTracks()[0].enabled),false)
+      if(mode==='video'){
+        await C.locator('#conference-camera').click()
+        assert.equal(await C.evaluate(()=>call.stream.getVideoTracks()[0].enabled),false)
+      }
+      await C.locator('#conference-leave').click()
+      await B.waitForFunction(()=>call?.links.size===1)
+      await A.locator('#conference-leave').click()
+      for(const p of all)await p.waitForFunction(()=>!call&&testPeers.every(pc=>pc.connectionState==='closed'))
+      console.log('PASS 3-way '+mode+', real inbound RTP on all six links, controls, participant leave and host hangup')
+    }
     assert.deepEqual(errors,[])
   } finally {await browser.close()}
 }

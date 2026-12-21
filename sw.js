@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pingme-pwa-v227';
+const CACHE_NAME = 'pingme-pwa-v228';
 const ASSETS_TO_CACHE=['./','./index.html','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json'];
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -107,7 +107,7 @@ self.addEventListener('push',event=>{
     const tag='call-'+d.id
     if(d.kind==='ring'){
       if(visible||s.calls.includes(d.id)||s.pending['missed-'+d.id])return
-      await notify(d.video?'PingMe · Panggilan video':'PingMe · Panggilan suara',{
+      await notify((d.video?'PingMe · Panggilan video':'PingMe · Panggilan suara')+(d.group?' grup':''),{
         body:'Ketuk untuk membuka panggilan',tag,data:d,renotify:true,
         vibrate:[500,200,500,300,500,200,500],actions:[{action:'accept',title:'Angkat'},{action:'reject',title:'Tolak'}]})
       return
@@ -136,6 +136,12 @@ self.addEventListener('message',event=>{
     }
   })())
   if(m.type==='CALL_DONE')event.waitUntil(closeTag('call-'+m.id))
+  if(m.type==='PM_BACKGROUND')transaction(event,async s=>{
+    if(!s.total||self.navigator.setAppBadge)return
+    const notices=await self.registration.getNotifications()
+    if(notices.some(n=>n.tag.startsWith('pm-')&&n.tag!=='pm-test'))return
+    await notify('PingMe',{body:'Ada pesan atau panggilan yang belum dilihat.',tag:'pm-summary',silent:true,data:{kind:'summary'}})
+  })
   if(m.type!=='PM_BADGE'&&m.type!=='PM_CLEAR')return
   transaction(event,async s=>{
     if(m.type==='PM_CLEAR'){
@@ -146,6 +152,7 @@ self.addEventListener('message',event=>{
     Object.assign(s,{total:m.total,dm:m.dm,groups:m.groups,calls:m.calls})
     for(const [key,d] of Object.entries(s.pending))if(synced(s,d)||Date.now()>d.until+86400000)delete s.pending[key]
     for(const n of await self.registration.getNotifications()){
+      if(n.tag==='pm-summary'&&!m.total)n.close()
       const d=n.data
       if(!d||!synced(s,d))continue
       if(d.kind==='message'&&!m.unreadDM.includes(d.seq)||

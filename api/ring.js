@@ -23,6 +23,16 @@ function unseal(value,key){
 }
 module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store')
+  if(req.method==='GET'&&req.query?.health==='1'){
+    try{
+      const c=JSON.parse(process.env.PINGME_WEBPUSH)
+      const ec=crypto.createECDH('prime256v1')
+      ec.setPrivateKey(Buffer.from(c.privateKey,'base64url'))
+      if(ec.getPublicKey().toString('base64url')!==c.publicKey.replace(/=+$/,'')||
+          Buffer.from(c.seal,'base64url').length!==32)throw Error()
+      return res.json({configured:true})
+    }catch(_){return res.status(503).json({configured:false})}
+  }
   if(req.method!=='POST')return res.status(405).end()
   const authorization=req.headers.authorization||''
   if(!/^Bearer [A-Za-z0-9._-]+$/.test(authorization))return res.status(401).end()
@@ -49,7 +59,7 @@ module.exports=async(req,res)=>{
     const queue=op==='ring'?(result?[result]:[]):(result?.targets||[])
     const ttl=op==='ring'?40:op==='test'?60:3600
     const payload=JSON.stringify({kind:op,id:op==='ring'||op==='missed'?call:undefined,
-      video:mode==='video',seq:result?.seq,room:result?.room,until:Date.now()+ttl*1000})
+      video:mode==='video',group:req.body.group===true,seq:result?.seq,room:result?.room,until:Date.now()+ttl*1000})
     let sent=0
     async function drain(){
       while(queue.length){
