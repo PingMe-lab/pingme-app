@@ -84,7 +84,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.3</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.4</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -232,20 +232,21 @@
           <form id="account-form" method="post" onsubmit="event.preventDefault();accountForm(event)" class="space-y-2">
             <button hidden id="pick-email" type="button" onclick="pickOwnEmail()" class="rounded-xl p-3 w-full bg-emerald-900 text-sm">Pilih email saya dari kontak HP</button>
             <input aria-label="Email" inputmode="email" autocapitalize="none" spellcheck="false" type="email" name="email" autocomplete="email" required placeholder="Email" class="w-full rounded-xl bg-slate-950 p-3 text-sm">
-            <input aria-label="Kata sandi" type="password" name="password" autocomplete="current-password" required minlength="10" placeholder="Kata sandi minimal 10 karakter" class="w-full rounded-xl bg-slate-950 p-3 text-sm">
+            <input aria-label="Kata sandi" type="password" name="password" autocomplete="current-password" required minlength="10" placeholder="Kata sandi minimal 10 karakter" autocapitalize="none" class="w-full rounded-xl bg-slate-950 p-3 text-sm">
             <div class="flex gap-2 text-xs font-bold">
               <button type="submit" value="signin" class="flex-1 rounded-xl p-3 bg-emerald-500 text-slate-950">Masuk</button>
               <button type="submit" value="signup" class="flex-1 rounded-xl p-3 bg-slate-700">Daftar</button>
             </div>
           </form>
+          <button type="button" id="resend-email" onclick="resendSignup()" class="text-sm text-emerald-300 py-2 disabled:text-slate-400">Kirim ulang email konfirmasi</button>
           <details id="forgot-panel" class="text-sm space-y-3">
-            <summary class="text-emerald-300 cursor-pointer py-2 font-bold">Lupa kata sandi?</summary>
+            <summary class="text-emerald-300 cursor-pointer py-2 font-bold">Lupa kata sandi? · Bantuan admin</summary>
             <p class="text-xs">Masukkan email terdaftar. Buka tautan dari PingMe untuk membuat sandi baru. Jangan bagikan tautan atau OTP.</p>
             <form id="reset-request" onsubmit="event.preventDefault();askHelp(false)" class="space-y-2">
               <input type="email" required autocomplete="email" name="address" aria-label="Email pemulihan" placeholder="Email terdaftar" class="w-full rounded-xl bg-slate-950 p-3">
               <button class="rounded-xl bg-emerald-400 text-slate-950 p-3 font-bold w-full">Kirim tautan pemulihan</button>
               <button type="button" id="support-link" onclick="askHelp(true)" class="w-full p-3 bg-slate-800 rounded-xl font-bold text-emerald-300">Hubungi Admin PingMe</button>
-              <p class="text-xs text-slate-400">Jika memilih bantuan admin, PIN dan email akun yang cocok masuk ke daftar permintaan admin selama maksimal 24 jam.</p>
+              <p class="text-xs text-slate-400">Pilih Kirim tautan untuk memulihkan sendiri. Jika kesulitan, pilih Hubungi Admin PingMe. Email dan PIN (jika ada) akan terlihat di Pusat Admin selama 24 jam, termasuk bila pendaftaran belum selesai.</p>
               <p role="status" class="text-xs text-amber-200"></p>
             </form>
           </details>
@@ -263,7 +264,7 @@
           <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di browser tanpa enkripsi lokal tambahan. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
           <p><b>Apakah ada jaminan mutlak?</b><br>Tidak. Gunakan sandi unik dan amankan email. Jangan bagikan sandi, OTP atau tautan pemulihan. Jika merasa akun diambil alih, gunakan Lupa kata sandi dan hubungi admin. Perpindahan akun memerlukan verifikasi ulang.</p>
         </details>
-        <button type="button" id="admin-access" hidden onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Admin Iklan</button>
+        <button type="button" id="admin-access" hidden onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Pusat Admin</button>
       </section>
 
       <!-- RUANG OBROLAN AKTIF -->
@@ -641,7 +642,7 @@
   <div id="admin-server-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3 max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-white">⚙️ Admin Iklan</h3>
+        <h3 class="text-sm font-extrabold text-white">⚙️ Pusat Admin</h3>
         <button type="button" onclick="closeModal('admin-server-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
       <div id="admin-server-content" class="space-y-3 text-xs text-slate-300"></div>
@@ -721,6 +722,51 @@
         }).catch(()=>{});
       }
     }
+    function installEyes(form){
+      if(!form?.querySelectorAll)return;
+      for(const input of form.querySelectorAll('input[type=password]')){
+        const wrap=document.createElement('div'),eye=document.createElement('button');
+        wrap.className='relative';input.before(wrap);wrap.append(input,eye);
+        input.style.paddingRight='3rem';input.spellcheck=false;input.autocapitalize='none';
+        eye.type='button';eye.className='absolute inset-y-0 right-0 w-12 flex items-center justify-center text-emerald-300';
+        eye.dataset.eye=input.name;
+        function reveal(show){
+          input.type=show?'text':'password';
+          eye.setAttribute('aria-label',(show?'Sembunyikan':'Tampilkan')+' kata sandi');
+          eye.setAttribute('aria-pressed',String(show));
+          eye.innerHTML='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>'+(show?'<path d="M3 3L21 21"/>':'')+'</svg>';
+        }
+        reveal(false);eye.onclick=()=>reveal(input.type==='password');
+        form.addEventListener('submit',()=>reveal(false),true);
+        window.addEventListener('visibilitychange',()=>{if(document.hidden)reveal(false)});
+      }
+    }
+    const mailError=err=>err?.code==='over_email_send_rate_limit'
+      ?'Kuota email PingMe tercapai. Cek Kotak Masuk dan Spam. Jika belum menerima email, pilih Hubungi Admin PingMe atau coba lagi nanti.'
+      :err?.status===429?'Pengiriman dibatasi. Tunggu sebelum mencoba lagi.':'';
+    function cooldown(btn){
+      if(!btn)return;
+      const end=Date.now()+60000,label=btn.textContent;
+      btn.disabled=true;
+      function tick(){
+        const left=Math.ceil((end-Date.now())/1000);
+        btn.textContent=left>0?label+' ('+left+' dtk)':label;
+        if(left<=0){clearInterval(timer);btn.disabled=false;}
+      }
+      const timer=setInterval(tick,1000);tick();
+    }
+    const confirmMail=email=>client().auth.resend({type:'signup',email,options:{emailRedirectTo:location.origin+'/'}});
+    async function resendSignup(){
+      const btn=byId('resend-email'),form=byId('account-form'),input=form.elements.email,status=byId('account-status');
+      if(btn.disabled||form.dataset.busy||!input.reportValidity())return;
+      btn.disabled=true;form.dataset.busy='yes';status.textContent='Meminta email konfirmasi…';
+      try{
+        const {error}=await confirmMail(input.value.trim());
+        if(error)throw error;
+        status.textContent='Jika pendaftaran menunggu konfirmasi, buka tautan terbaru di email atau Spam. Setelah itu pilih Masuk.';
+      }catch(err){status.textContent=mailError(err)||'Konfirmasi belum terkirim. Coba lagi atau hubungi admin.';}
+      finally{delete form.dataset.busy;cooldown(btn);}
+    }
     async function accountForm(e) {
       e.preventDefault();
       const form = e.currentTarget, status = document.getElementById('account-status');
@@ -736,7 +782,8 @@
         if (result.error) throw result.error;
         if (!result.data.session) {
           localStorage.setItem('pingme_pending_email',credentials.email);
-          status.textContent = 'Periksa email untuk konfirmasi, lalu kembali ke sini dan pilih Masuk.';
+          status.textContent = 'Periksa email untuk konfirmasi dan folder Spam. Setelah konfirmasi, pilih Masuk. Jika sudah pernah mendaftar, gunakan sandi lama atau pilih Lupa kata sandi.';
+          if(!byId('resend-email').disabled)cooldown(byId('resend-email'));
           return;
         }
         localStorage.removeItem('pingme_pending_email');
@@ -749,29 +796,32 @@
           email_address_invalid: 'Periksa kembali alamat email.',
           over_email_send_rate_limit: 'Batas pengiriman email tercapai. Coba lagi nanti.',
           over_request_rate_limit: 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
-          invalid_credentials: 'Email atau kata sandi tidak cocok.',
+          invalid_credentials: 'Belum bisa masuk. Pastikan pendaftaran berhasil dan email sudah dikonfirmasi. Cek ejaan email dan sandi dengan tombol mata. Jika lupa, pilih Lupa kata sandi.',
           weak_password: 'Gunakan kata sandi yang lebih kuat.',
           signup_disabled: 'Pendaftaran sedang ditutup.'
         };
         status.textContent = !window.supabase ? 'Layanan akun belum dimuat. Periksa koneksi lalu muat ulang halaman.'
-          : reasons[err.code] || 'Belum berhasil. Periksa koneksi dan coba lagi.';
+          : mailError(err) || reasons[err.code] || 'Belum berhasil. Periksa koneksi dan coba lagi.';
+        if(err.code==='email_not_confirmed')status.textContent+=' Jika belum menerima email, pilih Kirim ulang email konfirmasi.';
+        if(err.code==='over_email_send_rate_limit')byId('forgot-panel').open=true;
       } finally { form.elements.password.value = ''; delete form.dataset.busy; }
     }
     const resetMail=email=>client().auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'});
     async function askHelp(admin){
       const form=byId('reset-request'),note=form.querySelector('[role=status]');
-      if(form.dataset.busy||!form.reportValidity())return;
+      if(form.dataset.busy||!form.reportValidity()||(!admin&&form.querySelector('button').disabled))return;
       form.dataset.busy='1';note.textContent='Memproses…';
       try{
         const address=form.elements.address.value.trim();
-        const r=admin?await client().rpc('pingme_request_help',{address}):await resetMail(address);
+        const r=admin?await client().rpc('pingme_contact_admin',{address}):await resetMail(address);
         if(r.error)throw r.error;
-        note.textContent=admin?'Jika email cocok, permintaan masuk ke Admin PingMe. Periksa email setelah diproses.':'Jika terdaftar, periksa email dan folder Spam. Gunakan tautan terbaru.';
-      }catch(_){note.textContent='Belum diproses. Periksa koneksi dan coba lagi nanti.';}
+        note.textContent=admin?'Permintaan bantuan diterima. Admin dapat memeriksa pendaftaran dan mengirim tautan ke email terdaftar.':'Jika terdaftar, periksa email dan folder Spam. Gunakan tautan terbaru.';
+        cooldown(admin?byId('support-link'):form.querySelector('button'));
+      }catch(err){note.textContent=mailError(err)||'Belum diproses. Periksa email dan koneksi, lalu coba lagi.';}
       finally{delete form.dataset.busy;}
     }
     const helpAdmin=(op,data={})=>rpcValue('pingme_help_admin',op,data);
-    let helpRole=false;
+    let helpRole=false,lastHelpCount=0;
     async function checkHelp(){
       if(!account)return;
       try{
@@ -779,25 +829,34 @@
         if(!helpRole)return;
         const count=await helpAdmin('count'),badge=byId('help-inbox');
         badge.hidden=!count;
-        badge.textContent='Admin PingMe · '+count+' permintaan pemulihan akun ›';
+        badge.textContent='📩 Pusat Admin · '+count+' permintaan bantuan akun ›';
+        if(count>lastHelpCount)showToast('Ada permintaan bantuan akun. Buka Obrolan → Pusat Admin.');
+        lastHelpCount=count;
       }catch(_){byId('help-inbox').hidden=true;}
     }
     async function openHelpInbox(){
       try{
         const tickets=await helpAdmin('list');
         closeModal('admin-server-modal');
-        const box=settingScreen('Admin PingMe · Lupa sandi');
+        const box=settingScreen('Pusat Admin · Bantuan akun');
         shopText(box,'Permintaan aktif 24 jam. Kirim tautan hanya ke email terdaftar. Jangan meminta sandi atau OTP.');
         if(!tickets.length)shopText(box,'Tidak ada permintaan aktif.');
         for(const t of tickets){
           const row=document.createElement('div');row.className='rounded-xl p-3 bg-slate-950 space-y-2';box.append(row);
-          shopText(row,'PIN '+t.pin+' · '+t.email+' · '+new Date(t.time).toLocaleString('id-ID'));
-          actionButton(row,'Kirim tautan pemulihan',async()=>{
-            if(!confirm('Kirim tautan ke email terdaftar untuk PIN '+t.pin+'?'))return;
-            const active=(await helpAdmin('list')).find(x=>x.id===t.id&&x.email===t.email);
+          shopText(row,(t.pin?'PIN '+t.pin:'Belum punya PIN')+' · '+t.email+' · '+new Date(t.time).toLocaleString('id-ID'));
+          if(t.kind==='signup'){
+            shopText(row,'Pendaftaran belum tercatat saat permintaan dibuat. Minta pelanggan memeriksa email yang diketik dan memilih Daftar. Jangan meminta sandi.');
+            actionButton(row,'Tandai selesai',async()=>{await helpAdmin('done',{id:t.id});await openHelpInbox();void checkHelp()});
+            continue;
+          }
+          const verify=t.kind==='confirm';
+          shopText(row,verify?'Email belum dikonfirmasi':'Email terkonfirmasi · Lupa kata sandi');
+          actionButton(row,verify?'Kirim ulang konfirmasi':'Kirim tautan pemulihan',async()=>{
+            if(!confirm('Kirim tautan '+(verify?'konfirmasi':'pemulihan')+' ke '+t.email+'?'))return;
+            const active=(await helpAdmin('list')).find(x=>x.id===t.id&&x.email===t.email&&x.kind===t.kind);
             if(!active)return openHelpInbox();
-            const r=await resetMail(t.email);
-            if(r.error)return showToast('Pengiriman gagal. Tunggu sebentar dan coba lagi.');
+            const r=await (verify?confirmMail(t.email):resetMail(t.email));
+            if(r.error)return showToast(r.error.status===429?'Kuota email dibatasi. Permintaan tetap tersimpan.':'Pengiriman gagal. Permintaan tetap tersimpan.');
             row.replaceChildren();shopText(row,'Permintaan pengiriman diterima. Minta pengguna memeriksa email.');
             await helpAdmin('done',{id:t.id});void checkHelp();
           });
@@ -808,7 +867,7 @@
     async function recover(tokens){
       const shell=byId('app-shell');
       shell.innerHTML='<section class="p-6 space-y-4"><h2 class="text-lg font-bold">Pulihkan akun PingMe</h2><p id="recovery-note" class="text-sm text-emerald-200" role="status">Memeriksa tautan…</p><form hidden id="change-secret" class="space-y-3"><input required type="password" name="first" minlength="10" autocomplete="new-password" placeholder="Sandi baru, minimal 10 karakter" class="rounded-xl bg-slate-950 p-3 w-full"><input required type="password" name="again" minlength="10" autocomplete="new-password" placeholder="Ulangi sandi baru" class="rounded-xl bg-slate-950 p-3 w-full"><button class="w-full p-3 rounded-xl bg-emerald-400 text-slate-950 font-bold">Simpan sandi baru</button></form><a href="/" class="block underline text-sm">Kembali ke PingMe</a></section>';
-      const note=byId('recovery-note'),form=byId('change-secret');
+      const note=byId('recovery-note'),form=byId('change-secret');installEyes(form);
       try{
         const {auth}=window.supabase.createClient(SB_URL,SB_KEY,{auth:{storageKey:'pingme-reset',detectSessionInUrl:false,persistSession:false,autoRefreshToken:false}});
         const {error}=await auth.setSession(tokens);
@@ -2504,6 +2563,7 @@
         actionButton(box,'Semua pesanan',()=>openAdminServerModal());
         openModal('admin-server-modal');box.parentElement.scrollTop=0;return;
       }
+      actionButton(box,'📩 Bantuan akun dan lupa sandi',openHelpInbox);
       shopText(box,'Rekening tujuan pembayaran iklan akan terlihat oleh pengguna terverifikasi.');
       const raw=v.bank||'';
       const old=raw.match(/^Bank: (.+)\nNo\. rekening: (\d+)\nAtas nama: (.+)$/);
@@ -2541,7 +2601,7 @@
         catch(_){showToast('Rekening belum tersimpan. Coba lagi.');}
         finally{save.disabled=false;}
       };
-      actionButton(box,'Bantu pemulihan akun',openHelpInbox);
+
       actionButton(box,'Kelola PIN cantik',()=>openPretty());
       actionButton(box,'Muat ulang pesanan',openAdminServerModal);
       orderHistory(box,v,true);openModal('admin-server-modal');
@@ -3606,7 +3666,7 @@
       const topics=[
         [/enkripsi|e2ee|kunci pemulihan/i,'Setelah kedua akun menyimpan cadangan kunci, pesan pribadi baru otomatis terenkripsi. Untuk grup, admin memilih Lindungi obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
         [/pin cantik/i,'Di Etalase pilih PIN cantik, cek 6 angka dan email akun, lalu unggah struk Rp10.000 selama waktu reservasi.'],
-        [/admin.*(iklan|etalase|rekening)|rekening.*admin/i,'Akun admin iklan yang ditunjuk masuk seperti biasa, lalu buka Privasi → Admin Iklan. Cocokkan referensi dengan mutasi bank sebelum menyetujui pesanan.'],
+        [/admin.*(iklan|etalase|rekening)|rekening.*admin/i,'Akun admin iklan yang ditunjuk masuk seperti biasa, lalu buka Privasi → Pusat Admin. Cocokkan referensi dengan mutasi bank sebelum menyetujui pesanan.'],
         [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk, harga, lalu tayangkan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
         [/bot|otomatis|kata kunci/i,'Di Kanal → + Bot, isi kata kunci dan jawaban. Aktifkan balasan otomatis. Contoh kata harga dibalas Rp2.000 saat PingMe terbuka.'],
         [/hapus|salin|teruskan|balas pesan/i,'Ketuk pesan. Hapus untukku menghilangkan salinan di perangkat ini. Hapus untuk semua tersedia untuk pengirim atau admin grup.'],
@@ -3731,6 +3791,7 @@
 
     window.addEventListener('DOMContentLoaded', async () => {
       if(window.takeRecovery)return recover(window.takeRecovery());
+      installEyes(byId('account-form'));
       byId('forgot-panel')?.addEventListener?.('toggle',()=>{
         const input=byId('reset-request').elements.address;
         if(!input.value)input.value=byId('account-form').elements.email.value;
@@ -3740,7 +3801,7 @@
         shell.inert = true;
         try {
           await resumeAccount();
-          byId('forgot-panel').hidden=true;
+          byId('forgot-panel').hidden=true;byId('resend-email').hidden=true;
           document.getElementById('account-form').hidden = true;
           document.getElementById('leave-account').hidden = false;
           document.getElementById('account-status').textContent = 'PIN terverifikasi ' + myNumber() + '. Gunakan QR untuk menambahkan kontak terverifikasi.';
@@ -3760,7 +3821,7 @@
             const user=(await client().auth.getUser()).data.user;
             form.elements.email.value=user?.email || '';
             form.elements.email.readOnly=true;
-            form.querySelectorAll('button').forEach(b=>b.hidden=true);
+            byId('resend-email').hidden=true;form.querySelectorAll('button:not([data-eye])').forEach(b=>b.hidden=true);
             const button=document.createElement('button');
             button.type='button';button.id='transfer-account';
             button.className='w-full rounded-xl p-3 bg-emerald-500 text-slate-950 font-bold';
@@ -3816,7 +3877,8 @@
         byId('secure-panel').hidden=false;
         void prepareNewAccount().catch(()=>showToast('Buka Privasi untuk menyimpan cadangan.'));
         void saveState();
-        void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},20000);
+        void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},15000);
+        window.addEventListener('focus',()=>{if(helpRole)void checkHelp()});
         const refresh=()=>refreshGroups();
         window.addEventListener('online',refresh);
         const wake=()=>{if(!document.hidden){void flushQueue(true);if(currentChat())void securityBar(currentChat());}};
