@@ -60,8 +60,17 @@ async function device(browser,pin) {
   await p.waitForFunction(pin=>document.querySelector('#header-pin').textContent===pin,pin.slice(3,9))
   return p
 }
+async function verifyMedia(page,test,mode,{timeout}){
+  const until=Date.now()+timeout
+  while(Date.now()<until){
+    if(await page.evaluate(test,mode)===true)return
+    await page.waitForTimeout(150)
+  }
+  const stats=await page.evaluate(()=>[call?.phase,...testPeers.map(pc=>pc.connectionState)])
+  throw Error('Timeout receiving '+mode+' streams '+JSON.stringify(stats))
+}
 async function media(page,mode){
-  await page.waitForFunction(async mode=>{
+  await verifyMedia(page,async mode=>{
     const pc=window.testPeers.at(-1)
     if(!pc || pc.connectionState!=='connected')return false
     const inbound=[...(await pc.getStats()).values()].filter(s=>s.type==='inbound-rtp')
@@ -161,7 +170,7 @@ async function main(){
       await Promise.all([B,C].map(async p=>{
         await p.locator('#incoming-call-banner button').first().click()
       }))
-      await Promise.all(all.map(p=>p.waitForFunction(async mode=>{
+      await Promise.all(all.map(p=>verifyMedia(p,async mode=>{
         if(!call?.links||call.links.size!==2)return false
         for(const l of call.links.values()){
           if(l.pc.connectionState!=='connected')return false
