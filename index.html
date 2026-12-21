@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>PingMe — Pesan Privat Berbasis PIN</title>
   <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" href="/pingme-192.png">
+  <link rel="apple-touch-icon" href="/pingme-192.png">
   <link rel="manifest" href="manifest.json" />
   <script type="text/javascript">
     // Consume only the return status. Do not leave session details in browser history.
@@ -39,12 +41,29 @@
     #action-list button{min-height:42px;text-align:left;padding-inline:16px}
     #chat-messages{overflow-wrap:anywhere}
     #group-manage-modal>div{overflow:auto;max-height:92dvh}
+    #app-shell.welcoming > :not(#welcome-card){display:none!important}
+    #welcome-card[hidden]{display:none!important}
+    #welcome-card #account-status{font-size:13px;line-height:1.5}
+    #welcome-card #account-form input{font-size:16px;min-height:48px}
+    #welcome-card #account-form button[type=submit]{min-height:46px;font-size:15px}
+    #welcome-card #account-form [value=signup]{background:#34d399;color:#020617}
+    #welcome-card #account-form [value=signin]{background:#334155;color:white}
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 flex justify-center min-h-[100dvh] overflow-hidden">
 
   <div id="app-shell" class="w-full max-w-md bg-slate-900/95 border-x border-slate-800 flex flex-col h-[100dvh] relative shadow-2xl">
 
+    <section id="welcome-card" hidden class="absolute inset-0 z-40 overflow-y-auto bg-slate-950 p-5">
+      <div class="min-h-full flex flex-col justify-center py-5 gap-5">
+        <div class="text-center"><img src="/pingme-192.png" alt="" class="w-20 h-20 mx-auto mb-4">
+          <h1 class="text-3xl font-black tracking-tight">PingMe</h1>
+          <p class="text-slate-300 text-sm mt-2">Masuk atau daftar dengan email Anda</p></div>
+        <div id="welcome-form"></div>
+        <p class="text-center text-xs text-slate-400">Pengguna baru akan dipandu mengamankan obrolan setelah email dikonfirmasi.</p>
+        <button type="button" class="text-emerald-300 text-xs py-2" onclick="closeWelcome()">Lihat aplikasi tanpa masuk</button>
+      </div>
+    </section>
     <!-- BANNER PANGGILAN MASUK -->
     <div id="incoming-call-banner" class="hidden flex bg-emerald-600 text-white px-4 py-2.5 flex items-center justify-between z-50 shadow-lg">
       <div class="text-xs font-extrabold" id="incoming-call-label">📞 Panggilan Masuk...</div>
@@ -84,7 +103,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.4</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.5</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -227,7 +246,7 @@
         </div>
 
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
-          <h3 class="text-xs font-bold text-emerald-300">Akun terverifikasi</h3>
+          <h3 class="text-sm font-bold text-emerald-300">Akun PingMe</h3>
           <p id="account-status" role="status" class="text-xs text-slate-300">Gunakan email milik Anda di perangkat ini. Pilih Masuk jika sudah terdaftar. Untuk akun baru, pilih Daftar lalu konfirmasi email.</p>
           <form id="account-form" method="post" onsubmit="event.preventDefault();accountForm(event)" class="space-y-2">
             <button hidden id="pick-email" type="button" onclick="pickOwnEmail()" class="rounded-xl p-3 w-full bg-emerald-900 text-sm">Pilih email saya dari kontak HP</button>
@@ -253,6 +272,7 @@
           <button id="leave-account" hidden onclick="leaveAccount()" class="text-xs text-amber-300">Keluar dari akun</button>
         </div>
 
+        <button type="button" hidden id="move-panel" onclick="moveScreen()" class="w-full rounded-xl text-left p-4 bg-emerald-950 text-emerald-200 font-bold text-sm">Pindah perangkat · Cadangkan atau pulihkan data</button>
         <button type="button" hidden id="secure-panel" onclick="threadSettings(null)" class="w-full rounded-xl p-4 border border-emerald-800 bg-slate-900 text-emerald-300 font-bold text-sm">Keamanan obrolan dan pemulihan</button>
         <button hidden type="button" id="storage-note" onclick="saveState()" aria-live="polite"></button>
         <details id="security-faq" class="rounded-2xl p-4 bg-slate-900 border border-slate-700 text-xs space-y-3 leading-relaxed">
@@ -864,6 +884,18 @@
         actionButton(box,'Muat ulang permintaan',openHelpInbox);
       }catch(_){showToast('Permintaan belum bisa dimuat.');}
     }
+    function openWelcome(){
+      const panel=byId('account-form').parentElement;
+      if(!byId('account-slot')){
+        const slot=document.createElement('div');slot.id='account-slot';panel.before(slot);
+      }
+      byId('welcome-form').append(panel);
+      byId('welcome-card').hidden=false;byId('app-shell').classList.add('welcoming');
+    }
+    function closeWelcome(){
+      byId('account-slot').after(byId('account-form').parentElement);
+      byId('app-shell').classList.remove('welcoming');byId('welcome-card').hidden=true;switchTab('chats');
+    }
     async function recover(tokens){
       const shell=byId('app-shell');
       shell.innerHTML='<section class="p-6 space-y-4"><h2 class="text-lg font-bold">Pulihkan akun PingMe</h2><p id="recovery-note" class="text-sm text-emerald-200" role="status">Memeriksa tautan…</p><form hidden id="change-secret" class="space-y-3"><input required type="password" name="first" minlength="10" autocomplete="new-password" placeholder="Sandi baru, minimal 10 karakter" class="rounded-xl bg-slate-950 p-3 w-full"><input required type="password" name="again" minlength="10" autocomplete="new-password" placeholder="Ulangi sandi baru" class="rounded-xl bg-slate-950 p-3 w-full"><button class="w-full p-3 rounded-xl bg-emerald-400 text-slate-950 font-bold">Simpan sandi baru</button></form><a href="/" class="block underline text-sm">Kembali ke PingMe</a></section>';
@@ -958,6 +990,7 @@
         const activation=await api.rpc('pingme_activate',{take_over:true});
         if (!activation.data || activation.error) throw Error();
         await api.auth.signOut({scope:'others'});
+        sessionStorage.setItem('restore-after-transfer',user.id);
         location.reload();
       } catch (_) { status.textContent='Akun belum dapat dipindahkan. Periksa kata sandi dan koneksi.'; }
       finally {button.disabled=false;form.elements.password.value='';}
@@ -1336,6 +1369,119 @@
       label.firstChild.onchange=()=>done.disabled=!label.firstChild.checked;
       actionButton(box,'Kembali ke berkas',()=>{d.downloaded=false;showDownload(item)});
     }
+    function portableData(){
+      const {myName,myBio,myPhoto,contacts,groups,vault,bots,channels,tones,pingVibrate}=state;
+      return {myName,myBio,myPhoto,contacts:contacts.map(c=>({...c,messages:(c.messages||[]).filter(m=>!m.queued&&m.status!=='Mengirim…')})),
+        groups:groups.filter(g=>g.shared).map(({id,hiddenPosts})=>({id,hiddenPosts})),
+        vault,bots,channels,tones,pingVibrate};
+    }
+    function combineData(d){
+      if(!Array.isArray(d.contacts)||!Array.isArray(d.vault)||!Array.isArray(d.groups)||typeof d.myName!=='string')throw Error();
+      const out=structuredClone(state);
+      const photo=v=>typeof v==='string'&&/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(v)?v:'';
+      for(const old of d.contacts){
+        if(!verifiedPin.test(old.pin)||typeof old.name!=='string'||!Array.isArray(old.messages))throw Error();
+        let now=out.contacts.find(c=>c.pin===old.pin);
+        if(!now){now={pin:old.pin,messages:[],unread:0};out.contacts.push(now);}
+        now.name=old.name;
+        if(!now.contactPin&&sixPin.test(old.contactPin))now.contactPin=old.contactPin;
+        if(!now.photo)now.photo=photo(old.photo);
+        if(old.secured)now.secured=true;
+        const key=m=>m.mine?'s'+(m.clientKey||JSON.stringify([m.time,m.text,m.fileName])):'r'+(m.cloudId||m.clientKey||JSON.stringify([m.time,m.text]));
+        const recent=new Map(now.messages.map(m=>[key(m),m])),merged=[];
+        for(const m of old.messages){
+          if(m.queued||typeof m.text!=='string')continue;
+          if(m.mediaUrl&&!/^data:[a-z0-9.+-]+\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i.test(m.mediaUrl))delete m.mediaUrl;
+          const id=key(m);
+          merged.push(recent.get(id)||m);recent.delete(id);
+        }
+        now.messages=merged.concat([...recent.values()]);
+      }
+      for(const g of out.groups){
+        const old=d.groups.find(x=>x.id===g.id);
+        if(!old?.hiddenPosts)continue;
+        g.hiddenPosts={...old.hiddenPosts,...g.hiddenPosts};
+        g.messages=g.messages.filter(m=>!g.hiddenPosts[m.postId]);
+      }
+      out.myName=d.myName;out.myBio=String(d.myBio||'');out.myPhoto=photo(d.myPhoto)||out.myPhoto;
+      for(const k of ['vault','bots','channels']){
+        const known=new Set(out[k].map(x=>JSON.stringify(x)));
+        for(const x of d[k]||[])if(!known.has(JSON.stringify(x)))out[k].push(x);
+      }
+      if(d.tones)out.tones=d.tones;
+      out.pingVibrate=d.pingVibrate!==false;
+      return out;
+    }
+    async function restoreTransfer(file,code){
+      const raw=await P22.unarchive(file,code);
+      combineData(raw.data);
+      if(!confirm('Gabungkan '+raw.data.contacts.length+' kontak, riwayat dan catatan dari '+new Date(raw.created).toLocaleString('id-ID')+'? Profil serta nada dari cadangan akan digunakan.'))return false;
+      if(!(await client().rpc('pingme_current')).data)throw Error();
+      if(raw.backup)await P22.restore(raw.backup,code);
+      await syncRooms();
+      const previous=window.state;
+      const next=combineData(raw.data);
+      if(raw.backup)delete next.needsBackup;
+      window.state=next;
+      if(!await saveState()){window.state=previous;throw Error('storage');}
+      if(raw.backup)await restoreUnread();
+      return true;
+    }
+    async function moveScreen(importing=false){
+      if(!account)return;
+      const box=settingScreen(importing?'Pulihkan di perangkat ini':'Pindah HP atau laptop');
+      shopText(box,'PIN '+myNumber()+' · Gunakan akun yang sama di kedua perangkat.','text-emerald-300 text-sm');
+      if(!importing){
+        shopText(box,'1. Simpan cadangan di perangkat lama sebelum pindah.\n2. Masuk di perangkat baru dan verifikasi sandi. Perangkat lama akan keluar.\n3. Pilih Pulihkan data, lalu buka berkas .pingme dan masukkan kode.');
+        actionButton(box,'Pulihkan data di perangkat ini',()=>moveScreen(true)).id='import-device';
+        shopText(box,'Cadangan berisi profil, kontak, riwayat pribadi, catatan, bot, kanal, nada dan kunci jika aktif. Grup dan lampiran dimuat dari server sesuai izin. Pesan yang menunggu pengiriman tidak ikut.');
+      }else shopText(box,'Gunakan cadangan pribadi dari perangkat lama. Riwayat akan digabungkan. Jika hanya punya berkas .p22, gunakan Pemulihan kunci.');
+      const form=document.createElement('form');form.className='space-y-3 text-sm';box.append(form);
+      form.innerHTML=(importing?'<input type="file" id="move-file" aria-label="Berkas cadangan PingMe" required class="w-full text-xs">':'')+
+        '<input type="password" id="move-code" autocomplete="off" spellcheck="false" class="w-full bg-slate-950 p-3 rounded-xl" placeholder="Kode pemulihan 43 karakter"><button type="submit" disabled id="move-submit" class="bg-emerald-400 rounded-xl text-slate-950 font-bold p-3 w-full disabled:opacity-50">'+(importing?'Periksa dan pulihkan':'Buat cadangan terenkripsi')+'</button>';
+      const code=byId('move-code'),button=byId('move-submit'),input=byId('move-file');
+      const note=document.createElement('p');note.className='text-xs text-amber-200 break-words';note.setAttribute('role','status');box.append(note);
+      if(importing)actionButton(box,'Pemulihan kunci .p22',()=>{closeModal('msg-actions');threadSettings(null)});
+      try{
+        const needsCode=importing||!!await P22.api('key');
+        code.hidden=!needsCode;code.required=needsCode;
+        note.textContent=needsCode?'Masukkan kode yang disimpan saat menyiapkan keamanan atau membuat cadangan.':'Simpan kode yang muncul nanti terpisah dari berkas.';
+        button.disabled=false;
+      }catch{note.textContent='Periksa koneksi lalu buka kembali menu ini.';return;}
+      form.onsubmit=async e=>{
+        e.preventDefault();if(button.disabled)return;button.disabled=true;
+        note.textContent='Memproses di perangkat ini…';
+        try{
+          if(importing){
+            const file=input.files[0];
+            if(!file||file.size>46*1024*1024)throw Error();
+            if(await restoreTransfer((await file.text()).trim(),code.value.trim())){
+              code.value='';location.reload();return;
+            }
+            note.textContent='Pemulihan dibatalkan.';button.disabled=false;return;
+          }
+          const result=await P22.archive(portableData(),code.value.trim());
+          code.value='';form.hidden=true;
+          const a=document.createElement('a');
+          a.className='block text-center p-3 bg-emerald-400 text-slate-950 font-bold rounded-xl';
+          a.id='save-device';a.textContent='Unduh cadangan · '+(result.file.length/1048576).toFixed(2)+' MB';
+          a.download='PingMe-'+myNumber()+'.pingme';
+          a.href=URL.createObjectURL(new Blob([result.file],{type:'application/octet-stream'}));
+          box.append(a);
+          const observer=new MutationObserver(()=>{if(!a.isConnected||byId('msg-actions').classList.contains('hidden')){URL.revokeObjectURL(a.href);observer.disconnect();if(a.isConnected)box.replaceChildren();}});
+          observer.observe(byId('msg-actions'),{attributes:true,childList:true,subtree:true});
+          note.textContent=result.code?'Simpan kode ini terpisah dari berkas. Tanpa kode, data tidak dapat dipulihkan.':'Gunakan kode pemulihan yang sama saat membuka cadangan. Simpan terpisah dari berkas.';
+          if(result.code){
+            shopText(box,result.code,'break-all select-all font-mono text-sm');
+            actionButton(box,'Salin kode',()=>copyText(result.code));
+          }
+        }catch(err){
+          note.textContent=err.message==='storage'?'Ruang tidak cukup. Kosongkan ruang tanpa menghapus data PingMe.':err.message==='Data melebihi 32 MB.'?err.message:'Periksa akun, kode, berkas dan koneksi. Jika kunci belum tersedia di HP lama, pulihkan .p22 dahulu.';
+          button.disabled=false;
+        }
+      };
+    }
+
     function guideRestore(item,required){
       const box=guidePage('Gunakan cadangan saya','Pilih berkas .p22 milik PIN '+myNumber()+' lalu tempel kode yang disimpan bersama pengaturan awal. Jangan gunakan kode akun lain.','Pemulihan di HP ini');
       const form=document.createElement('form');
@@ -2136,7 +2282,7 @@
             ${m.numberOrder?'<button type="button" class="block text-emerald-300 font-bold underline py-2">Buka pesanan PIN →</button>':''}
             ${m.adOrder?'<button type="button" class="block text-emerald-300 font-bold underline py-2">Buka konfirmasi pesanan →</button>':''}
             ${m.encrypted&&!m.queued&&(!m.mine||['[D]','[R]'].includes(m.status))?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<div>${escapeText(m.text)}${m.edited?' <small>· diedit</small>':''}</div>
-            <div class="text-[9px] opacity-75 text-right mt-1">${m.time || ''} ${m.mine ? (m.status || '[D]') : ''}</div>
+            <div class="text-[9px] opacity-75 text-right mt-1">${escapeText(m.time || '')} ${m.mine ? escapeText(m.status || '[D]') : ''}</div>
           </div>
         </div>
       `).join('');
@@ -3673,7 +3819,7 @@
         [/grup|admin|anggota/i,'Pilih + Grup dan centang anggota. Di Kelola, pemilik bisa menunjuk admin. Admin bisa membatasi siapa yang boleh mengirim.'],
         [/foto|berkas|file|dokumen|video kiriman|unduh/i,'Ketuk + di obrolan untuk mengirim berkas hingga 25 MB. Di HP penerima pilih Buka atau Unduh, lalu simpan.'],
         [/panggilan|telepon|dering|notifikasi/i,'Buka Privasi → Aktifkan Notifikasi. Izinkan mikrofon untuk telepon dan kamera untuk video.'],
-        [/daftar|masuk|akun|email/i,'Buka Privasi, daftar dengan email dan konfirmasi melalui kotak masuk. Satu akun aktif di satu perangkat.'],
+        [/daftar|masuk|akun|email/i,'Pilih Daftar di halaman awal, konfirmasi email lalu masuk. Gunakan Privasi untuk memindahkan akun. Satu akun aktif di satu perangkat.'],
         [/pin|kontak|teman|qr/i,'Pilih + PIN lalu isi enam angka teman atau pilih Scan QR. Tekan QR di perangkat teman untuk menampilkan kodenya.']
       ];
       shopText(box,q,'bg-slate-800 p-2.5 rounded-xl ml-6 break-words');
@@ -3686,7 +3832,7 @@
       document.getElementById('header-pin').textContent = account ? myNumber() : 'Belum masuk';
       document.getElementById('local-login').hidden = !!account;
       const hAv = document.getElementById('header-avatar');
-      hAv.innerHTML = state.myPhoto ? `<img src="${state.myPhoto}" class="w-full h-full object-cover" />` : (state.myName || 'PM').slice(0, 2).toUpperCase();
+      hAv.innerHTML = state.myPhoto ? `<img src="${state.myPhoto}" class="w-full h-full object-cover" />` : escapeText((state.myName || 'PM').slice(0, 2).toUpperCase());
     }
 
     function storyGroups(){
@@ -3758,7 +3904,7 @@
             </div>
             <div class="flex flex-col items-end space-y-1 ml-2 shrink-0">
               ${badge}
-              <span class="text-[9px] font-mono text-slate-500">${item.isGroup ? 'GRUP' : labelPin(item)}</span>
+              <span class="text-[9px] font-mono text-slate-500">${item.isGroup ? 'GRUP' : escapeText(labelPin(item))}</span>
             </div>
           </div>
         `;
@@ -3810,7 +3956,7 @@
           // Do not show the local profile or route messages to it after a failed sign-in.
           const panel = document.getElementById('account-form').parentElement;
           shell.replaceChildren(panel);
-          panel.classList.add('m-4');
+          panel.classList.add('m-4','overflow-y-auto');
           document.getElementById('leave-account').hidden = false;
           if(error.message==='HistoryUnavailable'){
             byId('account-status').textContent='Riwayat di HP belum dapat dibuka. Jangan hapus data situs. Coba buka kembali setelah memeriksa ruang penyimpanan.';
@@ -3829,7 +3975,7 @@
             form.append(button);
             form.onsubmit=e=>{e.preventDefault();transferAccount(button);};
             button.onclick=()=>transferAccount(button);
-            document.getElementById('account-status').textContent='Akun sudah terhubung ke perangkat lain. Verifikasi ulang dengan kata sandi untuk mengeluarkan perangkat lama. Riwayat lokal tetap di perangkat asal.';
+            document.getElementById('account-status').textContent='Akun sudah terhubung ke perangkat lain. Verifikasi ulang dengan kata sandi untuk mengeluarkan perangkat lama. Sebelum pindah, cadangkan data lewat Privasi di perangkat lama. Setelah pindah, pilih berkas .pingme untuk memulihkan data.';
             return;
           }
           if(navigator.onLine===false||error.status===0||/fetch|network|retryable/i.test(error.name+' '+error.message)){
@@ -3844,6 +3990,7 @@
       renderAll();
       if (!account) {
         prepareEmail();
+        if(!prior.contacts?.length&&!prior.groups?.length||window.pingmeConfirmation)openWelcome();
         if (sessionStorage.getItem('pingme_moved')) {
           sessionStorage.removeItem('pingme_moved');
           showAccountLogin();
@@ -3869,12 +4016,17 @@
         switchTab('privasi');
         const status = document.getElementById('account-status');
         status.textContent = window.pingmeConfirmation === 'error'
-          ? 'Tautan konfirmasi tidak berlaku atau sudah digunakan. Coba masuk jika email sudah dikonfirmasi.'
+          ? 'Tautan kedaluwarsa atau sudah digunakan. Untuk sandi baru, buka Lupa kata sandi dan minta tautan terbaru. Untuk pendaftaran, coba Masuk atau kirim ulang konfirmasi.'
           : 'Silakan masuk dengan email dan kata sandi untuk membuka PIN terverifikasi.';
         status.scrollIntoView({block:'center'});
       }
       if(account){
         byId('secure-panel').hidden=false;
+        byId('move-panel').hidden=false;
+        if(sessionStorage.getItem('restore-after-transfer')===account.uid){
+          sessionStorage.removeItem('restore-after-transfer');
+          switchTab('privasi');void moveScreen(true);
+        }
         void prepareNewAccount().catch(()=>showToast('Buka Privasi untuk menyimpan cadangan.'));
         void saveState();
         void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},15000);

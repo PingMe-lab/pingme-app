@@ -131,4 +131,31 @@ async function reveal(blob,path,info){
   const type=/^(image\/(png|jpeg|webp|gif|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|application\/pdf)$/i.test(info.type)?info.type:'application/octet-stream'
   return new Blob([clear],{type})
 }
-window.P22={prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
+window.P22={archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
+
+// Portable history is separate from the login session. Use the original recovery
+// code when a protected key exists. Never write the code into the file.
+async function archive(data,code){
+  const registered=await api('key')
+  let backup=null
+  if(registered){
+    const key=await load()
+    validate(await fp(registered)===await fp(key.bundle))
+    backup=key.backup
+    validate(code.length===43)
+    const check=await compactDecrypt(backup,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})
+    validate(check.protectedHeader.typ==='pingme-backup'&&unpack(check.plaintext).pin===state.myPin)
+  }else code=enc(rand(32))
+  const bytes=pack({data,uid:account.uid,pin:state.myPin,backup,created:Date.now()})
+  validate(bytes.length<=32*1024*1024,'Data melebihi 32 MB.')
+  const file=await new CompactEncrypt(bytes).setProtectedHeader({alg:'dir',enc:'A256GCM',typ:'pingme-transfer-v1'}).encrypt(dec(code))
+  return {file,code:registered?null:code}
+}
+async function unarchive(file,code){
+  validate(file.length<=46*1024*1024&&code.length===43)
+  const {plaintext,protectedHeader}=await compactDecrypt(file,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})
+  validate(protectedHeader.typ==='pingme-transfer-v1')
+  const raw=unpack(plaintext)
+  validate(raw.uid===account.uid&&raw.pin===state.myPin&&raw.created>0)
+  return raw
+}
