@@ -190,6 +190,22 @@ async function main(){
       }
       console.log('PASS 3-way '+mode+', real inbound RTP on all six links, controls, participant leave and host hangup')
     }
+    await A.evaluate(async()=>{
+      closeChatRoom()
+      const canvas=document.createElement('canvas')
+      canvas.width=250;canvas.height=300
+      const photo=canvas.toDataURL('image/jpeg')
+      state.myPhoto=photo
+      const st={id:'thumb-check',pin:state.myPin,author:'Alice',text:'Foto saya',hasImage:true,ts:Date.now()}
+      const saved=rpcValue
+      try{
+        rpcValue=async()=>[{img:photo.split(',')[1]}]
+        await storyThumbnail(st)
+      }finally{rpcValue=saved}
+      stories=[st];renderStatusBar()
+    })
+    await A.waitForFunction(()=>document.querySelector('.story-preview img')?.naturalWidth===144&&document.querySelector('.story-avatar img')?.naturalWidth===250)
+    console.log('PASS photo status thumbnail and profile portrait')
     assert.deepEqual(errors,[])
   } finally {await browser.close()}
 }

@@ -649,7 +649,7 @@
         <button type="button" onclick="closeModal('ai-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
       <div id="ai-chat-box" class="h-52 overflow-y-auto bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2 text-xs">
-        <div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl">Tanyakan cara pasang iklan, mengatur bot, mengelola grup atau menggunakan PingMe.</div>
+        <div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl">Ada yang ingin ditanyakan? Misalnya, bagaimana cara mengatasi lupa password, pindah HP, atau menelepon grup?</div>
       </div>
       <form onsubmit="askPingMeAI(event)" class="flex space-x-2">
         <input id="ai-prompt-input" type="text" required placeholder="Tanyakan fitur PingMe…" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
@@ -3348,6 +3348,9 @@
       saveState();updateAppBadgeCount();
       if(missed&&pendingAction?.action==='history'&&pendingAction.id===c.id)openMissed();
     }
+    function noteConnection(c,pc){
+      if(call===c&&(pc?.connectionState==='connected'||['connected','completed'].includes(pc?.iceConnectionState)))c.connectedAt??=Date.now();
+    }
     function callOutcome(c){
       if(c.connectedAt)return 'Terhubung';
       if(c.declined)return c.offer&&c.phase==='ringing'?'Ditolak':'Dibatalkan';
@@ -3372,8 +3375,7 @@
         shopText(card,(c.outgoing?'↗ Keluar':'↙ Masuk')+' · '+(c.result||(c.missed?'Tak terjawab':'Diterima'))+duration,c.missed?'text-sm font-bold text-rose-300':'text-sm text-emerald-200');
         shopText(card,new Date(c.time).toLocaleString('id-ID'));
         if(c.room&&state.groups.some(g=>g.id===c.room))actionButton(card,'Buka grup',()=>{closeModal('msg-actions');switchTab('chats');openChatRoom(c.room,true);});
-        else if(!c.groupName)
-        if(state.contacts.some(x=>x.pin===c.peer))actionButton(card,'Buka obrolan',()=>{closeModal('msg-actions');switchTab('chats');openChatRoom(c.peer,false);});
+        else if(!c.groupName&&state.contacts.some(x=>x.pin===c.peer))actionButton(card,'Buka obrolan',()=>{closeModal('msg-actions');switchTab('chats');openChatRoom(c.peer,false);});
         c.unread=false;
       }
       saveState();updateAppBadgeCount();
@@ -3437,6 +3439,8 @@
     }
     function finishCall(c, reason, inform = false) {
       if (!c || call !== c) return;
+      noteConnection(c,c.pc);
+      if(c.links)for(const link of c.links.values())noteConnection(c,link.pc);
       const result=callOutcome(c);recordCall(c,result==='Tak terjawab',result);
       const missed=inform&&!c.offer&&c.sent&&c.phase==='waiting';
       stopRing(c);call = null;
@@ -3595,7 +3599,9 @@
         if (call!==c) return;
         const pc = c.pc = new RTCPeerConnection({iceServers});
         stream.getTracks().forEach(t => pc.addTrack(t,stream));
+        pc.oniceconnectionstatechange=()=>noteConnection(c,pc);
         pc.ontrack = event => {
+          event.track.addEventListener?.('unmute',()=>noteConnection(c,pc),{once:true});
           if (call !== c) return;
           const remote = $call(video ? 'call-remote-video' : 'call-remote-audio');
           if (!remote.srcObject) remote.srcObject = new MediaStream();
@@ -3799,7 +3805,7 @@
       if(p===c.host)return finishCall(c,'Panggilan grup berakhir.');
       c.left.add(p);c.pending.delete(p);c.joined.delete(p);
       const link=c.links.get(p);
-      if(link){clearTimeout(link.timer);c.links.delete(p);link.pc.close()}
+      if(link){noteConnection(c,link.pc);clearTimeout(link.timer);c.links.delete(p);link.pc.close()}
       const t=c.tiles.get(p);
       if(t){t.media.srcObject=null;t.status.textContent=msg;}
       if(c.host===state.myPin){
@@ -3814,7 +3820,9 @@
       c.links.set(p,l);
       groupTile(c,p).status.textContent='Menghubungkan…';
       for(const t of c.stream.getTracks())pc.addTrack(t,c.stream);
+      pc.oniceconnectionstatechange=()=>noteConnection(c,pc);
       pc.ontrack=e=>{
+        e.track.addEventListener('unmute',()=>noteConnection(c,pc),{once:true});
         if(call===c&&c.links.has(p)){
           l.remote??=new MediaStream();l.remote.addTrack(e.track);groupTile(c,p,l.remote);
         }
