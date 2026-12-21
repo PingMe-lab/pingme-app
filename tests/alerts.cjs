@@ -66,6 +66,14 @@ async function api(){
   const sub={endpoint:'https://fcm.googleapis.com/fcm/send/test',keys:{p256dh:'dummy',auth:'dummy'}}
   assert.equal((await run({op:'subscribe',sub})).status,200)
   assert(!sealed.includes('googleapis'))
+  const alternate='https://jmt17.google.com/fcm/send/'
+  for(const url of [alternate,alternate+'../admin',alternate+'x?a=1',alternate+'x#secret','http://jmt17.google.com/fcm/send/x','https://jmt17.google.com.example.org/fcm/send/x','https://jmt17.google.com/other/x']){
+    assert.equal((await run({op:'subscribe',sub:{...sub,endpoint:url}})).status,400)
+  }
+  assert.equal((await run({op:'subscribe',sub:{...sub,endpoint:alternate+'test:abc-123_xyz'}})).status,200)
+  assert(!sealed.includes('jmt17'))
+  assert((await run({op:'test'})).response.submitted)
+  console.log('PASS Chromium alternate FCM URL, encrypted storage and mocked test delivery, deny unrelated URLs')
   for(const [bad,error] of [[{...sub,keys:{}},'KEYS'],[{...sub,endpoint:'bad'},'ENDPOINT'],[{...sub,endpoint:'https://fcm.googleapis.com.example.org/private'},'PROVIDER']]){
     const result=await run({op:'subscribe',sub:bad})
     assert.equal(result.status,400)

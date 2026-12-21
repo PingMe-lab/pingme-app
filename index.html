@@ -53,6 +53,10 @@
     #room-options button{width:100%;display:block;text-align:left;padding:12px;font-size:14px}
     #room-options button:hover{background:#334155;border-radius:8px}
     #room-options button[hidden],#room-options button.hidden{display:none}
+    #photo-review{height:var(--review-height,100dvh);top:var(--review-top,0px)}
+    #photo-review form{max-height:100%;overscroll-behavior:contain}
+    #review-img{max-height:min(44dvh,max(60px,calc(var(--review-height,100dvh) - 250px)))}
+    #caption{font-size:16px;resize:none}
     #composer{padding-bottom:max(8px,env(safe-area-inset-bottom))}
     #status-bar{padding:4px 5px}
     #status-bar .story-ring{width:62px;height:62px;padding:2px}
@@ -124,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.2</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.3</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -567,8 +571,9 @@
     <form onsubmit="confirmPhoto(event)" class="w-full max-w-sm max-h-[90dvh] overflow-auto bg-slate-900 rounded-2xl p-4 space-y-3">
       <b id="photo-to" class="block text-sm truncate"></b>
       <img id="review-img" alt="Pratinjau foto" class="max-h-[50dvh] mx-auto rounded-xl object-contain">
+      <p id="photo-result" class="text-xs text-amber-200" role="status"></p>
       <textarea id="caption" rows="2" maxlength="1000" placeholder="Tambahkan keterangan (opsional)" class="bg-slate-950 rounded-xl p-3 text-sm w-full"></textarea>
-      <div class="flex gap-2"><button type="button" onclick="discardPhoto()" class="flex-1 p-3 rounded-xl bg-slate-800">Batal</button>
+      <div class="flex gap-2"><button type="button" id="photo-cancel" onclick="discardPhoto()" class="flex-1 p-3 rounded-xl bg-slate-800">Batal</button>
       <button type="submit" id="confirm-photo" class="flex-1 p-3 rounded-xl bg-emerald-500 text-slate-950 font-bold">Kirim</button></div>
     </form>
   </div>
@@ -2263,9 +2268,20 @@
       showToast('Kontak tersimpan.');
     }
 
+    const roomDrafts=new Map();
+    function saveRoomDraft(){
+      const input=byId('chat-input');
+      if(!input||!state.activeChatId)return;
+      if(input.value)roomDrafts.set(state.activeChatId,input.value);
+      else roomDrafts.delete(state.activeChatId);
+      input.value='';
+    }
     function openChatRoom(id, isGroup) {
       if(!(isGroup?state.groups.some(g=>g.id===id):state.contacts.some(c=>c.pin===id)))return;
-      if(state.activeChatId!==id){cancelVoice();cancelReply();clearProduct();}
+      if(state.activeChatId!==id){
+        saveRoomDraft();byId('chat-input').value=roomDrafts.get(id)||'';
+        cancelVoice();cancelReply();clearProduct();
+      }
       state.activeChatId = id;
       state.activeIsGroup = !!isGroup;
       if(isGroup&&account)void syncPhotos().catch(()=>{});
@@ -2303,10 +2319,12 @@
     });
     window.addEventListener('keydown',e=>{
       if(e.key!=='Escape'||!state.activeChatId||call||e.defaultPrevented)return;
+      if(photoDraft){if(!photoDraft.busy)discardPhoto();return;}
       if(byId('room-options').open){byId('room-options').open=false;return;}
       if(!document.querySelector('[id$="-modal"]:not(.hidden),#msg-actions:not(.hidden),#key-guide:not(.hidden)'))closeChatRoom();
     });
     function leaveRoom(){
+      saveRoomDraft();
       byId('room-options').open=false;
       if(cameraTarget)closeLiveCameraModal();
       discardClip();
@@ -2332,7 +2350,7 @@
       });
       if(overlay){
         if(overlay==='clip-review')discardClip();
-        else if(overlay==='photo-review')discardPhoto();
+        else if(overlay==='photo-review'){if(!photoDraft?.busy)discardPhoto();}
         else if(overlay==='live-camera-modal')closeLiveCameraModal();
         else closeModal(overlay);
         rememberRoom();return;
@@ -2460,6 +2478,15 @@
       catch (_) {input.click();}
     }
     let photoDraft;
+    function fitPhoto(){
+      const viewport=window.visualViewport;
+      if(!photoDraft||!viewport)return;
+      const el=byId('photo-review');
+      el.style.setProperty('--review-height',viewport.height+'px');
+      el.style.setProperty('--review-top',viewport.offsetTop+'px');
+    }
+    window.visualViewport?.addEventListener('resize',fitPhoto);
+    window.visualViewport?.addEventListener('scroll',fitPhoto);
     function discardPhoto(){
       if(photoDraft)URL.revokeObjectURL(photoDraft.src);
       photoDraft=null;byId('review-img').removeAttribute('src');byId('caption').value='';closeModal('photo-review');
@@ -2468,7 +2495,14 @@
       if(!currentChat()||file.size>25*1024*1024)return fileNote('Pilih gambar maksimal 25 MB.');
       discardPhoto();byId('attach-drawer').classList.add('hidden');
       const src=URL.createObjectURL(file);
-      photoDraft={file,title,src,target:currentChat()};
+      const original=byId('chat-input').value;
+      photoDraft={file,title,src,target:currentChat(),original,carry:original.length<=1000};
+      byId('photo-cancel').disabled=false;
+      byId('caption').readOnly=false;
+      byId('caption').value=photoDraft.carry?original:'';
+      byId('photo-result').textContent=photoDraft.carry?'':'Teks lebih dari 1.000 karakter tetap di kolom chat. Isi keterangan singkat di sini.';
+      byId('confirm-photo').textContent='Kirim';
+      fitPhoto();
       byId('photo-to').textContent='Kirim ke '+currentChat().name;
       byId('confirm-photo').disabled=true;
       const img=byId('review-img');
@@ -2476,11 +2510,32 @@
       img.onerror=()=>{if(photoDraft?.src===src){discardPhoto();fileNote('Foto tidak terbaca. Pilih foto lain.');}};
       img.src=src;openModal('photo-review');
     }
-    function confirmPhoto(e){
-      e.preventDefault();const d=photoDraft;
-      if(!d||d.target!==currentChat()||!mayPost(d.target))return discardPhoto();
-      const caption=byId('caption').value.trim();
-      discardPhoto();return sendAttachment(d.file,'image',caption?'📷 '+caption:d.title);
+    async function confirmPhoto(e){
+      e.preventDefault();
+      const d=photoDraft,btn=byId('confirm-photo'),field=byId('caption'),note=byId('photo-result');
+      if(!d||d.busy||btn.disabled)return;
+      if(d.target!==currentChat()||!mayPost(d.target)){
+        note.textContent='Tujuan atau izin berubah. Batal lalu buka ulang obrolan.';return;
+      }
+      if(navigator.onLine===false){note.textContent='Belum ada internet. Tekan Kirim setelah tersambung.';return;}
+      const caption=field.value.trim();
+      byId('photo-cancel').disabled=true;
+      d.busy=true;btn.disabled=true;field.readOnly=true;btn.textContent='Mengirim…';
+      note.textContent='Foto dan keterangan sedang dikirim…';
+      field.blur();
+      try{
+        const ok=await sendAttachment(d.file,'image',caption?'📷 '+caption:d.title,d);
+        if(d!==photoDraft)return;
+        if(ok){
+          const input=byId('chat-input');
+          if(d.carry&&currentChat()===d.target&&input.value===d.original){input.value='';roomDrafts.delete(state.activeChatId);}
+          discardPhoto();
+        }else note.textContent=d.error||'Foto belum terkirim. Periksa ukuran, izin, dan koneksi.';
+      }catch{if(d===photoDraft)note.textContent='Foto belum terkirim. Periksa koneksi dan coba lagi.';}
+      finally{
+        d.busy=false;
+        if(d===photoDraft){byId('photo-cancel').disabled=false;btn.disabled=false;field.readOnly=false;btn.textContent='Coba lagi';}
+      }
     }
     function sendMediaFile(e,type) {
       const file=e.target.files?.[0];
@@ -2562,7 +2617,7 @@
         fileNote('Lampiran belum terbuka. Periksa jaringan dan coba lagi.');
       }
     }
-    async function sendAttachment(file,type,title){
+    async function sendAttachment(file,type,title,draft){
       const group=state.activeIsGroup, id=state.activeChatId;
       const item=group ? state.groups.find(g=>g.id===id) : state.contacts.find(c=>c.pin===id);
       if (!item) return fileNote('Buka obrolan terlebih dahulu.');
@@ -2574,13 +2629,16 @@
       
       const label=title || (type==='image'?'🖼️ Foto':(type==='video'?'🎬 Video · ':'📄 ')+file.name);
       document.getElementById('attach-drawer').classList.add('hidden');
-      const msg={clientKey:account?crypto.randomUUID():null,sender:state.myName,text:label,mediaType:type,fileName:file.name,time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),mine:true,status:'Mengirim…'};
+      if(draft&&account)draft.key??=crypto.randomUUID();
+      const msg={clientKey:account?(draft?.key||crypto.randomUUID()):null,sender:state.myName,text:label,mediaType:type,fileName:file.name,time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),mine:true,status:'Mengirim…'};
       item.messages.push(msg);
       renderMessages();
       fileNote('Mengirim '+file.name+'…');
       try {
         let payload;
-        if (remote) {
+        if(remote&&draft?.uploaded){
+          Object.assign(msg,draft.uploaded.meta);payload=draft.uploaded.payload;
+        }else if (remote) {
           const path=state.myPin+'/'+(group?item.id:item.pin)+'/'+crypto.randomUUID();
           const thread=await P22.status(item);
           let uploadFile=file;
@@ -2589,30 +2647,38 @@
             const locked=await P22.protect(file,path);
             uploadFile=locked.blob;msg.cryptoFile=locked.info;
           }
+          if(draft&&draft!==photoDraft)throw Error('cancel');
           const upload=await client().storage.from(fileBucket).upload(path,uploadFile,{upsert:false,contentType:uploadFile.type||'application/octet-stream'});
           if (upload.error) throw Error('upload');
           msg.filePath=path;
           payload=JSON.stringify({attachment:1,path,kind:type,name:file.name,info:msg.cryptoFile});
+          if(draft)draft.uploaded={meta:{filePath:path,cryptoFile:msg.cryptoFile},payload};
         } else {
           const url=await asData(file);
           payload=type==='image'?'<img src="'+url+'">':type==='video'?'<video src="'+url+'"></video>':'<a href="'+url+'">Unduh</a>';
           if (group || file.size<250000) msg.mediaUrl=url;
         }
+        if(draft&&(draft!==photoDraft||currentChat()!==item))throw Error('cancel');
         if(item.shared){
           item.messages=item.messages.filter(m=>m!==msg);
           await changeGroup(item,'post',{text:label,attachment:JSON.parse(payload)});
-          fileNote('Lampiran terkirim.');return;
+          fileNote('Lampiran terkirim.');return true;
         }
-        if (group) {msg.status='Lokal';saveState();renderMessages();return fileNote('Lampiran grup tersimpan lokal.');}
-        if (!(account?await dmSend(item,msg,label,false,payload):await cloudSendRow(item.pin,label,false,payload,msg.clientKey))) throw Error('send');
+        if (group) {msg.status='Lokal';saveState();renderMessages();fileNote('Lampiran grup tersimpan lokal.');return true;}
+        if (!(account?await dmSend(item,msg,label,false,payload,!!draft):await cloudSendRow(item.pin,label,false,payload,msg.clientKey))) throw Error('send');
         msg.status='[D]';
         fileNote('Terkirim · '+file.name);
       } catch(err) {
         msg.status='Gagal dikirim';
-        fileNote((err.message==='upload'?'Unggah gagal. ':'Pengiriman gagal. ')+'Periksa koneksi lalu pilih berkas kembali.');
+        if(draft){
+          item.messages=item.messages.filter(m=>m!==msg);
+          draft.error=msg.securityError?'Keamanan obrolan belum siap. Periksa kunci di Privasi.':err.message==='upload'?'Unggah foto gagal. Periksa jaringan, lalu coba lagi.':'Pengiriman belum dikonfirmasi. Periksa jaringan, lalu coba lagi.';
+        }
+        fileNote(draft?.error||(err.message==='upload'?'Unggah gagal. ':'Pengiriman gagal. ')+'Periksa koneksi lalu pilih berkas kembali.');
       }
       saveState();
       if (id===state.activeChatId) renderMessages();
+      return msg.status==='[D]';
     }
 
     let shopView=null;
@@ -3366,7 +3432,13 @@
       button.disabled=true;
       try{
         const r=await pushApi({op:'test'});
-        if(!r.submitted)throw Error();
+        if(!r.submitted){
+          byId('repair-push').hidden=false;
+          byId('push-state').textContent=[404,410].includes(r.testStatus)?
+            'Alamat notifikasi tidak aktif. Tekan Perbaiki notifikasi lalu tes lagi.':
+            'Tes belum diterima layanan HP ('+(r.testStatus||'tanpa respons')+'). Coba lagi setelah 10 detik.';
+          return;
+        }
         byId('repair-push').hidden=true;
         byId('push-state').textContent='Tes dikirim. Pastikan notifikasi “Tes PingMe berhasil” muncul di HP.';
       }catch(_){byId('repair-push').hidden=false;byId('push-state').textContent='Tes belum terkirim. Ketuk Periksa lagi dan ulangi setelah 10 detik.';}
