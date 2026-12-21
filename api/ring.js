@@ -14,6 +14,8 @@ function issue(subscription){
 function allowed(subscription){return !issue(subscription)}
 function allowedHost(subscription){
   const url=new URL(subscription.endpoint)
+  // Chromium's alternate FCM endpoint. Keep browser-issued URLs intact.
+  if(url.hostname==='jmt17.google.com')return /^https:\/\/jmt17\.google\.com\/fcm\/send\/[a-zA-Z0-9_:-]{1,4096}$/.test(subscription.endpoint)
   return url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&
     /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)*push\.apple\.com|(?:[a-z0-9-]+\.)*notify\.windows\.com)$/.test(url.hostname)
 }
@@ -72,7 +74,7 @@ module.exports=async(req,res)=>{
     const ttl=op==='ring'?40:op==='test'?60:3600
     const payload=JSON.stringify({kind:op,id:op==='ring'||op==='missed'?call:undefined,
       video:mode==='video',group:req.body.group===true,seq:result?.seq,room:result?.room,until:Date.now()+ttl*1000})
-    let sent=0
+    let sent=0,testStatus=0
     async function drain(){
       while(queue.length){
         try{
@@ -83,10 +85,14 @@ module.exports=async(req,res)=>{
             vapidDetails:{subject:'mailto:pme51203@gmail.com',publicKey:config.publicKey,privateKey:config.privateKey}
           })
           sent++
-        }catch(e){console.warn('push delivery failed',Number(e.statusCode)||0)}
+        }catch(e){
+          testStatus=Number(e.statusCode)||0
+          console.warn('push delivery failed',testStatus)
+        }
       }
     }
     await Promise.all(Array.from({length:Math.min(12,queue.length)},drain))
+    if(op==='test'&&!sent)return res.json({ok:true,submitted:false,testStatus})
     return res.json({ok:true,submitted:sent>0})
   }catch(_){return res.status(503).end()}
 }
