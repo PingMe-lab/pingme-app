@@ -538,15 +538,35 @@ async function main(){
     await assert.rejects(A.evaluate(code=>resolveContact(code),b.pin))
     assert.equal((await A.evaluate(code=>resolveContact(code),desired.code)).pin,peer)
     console.log('PASS PIN purchase, proof and admin only activation, stable routing and retirement')
+    await A.evaluate(async()=>{
+      const original=Storage.prototype.setItem
+      Storage.prototype.setItem=function(k,v){
+        if(k===account.key&&v.length>150)throw new DOMException('test','QuotaExceededError')
+        return original.call(this,k,v)
+      }
+      state.myBio='Profil uji penyimpanan'
+      if(!await saveState())throw Error('Quota fallback failed')
+      Storage.prototype.setItem=original
+      if(!JSON.parse(localStorage.getItem(account.key)).historyStore)throw Error('No pointer')
+      const keep=state.contacts[0].messages.length
+      state.vault.push({title:'Tes kapasitas',secret:'Z'.repeat(5400000)})
+      if(!await saveState())throw Error('Large record failed')
+      if((JSON.parse(await dbHistory(account.key))).contacts[0].messages.length!==keep)throw Error('History lost')
+    })
+    assert.match(await A.locator('#storage-note').textContent(),/IndexedDB/)
+    console.log('PASS quota fallback, preserved history, over 5 MiB local snapshot')
     await A.context().setOffline(true)
     await A.waitForFunction(()=>!navigator.onLine)
     await A.evaluate(()=>{openChatRoom(state.contacts[0].pin,false);return sendTextMessage(null,false,'Tersimpan offline')})
-    await A.evaluate(()=>{window.flushQueue=()=>{}})
+    await A.evaluate(async()=>{await historyWrite;window.flushQueue=()=>{}})
     await A.context().setOffline(false)
     await A.reload()
     await buyer.waitForFunction(()=>state.contacts.some(c=>c.messages.some(m=>m.text==='Tersimpan offline')))
     await A.waitForFunction(()=>account&&state.contacts[0].messages.some(m=>m.text==='Tersimpan offline'&&!m.queued))
-    console.log('PASS reconnect across reload')
+    assert.equal(await A.evaluate(()=>state.vault.at(-1).secret.length),5400000)
+    assert.equal(await A.evaluate(()=>state.myBio),'Profil uji penyimpanan')
+    await A.evaluate(async()=>{state.vault.pop();await saveState()})
+    console.log('PASS IndexedDB profile, notes and pending message after reload')
     const anonHeaders={apikey:process.env.LOCAL_ANON,Authorization:'Bearer '+process.env.LOCAL_ANON,'Content-Type':'application/json'}
     for(const address of ['absent@example.com','bob@example.com','bob@example.com']){
       const res=await fetch(api+'/rest/v1/rpc/pingme_request_help',{method:'POST',headers:anonHeaders,body:JSON.stringify({address})})
