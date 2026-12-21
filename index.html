@@ -80,7 +80,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v21.3</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v21.4</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -1672,12 +1672,43 @@
       const v=await loadStore();
       if(!v?.admin)return;
       const box=byId('admin-server-content');box.replaceChildren();
-      shopText(box,'Rekening tujuan ditampilkan kepada pengguna terverifikasi. Masukkan bank, nomor rekening dan nama pemilik.');
-      shopForm(box,'Bank · Nomor · Pemilik',v.bank||'','Simpan rekening',async details=>{
-        if(details.length<5)return showToast('Lengkapi data rekening.');
-        if(!confirm('Tampilkan rekening ini untuk pembayaran iklan?'))return;
-        await shop('bank',{details});await openAdminServerModal();showToast('Rekening diperbarui.');
-      });
+      shopText(box,'Rekening tujuan pembayaran iklan akan terlihat oleh pengguna terverifikasi.');
+      const raw=v.bank||'';
+      const old=raw.match(/^Bank: (.+)\nNo\. rekening: (\d+)\nAtas nama: (.+)$/);
+      if(raw&&!old)shopText(box,'Data sebelumnya · '+raw,'text-amber-300 break-words');
+      const form=document.createElement('form');
+      form.className='space-y-3';box.append(form);
+      function input(id,title,hint,value,limit){
+        const label=document.createElement('label');
+        label.className='block font-semibold text-slate-200';
+        label.textContent=title;label.htmlFor=id;
+        const f=document.createElement('input');
+        f.id=id;f.type='text';f.required=true;f.maxLength=limit;f.autocomplete='off';
+        f.placeholder=hint;f.value=value||'';
+        f.className='mt-1 block w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white focus:border-emerald-400';
+        f.oninput=()=>f.setCustomValidity('');
+        label.append(f);form.append(label);return f;
+      }
+      const bank=input('bank-name','Nama bank','Contoh BRI, BCA atau Mandiri',old?.[1],65);
+      const number=input('bank-number','Nomor rekening','Masukkan nomor rekening',old?.[2]||(/^\d+$/.test(raw)?raw:''),40);
+      number.inputMode='numeric';
+      const owner=input('bank-owner','Nama pemilik rekening','Sesuai nama di rekening',old?.[3],100);
+      const save=document.createElement('button');
+      save.type='submit';save.textContent='Simpan rekening';
+      save.className='w-full rounded-xl bg-emerald-500 text-slate-950 font-bold p-3';form.append(save);
+      form.onsubmit=async e=>{
+        e.preventDefault();if(save.disabled)return;
+        const n=number.value.replace(/[\s-]/g,'');
+        for(const [field,valid,error] of [[bank,bank.value.trim(),'Isi nama bank.'],[number,/^\d+$/.test(n),'Nomor rekening harus berupa angka.'],[owner,owner.value.trim(),'Isi nama pemilik rekening.']]){
+          if(!valid){field.setCustomValidity(error);field.reportValidity();return;}
+        }
+        const details='Bank: '+bank.value.trim()+'\nNo. rekening: '+n+'\nAtas nama: '+owner.value.trim();
+        if(!confirm('Periksa rekening tujuan iklan sebelum menyimpan.\n\n'+details))return;
+        save.disabled=true;
+        try{await shop('bank',{details});await openAdminServerModal();showToast('Rekening diperbarui.');}
+        catch(_){showToast('Rekening belum tersimpan. Coba lagi.');}
+        finally{save.disabled=false;}
+      };
       actionButton(box,'Muat ulang pesanan',openAdminServerModal);
       orderHistory(box,v,true);openModal('admin-server-modal');
     }
@@ -1688,10 +1719,10 @@
       const box=byId('ad-rent-content');box.replaceChildren();
       shopText(box,'1 slot gratis · Tambahan Rp50.000 / 30 hari','text-amber-300 font-bold');
       if(v.orders.some(o=>o.status==='Menunggu'))shopText(box,'Menunggu pemeriksaan admin. Jangan transfer lagi.');
-      else if(!v.bank)shopText(box,'Pemesanan berbayar belum dibuka. Jangan transfer dahulu.');
+      else if(!v.bank||/^[0-9 -]+$/.test(v.bank))shopText(box,'Pemesanan berbayar belum dibuka. Jangan transfer dahulu.');
       else{
         shopText(box,'Transfer Rp50.000 ke rekening berikut. Masukkan nama pengirim dan referensi transfer. Jangan kirim PIN bank atau OTP.');
-        shopText(box,v.bank,'p-3 rounded-xl bg-slate-950 text-white break-words');
+        shopText(box,v.bank,'whitespace-pre-wrap p-3 rounded-xl bg-slate-950 text-white break-words');
         shopText(box,'Slot aktif sejak admin menyetujui pembayaran. Saat slot habis, produk terbaru yang melebihi kuota disembunyikan.');
         shopForm(box,'Nama pengirim dan referensi transfer',null,'Ajukan konfirmasi pembayaran',async reference=>{
           if(reference.length<3)return showToast('Isi referensi pembayaran.');
