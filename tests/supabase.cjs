@@ -13,7 +13,7 @@ const html=fs.readFileSync('index.html','utf8')
 assert(!html.includes('.supabase.co') && process.env.LOCAL_ANON)
 const sdk=fs.readFileSync('node_modules/@supabase/supabase-js/dist/umd/supabase.js','utf8')
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-async function confirm(email){
+async function confirm(email,recovery=false){
   const inbox='http://127.0.0.1:54324/api/v1/'
   for(let i=0;i<30;i++){
     const res=await fetch(inbox+'messages')
@@ -26,7 +26,7 @@ async function confirm(email){
       const [entry]=await (await fetch(mailbox)).json()
       if(entry)body=(await (await fetch(mailbox+'/'+entry.id)).json()).body.html
     }
-    if(!body){await wait(500);continue}
+    if(!body||(recovery&&!body.includes('recovery'))){await wait(500);continue}
     const match=body.match(/href="([^"]*\/verify\?[^"]+)"/)
     if(!match)throw Error('No confirmation link in local mail')
     const link=new URL(match[1].replaceAll('&amp;','&'))
@@ -311,7 +311,18 @@ async function main(){
     await assert.rejects(A.evaluate(id=>story('remove',{id}),status.id))
     db("update pingme_private.stories set sent=now()-interval '25 hours'")
     assert.equal((await A.evaluate(()=>story('list'))).length,0)
-    console.log('PASS story scope, images, ownership and expiry')
+    await A.evaluate(async()=>{
+      await story('post',{text:'Satu',name:'Alice'})
+      await story('post',{text:'Dua',name:'Alice'})
+      await refreshStories()
+    })
+    assert.equal(await A.locator('#status-bar button').count(),1)
+    await A.locator('#status-bar button').click()
+    assert.equal(await A.locator('#viewer-status-text').textContent(),'Satu')
+    await A.locator('#next-story').click()
+    assert.equal(await A.locator('#viewer-status-text').textContent(),'Dua')
+    await A.evaluate(()=>closeModal('status-viewer-modal'))
+    console.log('PASS story scope, images, ownership, expiry and stacks')
     console.log('PASS create group in UI and automatic member visibility')
     for(const p of [A,B]){
       await p.locator('[onclick="closeChatRoom()"]').click()
@@ -447,12 +458,23 @@ async function main(){
     await A.waitForFunction(()=>currentChat().messages.at(-1)?.text==='🤖 Rp2000')
     await B.evaluate(()=>toggleBot({checked:false}))
     console.log('PASS opt-in keyword bot')
-    await A.evaluate(()=>Object.defineProperty(navigator,'onLine',{value:false,configurable:true}))
+    await A.context().setOffline(true)
+    await A.waitForFunction(()=>!navigator.onLine)
     await A.evaluate(()=>sendTextMessage(null,false,'Saat offline'))
     assert.equal(await A.evaluate(()=>currentChat().messages.at(-1).queued),true)
-    await A.evaluate(()=>{delete navigator.onLine;window.dispatchEvent(new Event('online'))})
-    await B.waitForFunction(()=>currentChat().messages.some(m=>m.text==='Saat offline'))
-    console.log('PASS offline queue on reconnect')
+    await A.locator('#chat-messages').getByText('Saat offline',{exact:true}).click()
+    A.once('dialog',d=>d.accept('Sesudah edit'))
+    await A.locator('#action-list').getByText('Edit',{exact:true}).click()
+    await A.waitForFunction(()=>currentChat().messages.at(-1).text==='Sesudah edit')
+    await A.evaluate(()=>sendTextMessage(null,false,'Kedua offline'))
+    await A.context().setOffline(false)
+    await B.waitForFunction(()=>currentChat().messages.some(m=>m.text==='Kedua offline'))
+    assert.equal(await B.evaluate(()=>currentChat().messages.filter(m=>m.text==='Sesudah edit').length),1)
+    await A.locator('#chat-messages').getByText(/^Sesudah edit/).click()
+    A.once('dialog',d=>d.accept('Edit terkirim'))
+    await A.locator('#action-list').getByText('Edit',{exact:true}).click()
+    await B.waitForFunction(()=>currentChat().messages.some(m=>m.text==='Edit terkirim'))
+    console.log('PASS offline queue on reconnect and edit before and after delivery')
     await rpc(B,'subscribe',{sealed:'x'.repeat(60)})
     for(const mode of ['voice','video']){
       await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
@@ -516,6 +538,38 @@ async function main(){
     await assert.rejects(A.evaluate(code=>resolveContact(code),b.pin))
     assert.equal((await A.evaluate(code=>resolveContact(code),desired.code)).pin,peer)
     console.log('PASS PIN purchase, proof and admin only activation, stable routing and retirement')
+    await A.context().setOffline(true)
+    await A.waitForFunction(()=>!navigator.onLine)
+    await A.evaluate(()=>{openChatRoom(state.contacts[0].pin,false);return sendTextMessage(null,false,'Tersimpan offline')})
+    await A.evaluate(()=>{window.flushQueue=()=>{}})
+    await A.context().setOffline(false)
+    await A.reload()
+    await buyer.waitForFunction(()=>state.contacts.some(c=>c.messages.some(m=>m.text==='Tersimpan offline')))
+    await A.waitForFunction(()=>account&&state.contacts[0].messages.some(m=>m.text==='Tersimpan offline'&&!m.queued))
+    console.log('PASS reconnect across reload')
+    const anonHeaders={apikey:process.env.LOCAL_ANON,Authorization:'Bearer '+process.env.LOCAL_ANON,'Content-Type':'application/json'}
+    for(const address of ['absent@example.com','bob@example.com','bob@example.com']){
+      const res=await fetch(api+'/rest/v1/rpc/pingme_request_help',{method:'POST',headers:anonHeaders,body:JSON.stringify({address})})
+      assert.equal(await res.json(),true)
+    }
+    await assert.rejects(buyer.evaluate(()=>helpAdmin('list')))
+    assert.equal((await A.evaluate(()=>helpAdmin('list'))).length,1)
+    await A.evaluate(()=>checkHelp())
+    await A.locator('#help-inbox').click()
+    A.once('dialog',d=>d.accept())
+    await A.locator('#action-list').getByText('Kirim tautan pemulihan').click()
+    await A.locator('#action-list').getByText(/Permintaan pengiriman diterima/).waitFor()
+    await A.waitForFunction(async()=>!(await helpAdmin('count')))
+    const back=await confirm('bob@example.com',true)
+    const reset=await buyer.context().newPage()
+    await reset.goto(back)
+    const change=reset.locator('#change-secret')
+    const fresh=randomUUID()+'aA!1'
+    await change.locator('[name=first]').fill(fresh)
+    await change.locator('[name=again]').fill(fresh)
+    await change.locator('button').click()
+    await reset.getByText(/Sandi berhasil diubah/).waitFor()
+    console.log('PASS admin recovery, access checks, duplicate suppression, local mail and new password')
   }finally{server.close();await browser.close()}
 }
 main().catch(e=>{console.error(e.name,e.message.split('\n')[0].slice(0,100),e.stack.split('\n').filter(l=>l.includes('supabase.cjs')).slice(-2));process.exitCode=1})

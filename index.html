@@ -11,6 +11,9 @@
     (() => {
       const params = new URLSearchParams(location.hash.slice(1));
       if (params.has('access_token') || params.has('error')) {
+        if(params.get('type')==='recovery'&&params.has('access_token')&&params.has('refresh_token')){
+          window.takeRecovery=()=>{delete window.takeRecovery;return {access_token:params.get('access_token'),refresh_token:params.get('refresh_token')}};
+        }
         window.pingmeConfirmation = params.has('error') ? 'error' : 'returned';
         history.replaceState(null, '', location.pathname + location.search);
       }
@@ -80,7 +83,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v21.7</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v21.8</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -94,6 +97,7 @@
 
         <button hidden type="button" id="refresh-rooms" class="text-left text-[11px] text-emerald-300 px-4 py-2" onclick="refreshGroups(true)">↻ Sinkronkan grup</button>
         <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Masuk atau daftar untuk terhubung dengan akun terverifikasi</button>
+        <button hidden id="help-inbox" class="bg-indigo-950 text-indigo-100 p-3 text-xs font-bold" onclick="openHelpInbox()"></button>
         <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
       </section>
 
@@ -232,9 +236,29 @@
               <button type="submit" value="signup" class="flex-1 rounded-xl p-3 bg-slate-700">Daftar</button>
             </div>
           </form>
+          <details id="forgot-panel" class="text-sm space-y-3">
+            <summary class="text-emerald-300 cursor-pointer py-2 font-bold">Lupa kata sandi?</summary>
+            <p class="text-xs">Masukkan email terdaftar. Buka tautan dari PingMe untuk membuat sandi baru. Jangan bagikan tautan atau OTP.</p>
+            <form id="reset-request" onsubmit="event.preventDefault();askHelp(false)" class="space-y-2">
+              <input type="email" required autocomplete="email" name="address" aria-label="Email pemulihan" placeholder="Email terdaftar" class="w-full rounded-xl bg-slate-950 p-3">
+              <button class="rounded-xl bg-emerald-400 text-slate-950 p-3 font-bold w-full">Kirim tautan pemulihan</button>
+              <button type="button" id="support-link" onclick="askHelp(true)" class="w-full p-3 bg-slate-800 rounded-xl font-bold text-emerald-300">Hubungi Admin PingMe</button>
+              <p class="text-xs text-slate-400">Jika memilih bantuan admin, PIN dan email akun yang cocok masuk ke daftar permintaan admin selama maksimal 24 jam.</p>
+              <p role="status" class="text-xs text-amber-200"></p>
+            </form>
+          </details>
           <button id="leave-account" hidden onclick="leaveAccount()" class="text-xs text-amber-300">Keluar dari akun</button>
         </div>
 
+        <details id="security-faq" class="rounded-2xl p-4 bg-slate-900 border border-slate-700 text-xs space-y-3 leading-relaxed">
+          <summary class="font-bold text-emerald-300 cursor-pointer py-1">Informasi aplikasi · FAQ keamanan data</summary>
+          <p><b>Data apa yang dipakai?</b><br>Email untuk verifikasi dan pemulihan. PIN publik, nama dan foto untuk mengenali akun. Pesan, lampiran, keanggotaan grup dan pesanan disimpan agar layanan berfungsi. PingMe menggunakan Vercel untuk aplikasi web dan Supabase untuk akun dan penyimpanan.</p>
+          <p><b>Siapa yang dapat membaca chat?</b><br>Untuk akun terverifikasi, aturan akses membatasi percakapan pribadi dan berkas privat pada peserta terkait. Pesan grup dibagikan kepada anggota. Koneksi ke server memakai HTTPS. Pesan tidak dienkripsi ujung ke ujung sehingga pengelola dengan akses teknis ke database dapat membacanya.</p>
+          <p><b>Siapa yang melihat identitas saya?</b><br>PIN adalah alamat kontak. Foto profil dapat terlihat oleh lawan chat dan anggota grup. Status baru terlihat selama 24 jam bagi kontak yang saling berkirim pesan dan anggota grup yang sama. Orang yang melihat dapat menyimpan salinan. Berakhirnya tampilan tidak menjamin semua salinan langsung terhapus.</p>
+          <p><b>Bagaimana dengan pembayaran?</b><br>Produk dan PIN penjual dapat dilihat pengguna terverifikasi. Pemesan dan admin dapat memeriksa struk. Admin juga melihat email pesanan PIN cantik. Tutupi informasi lain yang tidak diperlukan pada struk.</p>
+          <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di browser tanpa enkripsi lokal tambahan. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
+          <p><b>Apakah ada jaminan mutlak?</b><br>Tidak. Gunakan sandi unik dan amankan email. Jangan bagikan sandi, OTP atau tautan pemulihan. Jika merasa akun diambil alih, gunakan Lupa kata sandi dan hubungi admin. Perpindahan akun memerlukan verifikasi ulang.</p>
+        </details>
         <button type="button" id="admin-access" hidden onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Admin Iklan</button>
       </section>
 
@@ -452,6 +476,11 @@
     <div class="my-auto text-center space-y-3">
       <img id="viewer-status-img" src="" class="hidden max-h-80 mx-auto rounded-2xl object-contain" />
       <p id="viewer-status-text" class="text-base font-bold text-white px-4"></p>
+    </div>
+    <div id="story-nav" class="flex items-center justify-between text-xs">
+      <button id="prev-story" class="p-3 disabled:opacity-30" onclick="storyStep(-1)">‹ Sebelumnya</button>
+      <span id="story-pos"></span>
+      <button id="next-story" class="p-3 disabled:opacity-30" onclick="storyStep(1)">Berikutnya ›</button>
     </div>
     <button id="status-remove" onclick="removeStory()" hidden class="p-2 text-rose-300 text-xs">Hapus status</button>
     <form onsubmit="replyToCurrentStatus(event)" class="flex space-x-2">
@@ -688,6 +717,82 @@
         status.textContent = !window.supabase ? 'Layanan akun belum dimuat. Periksa koneksi lalu muat ulang halaman.'
           : reasons[err.code] || 'Belum berhasil. Periksa koneksi dan coba lagi.';
       } finally { form.elements.password.value = ''; delete form.dataset.busy; }
+    }
+    const resetMail=email=>client().auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'});
+    async function askHelp(admin){
+      const form=byId('reset-request'),note=form.querySelector('[role=status]');
+      if(form.dataset.busy||!form.reportValidity())return;
+      form.dataset.busy='1';note.textContent='Memproses…';
+      try{
+        const address=form.elements.address.value.trim();
+        const r=admin?await client().rpc('pingme_request_help',{address}):await resetMail(address);
+        if(r.error)throw r.error;
+        note.textContent=admin?'Jika email cocok, permintaan masuk ke Admin PingMe. Periksa email setelah diproses.':'Jika terdaftar, periksa email dan folder Spam. Gunakan tautan terbaru.';
+      }catch(_){note.textContent='Belum diproses. Periksa koneksi dan coba lagi nanti.';}
+      finally{delete form.dataset.busy;}
+    }
+    const helpAdmin=(op,data={})=>rpcValue('pingme_help_admin',op,data);
+    let helpRole=false;
+    async function checkHelp(){
+      if(!account)return;
+      try{
+        if(!helpRole)helpRole=await shop('role')===true;
+        if(!helpRole)return;
+        const count=await helpAdmin('count'),badge=byId('help-inbox');
+        badge.hidden=!count;
+        badge.textContent='Admin PingMe · '+count+' permintaan pemulihan akun ›';
+      }catch(_){byId('help-inbox').hidden=true;}
+    }
+    async function openHelpInbox(){
+      try{
+        const tickets=await helpAdmin('list');
+        closeModal('admin-server-modal');
+        const box=settingScreen('Admin PingMe · Lupa sandi');
+        shopText(box,'Permintaan aktif 24 jam. Kirim tautan hanya ke email terdaftar. Jangan meminta sandi atau OTP.');
+        if(!tickets.length)shopText(box,'Tidak ada permintaan aktif.');
+        for(const t of tickets){
+          const row=document.createElement('div');row.className='rounded-xl p-3 bg-slate-950 space-y-2';box.append(row);
+          shopText(row,'PIN '+t.pin+' · '+t.email+' · '+new Date(t.time).toLocaleString('id-ID'));
+          actionButton(row,'Kirim tautan pemulihan',async()=>{
+            if(!confirm('Kirim tautan ke email terdaftar untuk PIN '+t.pin+'?'))return;
+            const active=(await helpAdmin('list')).find(x=>x.id===t.id&&x.email===t.email);
+            if(!active)return openHelpInbox();
+            const r=await resetMail(t.email);
+            if(r.error)return showToast('Pengiriman gagal. Tunggu sebentar dan coba lagi.');
+            row.replaceChildren();shopText(row,'Permintaan pengiriman diterima. Minta pengguna memeriksa email.');
+            await helpAdmin('done',{id:t.id});void checkHelp();
+          });
+        }
+        actionButton(box,'Muat ulang permintaan',openHelpInbox);
+      }catch(_){showToast('Permintaan belum bisa dimuat.');}
+    }
+    async function recover(tokens){
+      const shell=byId('app-shell');
+      shell.innerHTML='<section class="p-6 space-y-4"><h2 class="text-lg font-bold">Pulihkan akun PingMe</h2><p id="recovery-note" class="text-sm text-emerald-200" role="status">Memeriksa tautan…</p><form hidden id="change-secret" class="space-y-3"><input required type="password" name="first" minlength="10" autocomplete="new-password" placeholder="Sandi baru, minimal 10 karakter" class="rounded-xl bg-slate-950 p-3 w-full"><input required type="password" name="again" minlength="10" autocomplete="new-password" placeholder="Ulangi sandi baru" class="rounded-xl bg-slate-950 p-3 w-full"><button class="w-full p-3 rounded-xl bg-emerald-400 text-slate-950 font-bold">Simpan sandi baru</button></form><a href="/" class="block underline text-sm">Kembali ke PingMe</a></section>';
+      const note=byId('recovery-note'),form=byId('change-secret');
+      try{
+        const {auth}=window.supabase.createClient(SB_URL,SB_KEY,{auth:{storageKey:'pingme-reset',detectSessionInUrl:false,persistSession:false,autoRefreshToken:false}});
+        const {error}=await auth.setSession(tokens);
+        if(error)throw error;
+        const user=await auth.getUser();
+        if(!user.data.user?.email)throw Error();
+        note.textContent='Buat sandi baru untuk '+user.data.user.email;
+        form.hidden=false;
+        form.onsubmit=async e=>{
+          e.preventDefault();
+          const btn=form.querySelector('button'),pass=form.elements.first.value;
+          if(btn.disabled)return;
+          if(pass!==form.elements.again.value)return note.textContent='Kedua sandi harus sama.';
+          btn.disabled=true;
+          try{
+            const result=await auth.updateUser({password:pass});
+            if(result.error)throw result.error;
+          }catch(_){note.textContent='Belum tersimpan. Coba sandi lain atau minta tautan baru.';btn.disabled=false;return;}
+          form.reset();form.hidden=true;
+          note.textContent='Sandi berhasil diubah. Kembali ke PingMe dan masuk dengan sandi baru.';
+          await auth.signOut({scope:'local'}).catch(()=>{});
+        };
+      }catch(_){note.textContent='Tautan tidak dapat digunakan. Periksa koneksi atau minta tautan baru.';}
     }
     async function leaveAccount() {
       rejectOrEndCall();
@@ -984,12 +1089,12 @@
       }
     }
 
-    async function cloudSendRow(receiverPin, text, isPing, extraHtml, clientKey, queueable=false) {
+    async function cloudSendRow(receiverPin, text, isPing, extraHtml, clientKey, queueable=false,signal) {
       if (!account && localStorage.getItem('pingme_verified_mode')) return false;
       if (!receiverPin || Boolean(account) !== verifiedPin.test(receiverPin.toUpperCase().trim())) return false;
       try {
         const res = await fetch(messageEndpoint(), {
-          method: 'POST',
+          signal,method: 'POST',
           headers: {
             ...await sessionHeaders(),
             'Content-Type': 'application/json',
@@ -1005,29 +1110,73 @@
             extra_html: extraHtml || null
           })
         });
-        if(queueable&&res.status===409&&(await res.json()).code==='23505')return true;
+        if(queueable&&res.status===409&&(await res.json()).code==='23505')return 'duplicate';
+        if(queueable&&([401,408,425,429].includes(res.status)||res.status>=500))return null;
         return res.ok;
       } catch (_) {
         return queueable?null:false;
       }
     }
-    let sendingQueue=false;
-    async function flushQueue(){
-      if(!account||sendingQueue||navigator.onLine===false)return;
+    let sendingQueue=false,rerun=false;
+    async function boundedSend(fn){
+      const controller=new AbortController();let timer;
+      try{
+        return await Promise.race([fn(controller.signal),new Promise(resolve=>{
+          timer=setTimeout(()=>{controller.abort();resolve(null);},15000);
+        })]);
+      }catch(_){return null;}finally{clearTimeout(timer);}
+    }
+    async function flushQueue(force=false){
+      if(!account)return;
+      if(sendingQueue){rerun=rerun||force===true;return;}
+      if(navigator.onLine===false&&force!==true)return;
       sendingQueue=true;
       try{
-        for(const c of state.contacts){
-          for(const m of c.messages||[]){
-            if(!m.queued||!m.mine||!m.clientKey)continue;
+        for(const c of [...state.contacts]){
+          for(const m of [...(c.messages||[])]){
+            if(!m.queued||!m.mine||!m.clientKey||!c.messages.includes(m))continue;
+            if(force!==true&&m.retryAt>Date.now())break;
             const extra=(m.product||m.replyText)?JSON.stringify({quote:m.replyText,product:m.product}):'';
-            const ok=await cloudSendRow(c.pin,m.text,false,extra,m.clientKey,true);
-            if(ok===null)return;
-            delete m.queued;m.status=ok?'[D]':'✗ Gagal';saveState();
-            if(currentChat()===c)renderMessages();renderChatList();
+            const body=m.text;
+            m.attempted=true;saveState();
+            let ok=await boundedSend(signal=>cloudSendRow(c.pin,body,false,extra,m.clientKey,true,signal));
+            if(ok&&(m.text!==body||(ok==='duplicate'&&m.pendingEdit))){
+              const edited=m.text;
+              ok=await boundedSend(async()=>{await chatOp('edit_dm',{peer:c.pin,key:m.clientKey,text:edited});return true;});
+              if(m.text!==edited)ok=null;
+            }
+            if(ok){
+              delete m.queued;delete m.pendingEdit;delete m.attempted;delete m.retryAt;delete m.attempts;m.status='[D]';
+            }else{
+              m.attempts=(m.attempts||0)+1;
+              m.retryAt=Date.now()+(ok===false?60000:Math.min(30000,2000*2**Math.min(m.attempts,4)));
+              m.status=ok===false?'Belum terkirim · ketuk untuk mencoba lagi':'Menunggu jaringan';
+            }
+            saveState();if(currentChat()===c)renderMessages();renderChatList();
+            if(!ok)break;
           }
         }
-      }finally{sendingQueue=false;}
+      }finally{
+        sendingQueue=false;
+        if(rerun){rerun=false;setTimeout(()=>flushQueue(true),100);}
+      }
     }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     async function pollCloudIncoming() {
       const myPin = (state.myPin || '').toUpperCase().trim();
@@ -1950,6 +2099,7 @@
         catch(_){showToast('Rekening belum tersimpan. Coba lagi.');}
         finally{save.disabled=false;}
       };
+      actionButton(box,'Bantu pemulihan akun',openHelpInbox);
       actionButton(box,'Kelola PIN cantik',()=>openPretty());
       actionButton(box,'Muat ulang pesanan',openAdminServerModal);
       orderHistory(box,v,true);openModal('admin-server-modal');
@@ -2129,12 +2279,18 @@
           actionButton(list,(dest.id?'Grup · ':'')+dest.name,()=>forwardTo(item,m,dest));
         }
       });
-      if(m.mine&&!m.queued&&!m.mediaType&&!m.mediaUrl&&!m.filePath&&mayPost(item)){
+      if(m.mine&&!m.mediaType&&!m.mediaUrl&&!m.filePath&&mayPost(item)){
         add(m.clientKey||item.shared?'Edit':'Edit di perangkat ini',()=>{
           const text=prompt('Edit pesan',m.text)?.trim();
-          if(text&&text!==m.text)return mutateMessage(item,m,'edit',text);
+          if(!text||text===m.text)return;
+          if(m.queued){
+            if(m.attempted)m.pendingEdit=true;
+            m.text=text;m.edited=true;saveState();renderMessages();renderChatList();return flushQueue();
+          }
+          return mutateMessage(item,m,'edit',text);
         });
       }
+      if(m.mine&&m.queued)add('Kirim ulang sekarang',()=>flushQueue(true));
       if(item.shared?(m.mine||isAdmin(item)):m.mine&&m.clientKey&&!m.queued){
         add('Hapus untuk semua',()=>{if(confirm('Hapus pesan ini untuk semua peserta?'))return mutateMessage(item,m,'delete');});
       }
@@ -2740,7 +2896,7 @@
       const rows=await story('list');
       if(!Array.isArray(rows))return;
       stories=rows.map(r=>({...r,seen:stories.find(x=>x.id===r.id)?.seen}));
-      if(viewing?.id&&!stories.some(x=>x.id===viewing.id))closeModal('status-viewer-modal');
+      if(viewing?.id){viewing=stories.find(s=>s.id===viewing.id);if(!viewing)closeModal('status-viewer-modal');else storyStep(0);}
       renderStatusBar();
     }
     function visibleStories(){
@@ -2763,7 +2919,7 @@
     }
     async function viewStatus(idx){
       const st=visibleStories()[idx];if(!st)return;
-      st.seen=true;viewing=st;renderStatusBar();
+      st.seen=true;viewing=st;renderStatusBar();storyStep(0);
       byId('viewer-status-author').textContent=st.author+(st.id?'':' · Lokal');
       byId('viewer-status-text').textContent=st.text;
       const img=byId('viewer-status-img');img.classList.add('hidden');img.removeAttribute('src');
@@ -2773,7 +2929,7 @@
       if(st.hasImage||st.img){
         try{
           const url=st.id?'data:image/jpeg;base64,'+(await story('photo',{id:st.id}))[0].img:st.img;
-          if(viewing!==st)return;
+          if(viewing!==st&&(!st.id||viewing?.id!==st.id))return;
           img.src=url;img.classList.remove('hidden');
         }catch(_){showToast('Foto status tidak tersedia.');}
       }
@@ -2930,15 +3086,44 @@
       hAv.innerHTML = state.myPhoto ? `<img src="${state.myPhoto}" class="w-full h-full object-cover" />` : (state.myName || 'PM').slice(0, 2).toUpperCase();
     }
 
-    function renderStatusBar() {
-      const bar = document.getElementById('status-bar');
-      let html = `<button type="button" onclick="openModal('status-creator-modal')" class="flex flex-col items-center space-y-1 shrink-0 cursor-pointer"><div class="w-12 h-12 rounded-full bg-slate-800 border-2 border-dashed border-emerald-400 flex items-center justify-center text-emerald-400 font-bold text-lg">+</div><span class="text-[10px] text-slate-300 font-semibold">Status Saya</span></button>`;
-      visibleStories().forEach((st, idx) => {
-        const ring = st.seen ? 'border-slate-600 opacity-75' : 'border-emerald-400 ring-2 ring-emerald-400/40';
-        html += `<button type="button" onclick="viewStatus(${idx})" class="flex flex-col items-center space-y-1 shrink-0 cursor-pointer"><div class="w-12 h-12 rounded-full bg-slate-800 border-2 ${ring} flex items-center justify-center text-xs font-extrabold text-white overflow-hidden">${st.img ? `<img src="${st.img}" class="w-full h-full object-cover" />` : (st.hasImage?'📷':escapeText((st.author||'U').slice(0,2).toUpperCase()))}</div><span class="text-[10px] text-slate-200 font-semibold max-w-[56px] truncate">${escapeText(st.author)}${st.id?'':' · lokal'}</span></button>`;
-      });
-      bar.innerHTML = html;
+    function storyGroups(){
+      const map=new Map();
+      for(const s of visibleStories().sort((a,b)=>b.ts-a.ts)){
+        const id=s.pin||state.myPin;
+        if(!map.has(id))map.set(id,[]);
+        map.get(id).unshift(s);
+      }
+      return map;
     }
+    function storyStep(step){
+      const group=storyGroups().get(viewing?.pin||state.myPin)||[],i=group.indexOf(viewing);
+      if(step){if(group[i+step])void viewStatus(visibleStories().indexOf(group[i+step]));return;}
+      byId('story-nav').style.display=group.length>1?'flex':'none';
+      byId('story-pos').textContent=(i+1)+' / '+group.length;
+      byId('prev-story').disabled=i<=0;byId('next-story').disabled=i>=group.length-1;
+    }
+    function renderStatusBar(){
+      const bar=byId('status-bar'),groups=storyGroups();
+      if(!bar.replaceChildren)return;bar.replaceChildren();
+      for(const key of new Set([state.myPin,...groups.keys()])){
+        const list=groups.get(key)||[],s=list.find(x=>!x.seen)||list[0];
+        const b=document.createElement('button');b.type='button';b.className='flex flex-col items-center gap-1 shrink-0';
+        const ring=document.createElement('span');ring.className='relative w-12 h-12 rounded-full bg-slate-800 border-2 flex items-center justify-center font-bold '+(!s?'border-dashed border-emerald-400 text-emerald-400':list.every(x=>x.seen)?'border-slate-600':'border-emerald-400');
+        ring.textContent=!s?'+':s.hasImage||s.img?'📷':(s.author||'U').slice(0,2).toUpperCase();
+        if(list.length>1){const badge=document.createElement('small');badge.className='absolute -right-1 bottom-0 bg-emerald-400 text-slate-950 text-[10px] rounded-full px-1.5';badge.textContent=list.length;ring.append(badge);}
+        const label=document.createElement('span');label.className='text-[10px] max-w-[60px] truncate';label.textContent=key===state.myPin?'Status Saya':s.author;
+        b.append(ring,label);b.onclick=()=>s?viewStatus(visibleStories().indexOf(s)):openModal('status-creator-modal');
+        bar.append(b);
+      }
+    }
+
+
+
+
+
+
+
+
 
     function renderChatList() {
       const list = document.getElementById('chat-list');
@@ -3002,11 +3187,17 @@
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
+      if(window.takeRecovery)return recover(window.takeRecovery());
+      byId('forgot-panel')?.addEventListener?.('toggle',()=>{
+        const input=byId('reset-request').elements.address;
+        if(!input.value)input.value=byId('account-form').elements.email.value;
+      });
       if (localStorage.getItem('pingme_verified_mode')) {
         const shell = document.getElementById('app-shell');
         shell.inert = true;
         try {
           await resumeAccount();
+          byId('forgot-panel').hidden=true;
           document.getElementById('account-form').hidden = true;
           document.getElementById('leave-account').hidden = false;
           document.getElementById('account-status').textContent = 'PIN terverifikasi ' + myNumber() + '. Gunakan QR untuk menambahkan kontak terverifikasi.';
@@ -3032,6 +3223,10 @@
             button.onclick=()=>transferAccount(button);
             document.getElementById('account-status').textContent='Akun sudah terhubung ke perangkat lain. Verifikasi ulang dengan kata sandi untuk mengeluarkan perangkat lama. Riwayat lokal tetap di perangkat asal.';
             return;
+          }
+          if(navigator.onLine===false||error.status===0||/fetch|network|retryable/i.test(error.name+' '+error.message)){
+            window.addEventListener('online',()=>location.reload(),{once:true});
+            actionButton(panel,'Coba sambungkan kembali',()=>location.reload());
           }
           document.getElementById('account-status').textContent = 'PIN terverifikasi belum dapat dimuat. Periksa koneksi dan konfirmasi email. Silakan masuk kembali.';
           return;
@@ -3071,9 +3266,14 @@
         status.scrollIntoView({block:'center'});
       }
       if(account){
+        void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},20000);
         const refresh=()=>refreshGroups();
         window.addEventListener('online',refresh);
-        window.addEventListener('online',flushQueue);void flushQueue();setInterval(flushQueue,6000);
+        const wake=()=>{if(!document.hidden)void flushQueue(true);};
+        for(const ev of ['online','pageshow','focus'])window.addEventListener(ev,wake);
+        document.addEventListener('visibilitychange',wake);
+        void flushQueue(true);setInterval(()=>flushQueue(),4000);
+        setInterval(()=>{if(!document.hidden&&navigator.onLine===false)void flushQueue(true);},30000);
         document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
         refresh();setInterval(refresh,4500);
         const updates=()=>{renderStatusBar();if(!document.hidden)void refreshStories().catch(()=>{});};
