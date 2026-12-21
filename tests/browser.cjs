@@ -133,6 +133,7 @@ async function main(){
     await B.locator('#chat-list > div').first().click()
     assert.equal(await B.locator('#chat-messages').getByText('Halo PingMe').count(),1)
     console.log('PASS message and reload')
+    await A.locator('#room-options summary').click()
     await A.locator('[onclick="sendPingAlert()"]').click()
     await B.waitForFunction(()=>window.testVibrations.length===1)
     assert.deepEqual(await B.evaluate(()=>testVibrations),[[220,110,220]])
@@ -180,6 +181,13 @@ async function main(){
       await B.waitForFunction(()=>call?.links.size===1)
       await A.locator('#conference-leave').click()
       for(const p of all)await p.waitForFunction(()=>!call&&testPeers.every(pc=>pc.connectionState==='closed'))
+      for(const p of all){
+        const row=await p.evaluate(()=>state.callRecords[0])
+        assert.equal(row.outgoing,p===A)
+        assert.equal(row.groupName,group.name)
+        assert.equal(row.result,'Terhubung')
+        assert.equal(row.mode,mode)
+      }
       console.log('PASS 3-way '+mode+', real inbound RTP on all six links, controls, participant leave and host hangup')
     }
     assert.deepEqual(errors,[])

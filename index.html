@@ -43,6 +43,24 @@
     #record-panel button{padding:8px 12px;border-radius:12px;background:#9f1239}
     #action-list button{min-height:42px;text-align:left;padding-inline:16px}
     #chat-messages{overflow-wrap:anywhere}
+    #app-shell:has(#chat-room-view:not(.hidden)) > :is(header,nav){display:none!important}
+    #room-head{position:relative;z-index:4;padding-top:max(8px,env(safe-area-inset-top))}
+    #room-title,#chat-input{font-size:16px;line-height:1.4}
+    #chat-messages [onclick^="selectMsgAction"]{font-size:15px;line-height:1.45;font-weight:500}
+    #chat-messages [onclick^="selectMsgAction"]>div:last-child{font-size:11px}
+    #room-head>div>button,#room-options summary{width:40px;line-height:42px;list-style:none}
+    #room-options>div{width:min(252px,90vw);max-height:65dvh;overflow:auto}
+    #room-options button{width:100%;display:block;text-align:left;padding:12px;font-size:14px}
+    #room-options button:hover{background:#334155;border-radius:8px}
+    #room-options button[hidden],#room-options button.hidden{display:none}
+    #composer{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+    #status-bar{padding:4px 5px}
+    #status-bar .story-ring{width:62px;height:62px;padding:2px}
+    .story-avatar,.story-preview{display:flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;background:#254659;color:white}
+    .story-preview{width:100%;height:100%;font-size:10px;line-height:1.18;overflow-wrap:anywhere;white-space:pre-wrap;text-align:center;background:linear-gradient(145deg,#065f56,#353875)}
+    .story-avatar{width:36px;height:36px;font-size:12px}
+    .story-ring .story-avatar{position:absolute;bottom:-2px;right:-4px;width:25px;height:25px;border:2px solid #0f172a;font-size:9px}
+    .story-avatar img,.story-preview img{height:100%;width:100%;object-fit:cover}
     #group-manage-modal>div{overflow:auto;max-height:92dvh}
     #app-shell.welcoming > :not(#welcome-card){display:none!important}
     #welcome-card[hidden]{display:none!important}
@@ -106,7 +124,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.8</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -302,29 +320,27 @@
 
       <!-- RUANG OBROLAN AKTIF -->
       <div id="chat-room-view" class="hidden absolute inset-0 bg-slate-950 z-30 flex flex-col">
-        <div class="flex items-center justify-between gap-2 px-3 pt-2 bg-slate-900 shrink-0">
-          <button type="button" id="room-back" onclick="closeChatRoom()" aria-label="Kembali ke daftar obrolan" class="inline-flex items-center gap-2 px-4 rounded-xl bg-emerald-400 text-slate-950 font-bold text-sm shrink-0 active:bg-emerald-300" style="min-height:48px">
-            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Kembali
+        <div class="flex items-center gap-2 bg-slate-900 border-b border-slate-800 px-2 py-2 shrink-0" id="room-head">
+          <button id="room-avatar" aria-label="Foto profil" onclick="if(currentChat()?.photo)openImageLightbox(currentChat().photo)" class="w-10 h-10 rounded-full bg-emerald-500 text-slate-950 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden"></button>
+          <button class="flex-1 min-w-0 text-left" onclick="state.activeIsGroup?openGroupManageModal():renameContact()">
+            <span id="room-title" class="block font-extrabold text-white truncate"></span>
+            <span id="room-subtitle" class="block text-xs font-mono text-emerald-300 truncate"></span>
           </button>
-          <button id="secure-thread" hidden onclick="threadSettings()" class="min-w-0 py-2 px-1 text-right text-xs font-semibold leading-tight text-emerald-300">Keamanan</button>
-        </div>
-        <div class="px-3 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
-          <div class="flex items-center space-x-2.5 min-w-0">
-            <div id="room-avatar" role="button" onclick="if(currentChat()?.photo)openImageLightbox(currentChat().photo)" class="w-9 h-9 rounded-full bg-emerald-500 text-slate-950 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden">CT</div>
-            <div class="min-w-0">
-              <div id="room-title" onclick="if(!state.activeIsGroup)renameContact()" class="text-xs font-extrabold text-white truncate">Nama Kontak</div>
-              <div id="room-subtitle" class="text-[10px] font-mono text-emerald-400 truncate">PIN: ----</div>
-            </div>
-          </div>
-          <div class="flex items-center space-x-1 shrink-0">
-            <button id="rename-contact" type="button" aria-label="Edit nama kontak" onclick="renameContact()" class="p-1.5 rounded-lg bg-slate-800 text-xs">✎</button>
-            <button id="btn-manage-group" type="button" onclick="openGroupManageModal()" class="hidden px-2 py-1.5 rounded-xl bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 text-[10px] font-bold cursor-pointer">👥 Kelola</button>
-            <button type="button" onclick="sendPingAlert()" class="px-2 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[10px] cursor-pointer">PING!!!</button>
-            <button type="button" onclick="startCall('voice')" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs cursor-pointer">📞</button>
-            <button type="button" onclick="startCall('video')" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs cursor-pointer">📹</button>
+          <div class="flex items-center shrink-0">
+            <button type="button" aria-label="Panggilan suara" onclick="startCall('voice')">📞</button>
+            <button type="button" aria-label="Panggilan video" onclick="startCall('video')">📹</button>
+            <details id="room-options" class="relative">
+              <summary aria-label="Menu obrolan" class="cursor-pointer text-center text-2xl font-bold">⋮</summary>
+              <div class="absolute right-0 top-full bg-slate-800 border border-slate-600 rounded-xl shadow-xl p-1" onclick="if(event.target.closest('button'))byId('room-options').open=false">
+                <button onclick="closeChatRoom()">Daftar obrolan</button>
+                <button id="secure-thread" hidden onclick="threadSettings()" class="text-emerald-300">Keamanan</button>
+                <button id="rename-contact" onclick="renameContact()">Edit nama kontak</button>
+                <button id="btn-manage-group" onclick="openGroupManageModal()" class="hidden">Kelola grup</button>
+                <button onclick="sendPingAlert()" class="text-rose-300 font-bold">PING!!!</button>
+              </div>
+            </details>
           </div>
         </div>
-
         <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
 
         <div id="product-draft" hidden class="shrink-0 bg-slate-800 p-2 text-xs"><button type="button" class="float-right p-2" onclick="clearProduct()">✕</button><div id="product-card"></div></div>
@@ -526,7 +542,7 @@
 
   <div id="status-viewer-modal" class="hidden fixed inset-0 bg-black/95 z-50 flex-col justify-between p-5">
     <div class="flex items-center justify-between">
-      <div id="viewer-status-author" class="text-sm font-extrabold text-white">Nama</div>
+      <div class="flex items-center gap-2"><span id="story-owner"></span><div id="viewer-status-author" class="text-sm font-extrabold text-white">Nama</div></div>
       <button type="button" onclick="closeModal('status-viewer-modal')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">✕ Tutup</button>
     </div>
     <div class="my-auto text-center space-y-3">
@@ -636,7 +652,7 @@
         <div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl">Tanyakan cara pasang iklan, mengatur bot, mengelola grup atau menggunakan PingMe.</div>
       </div>
       <form onsubmit="askPingMeAI(event)" class="flex space-x-2">
-        <input id="ai-prompt-input" type="text" required placeholder="Contoh: bagaimana memasang iklan?" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+        <input id="ai-prompt-input" type="text" required placeholder="Tanyakan fitur PingMe…" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
         <button type="submit" class="px-3.5 py-2 rounded-xl bg-indigo-500 text-white font-bold text-xs cursor-pointer">Tanya</button>
       </form>
     </div>
@@ -1849,11 +1865,11 @@
               const sig=JSON.parse(row.extra_html);
               if(sig.action==='offer'&&(ended.has(sPin+sig.id)||pendingAction?.id===sig.id&&pendingAction.action==='history')&&
                   sig.description?.type==='offer'&&age<86400000&&/^[a-f0-9-]{36}$/.test(sig.id)&&verifiedPin.test(sPin)){
-                recordCall({offer:true,id:sig.id,peer:sPin,mode:sig.mode,at:Date.parse(row.created_at)},true);
+                recordCall({offer:true,id:sig.id,peer:sPin,room:sig.description.room,group:state.groups.find(g=>g.id===sig.description.room),mode:sig.mode,at:Date.parse(row.created_at)},true);
               }else if(recent)await handleSignal(sPin,sig,Date.parse(row.created_at));
               else if(age>=45000&&age<86400000&&sig.action==='offer'&&sig.description?.type==='offer'&&
                 /^[a-f0-9-]{36}$/.test(sig.id)&&['voice','video'].includes(sig.mode)&&verifiedPin.test(sPin)){
-                recordCall({offer:true,id:sig.id,peer:sPin,mode:sig.mode,at:Date.parse(row.created_at)},true);
+                recordCall({offer:true,id:sig.id,peer:sPin,room:sig.description.room,group:state.groups.find(g=>g.id===sig.description.room),mode:sig.mode,at:Date.parse(row.created_at)},true);
               }
             }catch(_){}
             continue;
@@ -1954,8 +1970,9 @@
       const total=[...state.contacts,...state.groups].reduce((n,c)=>n+(c.unread||0),missed.length);
       const historyButton=byId('missed-calls');
       if(historyButton){
-        historyButton.hidden=!account||!calls.some(c=>c.missed);
-        historyButton.textContent=missed.length?'☎ '+missed.length+' panggilan tak terjawab · Lihat':'☎ Riwayat panggilan tak terjawab';
+        historyButton.hidden=!account;
+        if(historyButton.style)historyButton.style.color=missed.length?'#fda4af':'#99f6e4';
+        historyButton.textContent='☎ Riwayat panggilan'+(missed.length?' · '+missed.length+' tak terjawab':'');
       }
       if(account){
         const unread=(items,key)=>items.flatMap(c=>c.unread?(c.messages||[]).filter(m=>!m.mine&&m[key]).slice(-c.unread).map(m=>m[key]):[]);
@@ -2262,6 +2279,7 @@
 
       document.getElementById('room-title').textContent = item.name;
       document.getElementById('room-subtitle').textContent = isGroup ? (item.members?.length || 1) + ' Anggota' : 'PIN: ' + labelPin(item);
+      byId('room-options').open=false;
       const rAv = document.getElementById('room-avatar');
       rAv.innerHTML = item.photo ? `<img src="${item.photo}" class="w-full h-full object-cover" />` : (isGroup ? '👥' : item.name.slice(0, 2).toUpperCase());
       document.getElementById('btn-manage-group').classList.toggle('hidden', !isGroup);
@@ -2277,7 +2295,17 @@
       if(returningFromRoom||window.history?.state?.pingmeRoom)return;
       window.history?.pushState({pingmeRoom:true},'');
     }
+    window.addEventListener('click',e=>{
+      const menu=byId('room-options');
+      if(menu?.open&&!menu.contains(e.target))menu.open=false;
+    });
+    window.addEventListener('keydown',e=>{
+      if(e.key!=='Escape'||!state.activeChatId||call||e.defaultPrevented)return;
+      if(byId('room-options').open){byId('room-options').open=false;return;}
+      if(!document.querySelector('[id$="-modal"]:not(.hidden),#msg-actions:not(.hidden),#key-guide:not(.hidden)'))closeChatRoom();
+    });
     function leaveRoom(){
+      byId('room-options').open=false;
       if(cameraTarget)closeLiveCameraModal();
       discardClip();
       cancelVoice();cancelReply();clearProduct();
@@ -3303,26 +3331,48 @@
       }catch(_){byId('push-state').textContent='Tes belum terkirim. Ketuk Periksa lagi dan ulangi setelah 10 detik.';}
       finally{setTimeout(()=>button.disabled=false,10000);}
     }
-    function recordCall(c,missed){
-      if(!account||!c.offer)return;
+    function recordCall(c,missed,result){
+      if(!account||!c?.id)return;
       const records=state.callRecords??=[];
-      if(records.some(x=>x.id===c.id))return;
-      records.unshift({id:c.id,peer:c.peer,groupName:c.group?.name,mode:c.mode,time:c.at||Date.now(),missed,unread:missed});
+      let row=records.find(x=>x.id===c.id);
+      if(row&&!result)return;
+      if(!row){
+        row={id:c.id,peer:c.peer,room:c.room,groupName:c.group?.name,mode:c.mode,time:c.at||Date.now(),outgoing:!c.offer};
+        records.unshift(row);
+      }
+      row.missed=!!missed;row.unread=!!missed;
+      row.result=result||(missed?'Tak terjawab':'Diterima');
+      if(c.connectedAt)row.duration=Math.floor((Date.now()-c.connectedAt)/1000);
+      records.sort((a,b)=>b.time-a.time);
       records.length=Math.min(records.length,100);
       saveState();updateAppBadgeCount();
       if(missed&&pendingAction?.action==='history'&&pendingAction.id===c.id)openMissed();
     }
+    function callOutcome(c){
+      if(c.connectedAt)return 'Terhubung';
+      if(c.declined)return c.offer&&c.phase==='ringing'?'Ditolak':'Dibatalkan';
+      if(c.offer&&c.phase==='ringing')return 'Tak terjawab';
+      if(c.busy)return 'Sibuk';
+      if(c.rejected)return 'Ditolak';
+      if(!c.offer&&!c.answered&&c.sent)return c.ack?'Tidak dijawab':'Tidak terjangkau';
+      return 'Gagal tersambung';
+    }
     function openMissed(){
-      const list=(state.callRecords||[]).filter(x=>x.missed);
-      if(!list.length){showToast('Menyinkronkan panggilan…');return;}
+      const list=state.callRecords||[];
+
       pendingAction=null;
-      const box=settingScreen('Panggilan tak terjawab');
+      const box=settingScreen('Riwayat panggilan');
+      shopText(box,list.length?'100 panggilan terakhir di perangkat ini':'Belum ada panggilan di perangkat ini.');
       for(const c of list){
         const card=document.createElement('div');
         card.className='rounded-xl bg-slate-900 p-3 space-y-2';
         box.append(card);
         shopText(card,(c.mode==='video'?'📹 Video · ':'📞 Suara · ')+(c.groupName||peerLabel(c.peer)),'text-sm font-bold text-white');
+        const duration=c.duration==null?'':' · '+Math.floor(c.duration/60)+' m '+c.duration%60+' dtk';
+        shopText(card,(c.outgoing?'↗ Keluar':'↙ Masuk')+' · '+(c.result||(c.missed?'Tak terjawab':'Diterima'))+duration,c.missed?'text-sm font-bold text-rose-300':'text-sm text-emerald-200');
         shopText(card,new Date(c.time).toLocaleString('id-ID'));
+        if(c.room&&state.groups.some(g=>g.id===c.room))actionButton(card,'Buka grup',()=>{closeModal('msg-actions');switchTab('chats');openChatRoom(c.room,true);});
+        else if(!c.groupName)
         if(state.contacts.some(x=>x.pin===c.peer))actionButton(card,'Buka obrolan',()=>{closeModal('msg-actions');switchTab('chats');openChatRoom(c.peer,false);});
         c.unread=false;
       }
@@ -3387,7 +3437,7 @@
     }
     function finishCall(c, reason, inform = false) {
       if (!c || call !== c) return;
-      if(c.offer&&c.phase==='ringing')recordCall(c,!c.declined);
+      const result=callOutcome(c);recordCall(c,result==='Tak terjawab',result);
       const missed=inform&&!c.offer&&c.sent&&c.phase==='waiting';
       stopRing(c);call = null;
       clearTimeout(c.timer);
@@ -3405,7 +3455,7 @@
     }
     function rejectOrEndCall() { if(call)call.declined=true;finishCall(call,'',true); }
     function beginCall(peer, mode, id, offer) {
-      const c = {peer,mode,id,offer,phase:offer ? 'ringing' : 'dialing'};
+      const c = {peer,mode,id,offer,at:Date.now(),phase:offer ? 'ringing' : 'dialing'};
       call = c;
       c.timer = setTimeout(() => finishCall(c,'Panggilan tidak tersambung.',true),45000);
       return c;
@@ -3420,7 +3470,10 @@
       if (sig.action === 'offer') {
         if (!['voice','video'].includes(sig.mode) || sig.description?.type !== 'offer') return;
         if (call) {
-          if (call.id !== sig.id) void signal({peer,id:sig.id,mode:sig.mode},'busy');
+          if (call.id !== sig.id){
+            recordCall({peer,id:sig.id,mode:sig.mode,offer:true,at,room:sig.description.room,group:state.groups.find(g=>g.id===sig.description.room)},true,'Sibuk');
+            void signal({peer,id:sig.id,mode:sig.mode},'busy');
+          }
           return;
         }
         let incoming;
@@ -3452,9 +3505,10 @@
         return;
       }
       if (sig.action === 'end' || sig.action === 'busy') {
+        c.busy=sig.action==='busy';c.rejected=!c.offer&&c.phase==='waiting'&&!c.busy;
         finishCall(c,sig.action === 'busy' ? 'Kontak sedang sibuk.' : 'Panggilan berakhir.');
       } else if (sig.action === 'answer' && c.phase === 'waiting' && sig.description?.type === 'answer') {
-        c.phase = 'connecting';
+        c.answered=true;c.phase = 'connecting';
         try { await applyRemote(c,sig.description); }
         catch (_) { finishCall(c,'Jawaban panggilan tidak valid.',true); }
       }
@@ -3552,7 +3606,7 @@
           if (call !== c) return;
           if (pc.connectionState === 'connected') {
             clearTimeout(c.timer); clearTimeout(c.disconnect);
-            c.phase = 'connected';
+            c.connectedAt??=Date.now();c.phase = 'connected';
             $call('call-status-text').textContent = 'Terhubung';
             void displayCallRoute(c);
           } else if (pc.connectionState === 'disconnected') {
@@ -3630,7 +3684,7 @@
     }
     const groupSend=(c,peer,action,data)=>signal({peer,mode:c.mode,id:c.id},action,data);
     function newGroup(g,host,pins,id,mode,offer){
-      const c={room:g.id,group:g,peer:host,host,pins,id,mode,offer,phase:offer?'ringing':'dialing',
+      const c={at:Date.now(),room:g.id,group:g,peer:host,host,pins,id,mode,offer,phase:offer?'ringing':'dialing',
         links:new Map(),tiles:new Map(),joined:new Set([host]),pending:new Set(pins.filter(p=>p!==host)),early:new Map(),left:new Set()};
       call=c;return c;
     }
@@ -3696,6 +3750,7 @@
             const ok=await groupSend(c,p,'offer',{type:'offer',room:c.room,pins:c.pins});
             if(call!==c)return;
             if(!ok)return dropMember(c,p,'Gagal mengundang');
+            c.sent=true;
             if(c.pending.has(p))void pushApi({op:'ring',call:c.id,mode:c.mode,peer:p,group:true}).catch(()=>{});
           }));
         }else{
@@ -3770,7 +3825,7 @@
       pc.onconnectionstatechange=()=>{
         if(call!==c||!c.links.has(p))return;
         if(pc.connectionState==='connected'){
-          clearTimeout(l.timer);clearTimeout(c.connectTimeout);
+          clearTimeout(l.timer);clearTimeout(c.connectTimeout);c.connectedAt??=Date.now();
           groupTile(c,p).status.textContent='Terhubung';groupStatus(c);
         }else if(['failed','disconnected'].includes(pc.connectionState)){
           groupTile(c,p).status.textContent='Koneksi terputus';groupStatus(c);
@@ -3789,13 +3844,14 @@
       if(!c.pins.includes(p)||p===state.myPin||c.left.has(p)||sig.mode!==c.mode)return;
       const act=sig.action,d=sig.description,owner=c.host===state.myPin;
       if(act==='end'||act==='busy'){
+        if(owner&&c.pending.size===1&&c.pending.has(p)&&!c.answered){c.busy=act==='busy';c.rejected=!c.busy;}
         if(owner||p===c.host)dropMember(c,p,act==='busy'?'Sibuk':'Keluar');
         return;
       }
       if(c.phase!=='live')return;
-      if(act==='ringing'&&owner&&c.pending.has(p)){groupTile(c,p).status.textContent='Berdering…';return;}
+      if(act==='ringing'&&owner&&c.pending.has(p)){c.ack=true;groupTile(c,p).status.textContent='Berdering…';return;}
       if(act==='join'&&owner&&c.pending.has(p)){
-        c.pending.delete(p);c.joined.add(p);announce(c);groupStatus(c);
+        c.answered=true;c.pending.delete(p);c.joined.add(p);announce(c);groupStatus(c);
         return meshLink(c,p);
       }
       if(act==='members'&&p===c.host&&!owner){
@@ -3833,7 +3889,7 @@
     }
     function acceptIncomingCall() {
       if (call?.phase !== 'ringing') return;
-      recordCall(call,false);
+      recordCall(call,false,'Diterima');
       stopRing(call);call.phase = 'answering';
       if(call.room){clearTimeout(call.timer);return enterGroup(call);}
       return connectCall(call);
@@ -3901,6 +3957,7 @@
     }
     function roomHeader(){
       const g=currentRoom();
+      byId('room-subtitle').hidden=!!g;
       const legacy=g&&account&&!g.shared;
       const locked=!!(state.activeIsGroup&&g&&(legacy||!mayPost(g)));
       byId('closed-label').textContent=legacy?'Pilih Kelola → Buat grup bersama untuk mengobrol.':'Hanya admin yang dapat mengirim pesan';
@@ -4122,6 +4179,7 @@
     async function viewStatus(idx){
       const st=visibleStories()[idx];if(!st)return;
       st.seen=true;viewing=st;renderStatusBar();storyStep(0);
+      byId('story-owner').replaceChildren(storyAvatar(st.pin||state.myPin,st.author));
       byId('viewer-status-author').textContent=st.author+(st.id?'':' · Lokal');
       byId('viewer-status-text').textContent=st.text;
       const img=byId('viewer-status-img');img.classList.add('hidden');img.removeAttribute('src');
@@ -4308,6 +4366,22 @@
       const inp=byId('ai-prompt-input'),box=byId('ai-chat-box'),q=inp.value.trim();
       if(!q)return;
       const topics=[
+        [/^(?!.*(?:kunci pemulihan|kode pemulihan)).*(?:lupa|pas+\s*w|sandi|reset|pemulihan akun|pulihkan akun|hubungi admin)/i,'Di halaman masuk, buka Lupa kata sandi? · Bantuan admin. Isi email terdaftar lalu tekan Kirim tautan pemulihan. Buka email terbaru, cek Spam juga, lalu buat sandi baru minimal 10 karakter. Jika email belum tiba, pilih Hubungi Admin PingMe di formulir tadi. Jangan kirim sandi atau kode kepada siapa pun.'],
+        [/pindah|ganti (hp|perangkat)|backup|cadang|restore|pulihkan data/i,'Di HP lama buka Privasi → Pindah perangkat, simpan berkas .pingme dan kode secara terpisah. Tunggu pesan tertunda terkirim. Masuk dengan akun yang sama di HP baru, verifikasi sandi, lalu pilih Pulihkan data, berkas dan kode. HP lama akan keluar.'],
+        [/riwayat panggilan|log panggilan|tak terjawab|tidak terjangkau|missed call/i,'Buka Obrolan → Riwayat panggilan. Lihat arah, waktu dan hasil panggilan. Tidak terjangkau berarti PingMe belum menerima respons perangkat tujuan.'],
+        [/(grup|group).*(call|tel[ep]|panggil|video)|(call|tel[ep]|panggil|video).*(grup|group)/i,'Buka grup bersama, tekan 📞 atau 📹. Pilih hingga empat anggota lalu tekan Panggil. Pengundang bisa mengakhiri untuk semua. Jika grup dibatasi, hanya admin dapat memulai.'],
+        [/notifi|notif|dering|standby|tertutup|tidak bunyi|layar terkunci/i,'Buka Privasi → Aktifkan. Izinkan notifikasi di browser dan HP lalu tekan Tes notifikasi. Jika belum terdaftar, ketuk pemberitahuan di Obrolan. Periksa koneksi dan izin aplikasi.'],
+        [/status|story|cerita/i,'Di Obrolan tekan + Buat Status untuk membagikan teks atau foto selama 24 jam kepada kontak yang saling berkirim pesan dan anggota grup bersama. Ketuk lingkaran untuk melihat, berpindah atau membalas status.'],
+        [/edit pesan|ubah pesan|koreksi|ralat/i,'Ketuk pesan teks yang Anda kirim, pilih Edit, ubah teks lalu simpan. Pesan akan ditandai diedit.'],
+        [/offline|sinyal|signal|jaringan|internet|tertunda/i,'Pesan teks menunggu di perangkat saat offline. Buka kembali PingMe dengan internet aktif agar antrean dikirim. Jangan hapus data browser saat masih ada pesan tertunda.'],
+        [/brankas|catatan/i,'Buka Brankas untuk mencatat. Catatan lokal tidak dienkripsi. Jangan simpan kata sandi, OTP atau kode pemulihan.'],
+        [/profil|foto akun/i,'Buka Privasi untuk memperbarui nama atau foto profil. Untuk mengganti nama kontak di HP Anda, ketuk namanya di ruang chat pribadi.'],
+        [/privasi|keamanan data|data pribadi/i,'Buka Privasi → Informasi aplikasi · FAQ keamanan data. Amankan email dan perangkat. Ketuk ikon keamanan di ruang chat untuk melihat perlindungan pesan.'],
+        [/voice note|pesan suara|rekam|kamera|kirim video/i,'Gunakan mikrofon di sebelah kolom pesan untuk pesan suara. Untuk foto atau video tekan + dan pilih sumber media. Izinkan kamera dan mikrofon sesuai kebutuhan.'],
+        [/panggil|telepon|telpon|call|vc\b/i,'Buka percakapan dan tekan 📞 untuk suara atau 📹 untuk video. Izinkan mikrofon dan kamera. Riwayat panggilan ada di Obrolan.'],
+        [/konfirmasi|verifikasi email|email.*tidak|email.*belum/i,'Periksa Kotak Masuk dan Spam untuk email terbaru. Jika belum ada, gunakan Kirim ulang konfirmasi setelah jeda. Jika masih gagal pilih Hubungi Admin PingMe dari bantuan di halaman masuk.'],
+        [/kanal/i,'Buka Kanal melalui menu bawah. Di sana Anda juga dapat menyiapkan balasan otomatis lewat + Bot.'],
+        [/kembali|keluar.*(room|chat|obrolan)/i,'Gunakan tombol atau gestur Kembali HP. Di laptop tekan Esc. Anda juga dapat memilih Daftar obrolan melalui menu ⋮.'],
         [/enkripsi|e2ee|kunci pemulihan/i,'Setelah kedua akun menyimpan cadangan kunci, pesan pribadi baru otomatis terenkripsi. Untuk grup, admin memilih Lindungi obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
         [/pin cantik/i,'Di Etalase pilih PIN cantik, cek 6 angka dan email akun, lalu unggah struk Rp10.000 selama waktu reservasi.'],
         [/admin.*(iklan|etalase|rekening)|rekening.*admin/i,'Akun admin iklan yang ditunjuk masuk seperti biasa, lalu buka Privasi → Pusat Admin. Cocokkan referensi dengan mutasi bank sebelum menyetujui pesanan.'],
@@ -4321,7 +4395,7 @@
         [/pin|kontak|teman|qr/i,'Pilih + PIN lalu isi enam angka teman atau pilih Scan QR. Tekan QR di perangkat teman untuk menampilkan kodenya.']
       ];
       shopText(box,q,'bg-slate-800 p-2.5 rounded-xl ml-6 break-words');
-      shopText(box,topics.find(([re])=>re.test(q))?.[1]||'Saya hanya memiliki panduan fitur PingMe. Coba kata iklan, bot, grup, hapus, berkas, panggilan, akun atau PIN.','bg-indigo-500/20 text-indigo-200 p-2.5 rounded-xl mr-6');
+      shopText(box,topics.find(([re])=>re.test(q))?.[1]||'Fitur mana yang dimaksud? Coba “lupa password”, “pindah HP”, “notifikasi”, “panggilan grup”, “status”, “jual produk”, “PIN cantik” atau “enkripsi”.','bg-indigo-500/20 text-indigo-200 p-2.5 rounded-xl mr-6');
       inp.value='';box.scrollTop=box.scrollHeight;
     }
 
@@ -4349,15 +4423,70 @@
       byId('story-pos').textContent=(i+1)+' / '+group.length;
       byId('prev-story').disabled=i<=0;byId('next-story').disabled=i>=group.length-1;
     }
+    const thumbs=new Map();
+    function storyAvatar(pin,name){
+      const src=pin===state.myPin?state.myPhoto:state.contacts.find(c=>c.pin===pin)?.photo||memberPics.get(pin)?.photo;
+      const avatar=document.createElement('span');
+      avatar.className='story-avatar';
+      avatar.textContent=(name||'PM').slice(0,2).toUpperCase();
+      if(src){
+        const img=new Image();img.alt=name||'Profil';img.src=src;
+        img.onerror=()=>avatar.textContent=(name||'PM').slice(0,2).toUpperCase();
+        avatar.replaceChildren(img);
+      }
+      return avatar;
+    }
+    async function storyThumbnail(s){
+      if(!s.id)return s.img;
+      const key=state.myPin+'-'+s.id;
+      if(!thumbs.has(key)){
+        const job=(async()=>{
+          const img=new Image();
+          img.src='data:image/jpeg;base64,'+(await story('photo',{id:s.id}))[0].img;
+          await img.decode();
+          const canvas=document.createElement('canvas');canvas.width=canvas.height=144;
+          const d=Math.min(img.width,img.height);
+          canvas.getContext('2d').drawImage(img,(img.width-d)/2,(img.height-d)/2,d,d,0,0,144,144);
+          return canvas.toDataURL('image/jpeg',0.8);
+        })();
+        thumbs.set(key,job);
+        if(thumbs.size>64)thumbs.delete(thumbs.keys().next().value);
+        job.catch(()=>thumbs.delete(key));
+      }
+      return thumbs.get(key);
+    }
     function renderStatusBar(){
       const bar=byId('status-bar'),groups=storyGroups();
-      if(!bar.replaceChildren)return;bar.replaceChildren();
+      if(!bar.replaceChildren)return;
+      bar.querySelectorAll('.story-preview').forEach(el=>el.observer?.disconnect());
+      bar.replaceChildren();
       for(const key of new Set([state.myPin,...groups.keys()])){
         const list=groups.get(key)||[],s=list.find(x=>!x.seen)||list[0];
         const b=document.createElement('button');b.type='button';b.className='flex flex-col items-center gap-1 shrink-0';
         const ring=document.createElement('span');ring.className='relative w-12 h-12 rounded-full bg-slate-800 border-2 flex items-center justify-center font-bold '+(!s?'border-dashed border-emerald-400 text-emerald-400':list.every(x=>x.seen)?'border-slate-600':'border-emerald-400');
-        ring.textContent=!s?'+':s.hasImage||s.img?'📷':(s.author||'U').slice(0,2).toUpperCase();
-        if(list.length>1){const badge=document.createElement('small');badge.className='absolute -right-1 bottom-0 bg-emerald-400 text-slate-950 text-[10px] rounded-full px-1.5';badge.textContent=list.length;ring.append(badge);}
+        ring.classList.add('story-ring');
+        const preview=document.createElement('span');preview.className='story-preview';
+        preview.textContent=s?(s.text?.slice(0,25)||'Foto'):'+';
+        ring.append(preview);
+        if(s){
+          b.setAttribute('aria-label',(s.author||'Status Saya')+' · '+(s.text||'Foto'));
+          ring.append(storyAvatar(key,s.author));
+          if(s.hasImage||s.img){
+            const load=()=>storyThumbnail(s).then(url=>{
+              if(!preview.isConnected||!url)return;
+              const photo=new Image();photo.alt=s.text||'Foto status';photo.src=url;
+              preview.replaceChildren(photo);
+            }).catch(()=>{});
+            if(window.IntersectionObserver){
+              const io=new IntersectionObserver(entries=>{
+                if(!entries[0].isIntersecting)return;
+                io.disconnect();load();
+              },{root:bar,rootMargin:'70px'});
+              io.observe(preview);preview.observer=io;
+            }else load();
+          }
+        }else preview.style.fontSize='24px';
+        if(list.length>1){const badge=document.createElement('small');badge.className='absolute -right-1 top-0 bg-emerald-400 text-slate-950 text-[10px] rounded-full px-1.5';badge.textContent=list.length;ring.append(badge);}
         const label=document.createElement('span');label.className='text-[10px] max-w-[60px] truncate';label.textContent=key===state.myPin?'Status Saya':s.author;
         b.append(ring,label);b.onclick=()=>s?viewStatus(visibleStories().indexOf(s)):openModal('status-creator-modal');
         bar.append(b);
