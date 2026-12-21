@@ -80,7 +80,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v21.4</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v21.5</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -854,6 +854,7 @@
       if (id === 'add-pin-modal') stopQrCameraScan();
       const el = document.getElementById(id);
       if (!el) return;
+      if(id==='ad-rent-modal'||id==='admin-server-modal')el.querySelector('[id$="-content"]')?.replaceChildren();
       el.classList.add('hidden');
       el.style.display = 'none';
     }
@@ -1069,7 +1070,11 @@
               mine: false
             });
 
-            if(recent&&account&&state.botEnabled)void autoReply(contact,row);
+            if(account&&row.ad_order_id){
+              contact.messages.at(-1).adOrder=row.ad_order_id;
+              if(recent){state.contacts=state.contacts.filter(c=>c!==contact);state.contacts.unshift(contact);showToast('Pesanan iklan masuk. Ketuk pesan untuk memeriksa.');}
+            }
+            if(!row.ad_order_id&&recent&&account&&state.botEnabled)void autoReply(contact,row);
             if (state.activeChatId === sPin && !state.activeIsGroup) {
               receipts.add(sPin);
             } else {
@@ -1421,6 +1426,7 @@
             ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${m.mediaUrl}" download="${escapeText(m.fileName || 'dokumen')}" onclick="event.stopPropagation()" class="block underline font-bold mb-1">📄 Unduh ${escapeText(m.fileName || 'Dokumen')}</a>` : ''}
             ${safePath(m.filePath) && ['file','image','video','audio'].includes(m.mediaType) ? `<button type="button" class="block underline font-bold py-2" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();openStored(this,'${m.filePath}','${m.mediaType}')">${m.mediaType==='file'?'Unduh berkas':m.mediaType==='video'?'Buka video':m.mediaType==='audio'?'Putar suara':'Buka foto'}</button>` : ''}
             ${m.remoteMedia && Number.isSafeInteger(m.cloudId) ? `<button type="button" class="text-emerald-300 underline" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();loadAttachment(this,${m.cloudId})">Buka lampiran</button>` : ''}
+            ${m.adOrder?'<button type="button" class="block text-emerald-300 font-bold underline py-2">Buka konfirmasi pesanan →</button>':''}
             <div>${escapeText(m.text)}${m.edited?' <small>· diedit</small>':''}</div>
             <div class="text-[9px] opacity-75 text-right mt-1">${m.time || ''} ${m.mine ? (m.status || '[D]') : ''}</div>
           </div>
@@ -1641,13 +1647,69 @@
     function shopText(parent,value,cls='text-xs text-slate-300 whitespace-pre-wrap break-words'){
       const p=document.createElement('p');p.className=cls;p.textContent=value;parent.append(p);return p;
     }
-    function shopForm(box,placeholder,initial,label,submit){
-      const field=document.createElement('input');
-      field.type='text';field.value=initial||'';field.placeholder=placeholder;
-      field.maxLength=initial===null?160:240;
-      field.className='block w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white';
-      box.append(field);
-      actionButton(box,label,()=>submit(field.value.trim())).className='block w-full rounded-xl bg-emerald-500 text-slate-950 font-bold p-3';
+    async function receiptPhoto(file){
+      if(!file||file.size>10*1024*1024||!/^image\/(png|jpeg|webp)$/i.test(file.type))throw Error();
+      const img=new Image();img.src=URL.createObjectURL(file);
+      try{
+        await img.decode();
+        const c=document.createElement('canvas');
+        for(const edge of [2000,1600,1280,1024]){
+          const scale=Math.min(1,edge/Math.max(img.width,img.height));
+          c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
+          const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
+          ctx.drawImage(img,0,0,c.width,c.height);
+          const encoded=c.toDataURL('image/jpeg',0.85).split(',')[1];
+          if(encoded&&encoded.length<=1200000)return encoded;
+        }
+        throw Error();
+      }finally{URL.revokeObjectURL(img.src);}
+    }
+    function receiptForm(box,v,existing){
+      const form=document.createElement('form');form.className='space-y-3';box.append(form);
+      const ref=document.createElement('input');
+      if(!existing){
+        shopText(form,'Nama pengirim dan referensi transfer');
+        ref.className='block w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white';
+        ref.type='text';ref.setAttribute('aria-label','Nama pengirim dan referensi transfer');ref.maxLength=160;ref.required=true;ref.placeholder='Nama dan referensi';form.append(ref);
+      }
+      const label=document.createElement('label');label.className='block text-emerald-300 font-bold';
+      label.textContent='Bukti transfer wajib · JPG, PNG atau WebP hingga 10 MB';
+      const pick=document.createElement('input');pick.type='file';pick.accept='image/jpeg,image/png,image/webp';pick.required=true;
+      pick.className='mt-2 block w-full text-xs text-white';label.append(pick);form.append(label);
+      shopText(form,'Pastikan jumlah, tanggal, dan referensi terbaca. Tutupi saldo dan data pribadi yang tidak diperlukan.');
+      const preview=new Image();preview.className='w-full max-h-60 object-contain';preview.hidden=true;form.append(preview);
+      const send=document.createElement('button');send.type='submit';send.disabled=true;
+      send.className='w-full bg-emerald-500 text-slate-950 font-bold p-3 rounded-xl disabled:opacity-50';
+      send.textContent=existing?'Lengkapi bukti transfer':'Ajukan konfirmasi pembayaran';form.append(send);
+      let proof='',seq=0;
+      pick.onchange=async()=>{
+        const current=++seq;send.disabled=true;proof='';preview.hidden=true;
+        if(!pick.files.length)return;
+        try{
+          const jpg=await receiptPhoto(pick.files[0]);if(current!==seq)return;
+          proof=jpg;preview.src='data:image/jpeg;base64,'+proof;preview.hidden=false;send.disabled=false;
+        }catch(_){if(current===seq){pick.value='';showToast('Pilih gambar JPG, PNG atau WebP maksimal 10 MB.');}}
+      };
+      form.onsubmit=async e=>{
+        e.preventDefault();if(!proof||send.disabled)return;
+        if(!existing&&ref.value.trim().length<3)return showToast('Isi nama dan referensi transfer.');
+        send.disabled=true;
+        try{
+          if(existing)await shop('complete',{id:existing.id,proof});
+          else await shop('order',{version:v.version,reference:ref.value.trim(),proof});
+          await openAdRentModal();showToast('Bukti terkirim. Admin menerima pemberitahuan di chat.');
+        }catch(_){send.disabled=false;showToast('Periksa status pesanan dan koneksi. Jangan transfer ulang.');}
+      };
+    }
+    function showProof(div,o){
+      const img=new Image();img.className='w-full rounded-xl';img.alt='Bukti transfer';img.hidden=true;
+      const button=actionButton(div,'Lihat bukti transfer',async()=>{
+        if(!img.hidden){img.hidden=true;img.removeAttribute('src');button.textContent='Lihat bukti transfer';return;}
+        const photo=await shop('proof',{id:o.id});
+        img.src='data:image/jpeg;base64,'+photo;await img.decode();img.hidden=false;
+        button.textContent='Tutup bukti';
+      });
+      div.append(img);
     }
     function orderHistory(box,v,admin){
       shopText(box,admin?'Pesanan sewa · Rp50.000 per slot':'Pesanan saya','font-bold text-white');
@@ -1658,8 +1720,14 @@
         shopText(div,(admin?'PIN '+o.contact_pin+' · ':'')+(o.expires&&!o.active?'Berakhir':o.status)+' · '+new Date(o.created).toLocaleString('id-ID'),'text-amber-300 font-bold');
         shopText(div,'Ref. '+o.reference+' · '+o.destination);
         if(o.expires)shopText(div,'Berlaku hingga '+new Date(o.expires).toLocaleString('id-ID'));
+        if(o.has_proof)showProof(div,o);
+        else if(o.status==='Menunggu'){
+          shopText(div,'Pesanan lama belum memiliki bukti transfer. Jangan transfer lagi.');
+          if(!admin)receiptForm(div,v,o);
+        }
         if(admin&&o.status==='Menunggu'){
           for(const [op,label] of [['approve','Setujui'],['reject','Tolak']]){
+            if(op==='approve'&&!o.has_proof)continue;
             actionButton(div,label,async()=>{
               if(!confirm(op==='approve'?'Sudah cek Rp50.000 masuk dan referensi belum dipakai? Aktifkan satu slot untuk PIN '+o.contact_pin+' selama 30 hari?':'Tolak pesanan ini?'))return;
               await shop(op,{id:o.id});await openAdminServerModal();
@@ -1668,10 +1736,17 @@
         }
       }
     }
-    async function openAdminServerModal(){
+    async function openAdminServerModal(orderId){
       const v=await loadStore();
       if(!v?.admin)return;
       const box=byId('admin-server-content');box.replaceChildren();
+      if(typeof orderId==='string'){
+        const o=v.orders.find(x=>x.id===orderId);
+        if(!o)return showToast('Pesanan tidak ditemukan.');
+        orderHistory(box,{orders:[o]},true);
+        actionButton(box,'Semua pesanan',()=>openAdminServerModal());
+        openModal('admin-server-modal');box.parentElement.scrollTop=0;return;
+      }
       shopText(box,'Rekening tujuan pembayaran iklan akan terlihat oleh pengguna terverifikasi.');
       const raw=v.bank||'';
       const old=raw.match(/^Bank: (.+)\nNo\. rekening: (\d+)\nAtas nama: (.+)$/);
@@ -1718,18 +1793,17 @@
       if(v.admin)return openAdminServerModal();
       const box=byId('ad-rent-content');box.replaceChildren();
       shopText(box,'1 slot gratis · Tambahan Rp50.000 / 30 hari','text-amber-300 font-bold');
-      if(v.orders.some(o=>o.status==='Menunggu'))shopText(box,'Menunggu pemeriksaan admin. Jangan transfer lagi.');
+      if(v.orders.some(o=>o.status==='Menunggu'))shopText(box,'Pesanan sedang menunggu. Cek status di bawah.');
+      else if(v.products.filter(p=>p.mine&&p.live).length<v.slots){
+        shopText(box,'Anda masih memiliki slot tersedia. Gunakan + Jual dahulu. Sewa tambahan tersedia setelah semua slot terpakai.');
+        actionButton(box,'+ Jual',()=>{closeModal('ad-rent-modal');openModal('new-product-modal');});
+      }
       else if(!v.bank||/^[0-9 -]+$/.test(v.bank))shopText(box,'Pemesanan berbayar belum dibuka. Jangan transfer dahulu.');
       else{
         shopText(box,'Transfer Rp50.000 ke rekening berikut. Masukkan nama pengirim dan referensi transfer. Jangan kirim PIN bank atau OTP.');
         shopText(box,v.bank,'whitespace-pre-wrap p-3 rounded-xl bg-slate-950 text-white break-words');
         shopText(box,'Slot aktif sejak admin menyetujui pembayaran. Saat slot habis, produk terbaru yang melebihi kuota disembunyikan.');
-        shopForm(box,'Nama pengirim dan referensi transfer',null,'Ajukan konfirmasi pembayaran',async reference=>{
-          if(reference.length<3)return showToast('Isi referensi pembayaran.');
-          try{await shop('order',{version:v.version,reference});}
-          catch(_){return showToast('Periksa status pesanan dan rekening sebelum mencoba lagi.');}
-          await openAdRentModal();
-        });
+        receiptForm(box,v);
       }
       orderHistory(box,v,false);openModal('ad-rent-modal');
     }
@@ -1805,6 +1879,7 @@
     function selectMsgAction(idx){
       const item=currentChat(),m=item?.messages[idx];
       if(!m||m.text==='[Pesan dihapus]')return;
+      if(m.adOrder)return openAdminServerModal(m.adOrder);
       const box=settingScreen('Tindakan pesan');
       function add(label,fn){actionButton(box,label,()=>{
         closeModal('msg-actions');
@@ -2559,7 +2634,7 @@
       if(!q)return;
       const topics=[
         [/admin.*(iklan|etalase|rekening)|rekening.*admin/i,'Akun admin iklan yang ditunjuk masuk seperti biasa, lalu buka Privasi → Admin Iklan. Cocokkan referensi dengan mutasi bank sebelum menyetujui pesanan.'],
-        [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk, harga, lalu tayangkan. Satu slot gratis. Untuk tambahan pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi dan tunggu persetujuan admin. Cek status di Sewa Space.'],
+        [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk, harga, lalu tayangkan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
         [/bot|otomatis|kata kunci/i,'Di Kanal → + Bot, isi kata kunci dan jawaban. Aktifkan balasan otomatis. Contoh kata harga dibalas Rp2.000 saat PingMe terbuka.'],
         [/hapus|salin|teruskan|balas pesan/i,'Ketuk pesan. Hapus untukku menghilangkan salinan di perangkat ini. Hapus untuk semua tersedia untuk pengirim atau admin grup.'],
         [/grup|admin|anggota/i,'Pilih + Grup dan centang anggota. Di Kelola, pemilik bisa menunjuk admin. Admin bisa membatasi siapa yang boleh mengirim.'],
