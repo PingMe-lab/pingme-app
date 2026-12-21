@@ -88,10 +88,16 @@ async function device(browser,email,signup,scanned){
   } else await form.locator('[name=email]').fill(email)
   if(signup){
     await form.locator('[name=password]').fill(password)
+    const eye=form.locator('[data-eye=password]')
+    await eye.click()
+    assert.equal(await form.locator('[name=password]').getAttribute('type'),'text')
+    await eye.click()
+    assert.equal(await form.locator('[name=password]').getAttribute('type'),'password')
     await form.locator('[value=signup]').click()
     await p.waitForFunction(()=>!document.getElementById('account-form').dataset.busy)
     const status=await p.locator('#account-status').textContent()
     if(!status.includes('Periksa email untuk konfirmasi'))throw Error('Signup: '+status.slice(0,60))
+    assert(await p.locator('#resend-email').isDisabled())
     const callback=await confirm(email)
     const confirmation=await ctx.newPage()
     try {
@@ -730,6 +736,38 @@ async function main(){
     await A.evaluate(async()=>{closeChatRoom();await historyWrite})
     await buyer.evaluate(()=>closeChatRoom())
     console.log('PASS encrypted group and anti-downgrade')
+    const visitor=await A.context().browser().newContext({serviceWorkers:'block'})
+    const support=await visitor.newPage()
+    await support.route('**/*',route=>{
+      const url=new URL(route.request().url())
+      if(url.href===site||url.origin===api)return route.continue()
+      if(route.request().resourceType()==='script')return route.fulfill({contentType:'text/javascript',body:url.pathname==='/supabase.js'?sdk:url.pathname==='/secure.js'?bundle22:''})
+      return route.abort()
+    })
+    await support.goto(site)
+    await support.locator('[data-tab=privasi]').click()
+    await support.locator('#forgot-panel summary').click()
+    const address=support.locator('#reset-request [name=address]')
+    await address.fill('absent@example.com')
+    await support.locator('#support-link').click()
+    await support.getByText(/Permintaan bantuan diterima/).waitFor()
+    const ticket=await A.evaluate(async()=>(await helpAdmin('list'))[0])
+    assert.equal(ticket.kind,'signup')
+    await A.evaluate(id=>helpAdmin('done',{id}),ticket.id)
+    const pre=await support.evaluate(async password=>{
+      const r=await client().auth.signUp({email:'pending@example.com',password})
+      if(r.error)throw r.error
+      return (await client().rpc('pingme_contact_admin',{address:'pending@example.com'})).data
+    },password)
+    assert.equal(pre,true)
+    const before=await A.evaluate(async()=>(await helpAdmin('list'))[0])
+    assert.equal(before.kind,'confirm')
+    assert.equal(before.pin,null)
+    db("update auth.users set email_confirmed_at=now() where email='pending@example.com'")
+    assert.equal(await A.evaluate(async()=>(await helpAdmin('list'))[0].kind),'recover')
+    await A.evaluate(id=>helpAdmin('done',{id}),before.id)
+    await visitor.close()
+    console.log('PASS eye, resend timer, customer help button, missing registration and both pre-PIN states')
     const anonHeaders={apikey:process.env.LOCAL_ANON,Authorization:'Bearer '+process.env.LOCAL_ANON,'Content-Type':'application/json'}
     for(const address of ['absent@example.com','bob@example.com','bob@example.com']){
       const res=await fetch(api+'/rest/v1/rpc/pingme_request_help',{method:'POST',headers:anonHeaders,body:JSON.stringify({address})})
@@ -750,7 +788,8 @@ async function main(){
     const fresh=randomUUID()+'aA!1'
     await change.locator('[name=first]').fill(fresh)
     await change.locator('[name=again]').fill(fresh)
-    await change.locator('button').click()
+    assert.equal(await change.locator('[data-eye]').count(),2)
+    await change.getByText('Simpan sandi baru').click()
     await reset.getByText(/Sandi berhasil diubah/).waitFor()
     console.log('PASS admin recovery, access checks, duplicate suppression, local mail and new password')
   }finally{server.close();await browser.close()}
