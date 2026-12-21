@@ -28,7 +28,7 @@
   <script defer src="/supabase.js"></script>
   <script defer src="/qrcode.js"></script>
   <script defer src="/jsQR.js"></script>
-  <script defer src="/secure.js"></script>
+  <script defer src="/secure.js?v=2296"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
@@ -128,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.5</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.6</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -1435,10 +1435,12 @@
       label.className='flex items-start gap-3 text-sm leading-relaxed cursor-pointer';
       label.innerHTML='<input type="checkbox" id="code-kept" class="mt-1 w-5 h-5 shrink-0">Saya sudah menyimpan kode. Jika HP hilang, saya perlu kode dan berkas untuk membuka kembali pesan.';
       box.append(label);
-      const done=primary(box,'Selesaikan pengaturan HP ini',async()=>{
+      const done=primary(box,d.previous?'Ganti kunci dan aktifkan':'Selesaikan pengaturan HP ini',async()=>{
         if(!label.firstChild.checked)return;
-        try{await P22.restore(d.backup,d.code);}
+        if(d.uid!==account?.uid)return;
+        try{await P22.restore(d.backup,d.code,d.previous);}
         catch(_){return showToast('Belum terdaftar. Cek internet dan coba lagi dengan cadangan yang sama.');}
+        if(d.previous)showToast('Kunci baru aktif. Tunjukkan QR keamanan kepada kontak lama.');
         clearDraft();completeSetup();await threadSettings(item);
       });
       done.disabled=true;done.id='register-key';
@@ -1559,6 +1561,22 @@
       };
     }
 
+    async function offerRenewal(box){
+      const epoch=guideEpoch,uid=account.uid;
+      const valid=()=>account?.uid===uid&&epoch===guideEpoch&&box.isConnected;
+      try{
+        if(!await P22.renewable()||!valid()||!byId('guide-body').contains(box))return;
+        const b=primary(box,'Buat kunci baru di Chrome',async()=>{
+          if(!valid()||!confirm('Ganti kunci PIN '+myNumber()+'? Pesan lama bisa tidak terbaca. Kontak lama perlu memindai ulang QR keamanan. Kunci berubah setelah Anda menyimpan berkas dan kode baru.'))return;
+          try{
+            const draft=await P22.prepare(true);
+            if(!valid())return;
+            clearDraft();draftKeys={...draft,uid};showDownload(null);
+          }catch{showToast('Periksa koneksi dan pastikan baru masuk dalam 30 menit terakhir.')}
+        });
+        b.id='renew-key';box.prepend(b);
+      }catch{}
+    }
     function guideRestore(item,required){
       const box=guidePage('Pulihkan chat terenkripsi','Pilih berkas .p22 untuk PIN '+myNumber()+'. Tempel kode 43 karakter yang disimpan terpisah saat mengaktifkan enkripsi. Sandi masuk dan isi berkas tidak bisa menggantikan kode. Jika kode hilang, gunakan browser pertama dan jangan hapus datanya.','Pemulihan di HP ini');
       const form=document.createElement('form');
@@ -1587,6 +1605,7 @@
         }
         finally{btn.disabled=false;}
       };
+      if(required&&!item)void offerRenewal(box);
       if(!required)actionButton(box,'Kembali',()=>threadSettings(item));
     }
     function qrOptions(box,unverified){
@@ -1654,6 +1673,7 @@
         if(state.needsBackup||state.restoreNeeded)completeSetup();
         if(!item){
           const box=guidePage('HP ini sudah siap','Pesan pribadi baru otomatis terenkripsi jika kedua akun sudah siap. Cari tanda 🔒. Untuk grup, admin mengaktifkannya lewat Lindungi obrolan.','✓ PIN '+myNumber());
+          void offerRenewal(box);
           primary(box,'Buka daftar obrolan',()=>{finishGuide();switchTab('chats')});
           if(typeof device.backup==='string'&&device.backup.length>0&&device.backup.length<6000){
             const link=document.createElement('a');

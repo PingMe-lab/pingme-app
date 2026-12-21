@@ -17,9 +17,12 @@ async function load(){
   validate(active?.uid===account.uid,'Pulihkan kunci di Privasi sebelum membuka pesan.')
   return active
 }
-async function prepare(){
+const renewable=()=>rpcValue('pingme_renew_key','available')
+async function prepare(renew=false){
   validate(account&&crypto.subtle)
-  validate(!await api('key'),'Kunci sudah terdaftar. Gunakan cadangan asli.')
+  const previous=await api('key')
+  if(renew)validate(previous&&await renewable())
+  else validate(!previous,'Kunci sudah terdaftar. Gunakan cadangan asli.')
   const secret=rand(32)
   const raw={pin:state.myPin}
   for(const [field,name,uses] of [['ex','ECDH',['deriveBits']],['sig','ECDSA',['sign','verify']]]){
@@ -27,9 +30,9 @@ async function prepare(){
     raw[field]=await crypto.subtle.exportKey('jwk',pair.privateKey)
   }
   const backup=await new CompactEncrypt(pack(raw)).setProtectedHeader({alg:'dir',enc:'A256GCM',typ:'pingme-backup'}).encrypt(secret)
-  return {backup,code:enc(secret)}
+  return {backup,code:enc(secret),previous}
 }
-async function restore(backup,code){
+async function restore(backup,code,previous=null){
   validate(backup.length<6000&&code.length===43)
   const raw=unpack((await compactDecrypt(backup,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})).plaintext)
   validate(raw.pin===state.myPin,'Cadangan ini milik akun lain.')
@@ -40,10 +43,14 @@ async function restore(backup,code){
     bundle[field]=enc(Uint8Array.of(4,...dec(jwk.x),...dec(jwk.y)))
   }
   const old=await api('key')
-  validate(!old||await fp(old)===await fp(bundle),'Cadangan tidak sesuai dengan kunci terdaftar.')
+  if(previous&&old&&await fp(old)!==await fp(bundle)){
+    validate(await fp(old)===await fp(previous))
+    validate(await rpcValue('pingme_renew_key','replace',{bundle,previous})===true)
+  }else validate(!old||await fp(old)===await fp(bundle),'Cadangan tidak sesuai dengan kunci terdaftar.')
   value.bundle=bundle
   await dbHistory(keyId(),value)
   await api('register',{bundle})
+  await dbHistory('trusted22:'+account.uid+':'+state.myPin,{hash:await fp(bundle),verified:true})
   active=value
   return fp(bundle)
 }
@@ -61,7 +68,12 @@ async function verify(raw){
   const peer=(await resolveContact(pin)).pin
   const key=await api('key',{peer})
   validate(key&&hash===await fp(key),'QR tidak cocok dengan kunci akun.')
-  await check(peer,key,true)
+  const id='trusted22:'+account.uid+':'+peer,prior=await dbHistory(id)
+  if(prior&&prior.hash!==hash){
+    validate(confirm('Kunci PIN '+pin+' berubah. Apakah Anda memindai QR keamanan langsung dari HP pemilik yang Anda kenal dan menyetujui kunci baru ini?'))
+    validate(await fp(await api('key',{peer}))===hash)
+    await dbHistory(id,{hash,verified:true})
+  }else await check(peer,key,true)
   return pin
 }
 async function status(item,op='status'){
@@ -131,7 +143,7 @@ async function reveal(blob,path,info){
   const type=/^(image\/(png|jpeg|webp|gif|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|application\/pdf)$/i.test(info.type)?info.type:'application/octet-stream'
   return new Blob([clear],{type})
 }
-window.P22={archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
+window.P22={renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
 
 // Portable history is separate from the login session. Use the original recovery
 // code when a protected key exists. Never write the code into the file.
