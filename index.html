@@ -1670,7 +1670,7 @@
       if(!existing){
         shopText(form,'Nama pengirim dan referensi transfer');
         ref.className='block w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white';
-        ref.maxLength=160;ref.required=true;ref.placeholder='Nama dan referensi';form.append(ref);
+        ref.type='text';ref.setAttribute('aria-label','Nama pengirim dan referensi transfer');ref.maxLength=160;ref.required=true;ref.placeholder='Nama dan referensi';form.append(ref);
       }
       const label=document.createElement('label');label.className='block text-emerald-300 font-bold';
       label.textContent='Bukti transfer wajib · JPG, PNG atau WebP hingga 10 MB';
