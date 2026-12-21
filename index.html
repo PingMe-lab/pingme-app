@@ -128,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.3</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.4</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -141,7 +141,10 @@
         </div>
 
         <button type="button" hidden id="pwa-update" class="mx-3 mt-2 p-3 text-xs font-bold text-emerald-200 bg-emerald-950 rounded-xl" onclick="location.reload()">Pembaruan siap · Ketuk untuk memuat ulang</button>
-        <button id="push-entry" hidden type="button" onclick="requestNotifPerm()" class="mx-3 mt-2 rounded-xl bg-amber-950 text-amber-200 text-xs p-3"></button>
+        <div id="push-prompt" hidden class="mx-3 mt-2 flex items-center gap-2 rounded-xl bg-slate-800 text-xs">
+          <button id="push-entry" hidden type="button" onclick="requestNotifPerm()" class="flex-1 min-w-0 p-3 text-left text-emerald-200 font-semibold"></button>
+          <button id="push-later" type="button" onclick="dismissPush()" class="text-slate-300 px-3 py-3">Nanti</button>
+        </div>
         <button id="missed-calls" hidden type="button" onclick="openMissed()" class="text-left text-xs text-rose-300 font-bold px-4 py-2"></button>
         <button hidden type="button" id="refresh-rooms" class="text-left text-[11px] text-emerald-300 px-4 py-2" onclick="refreshGroups(true)">↻ Sinkronkan grup</button>
         <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Masuk atau daftar untuk terhubung dengan akun terverifikasi</button>
@@ -236,6 +239,17 @@
             <p id="push-state" role="status" class="flex-1 text-xs text-slate-300">Aktifkan untuk menerima panggilan dan pesan saat PingMe tertutup.</p>
             <button hidden id="test-push" onclick="testPush(this)" class="rounded-xl p-3 text-xs font-bold bg-emerald-400 text-slate-950">Tes notifikasi</button>
           </div>
+          <details id="push-guide" class="rounded-xl bg-slate-950 p-3 text-sm leading-relaxed text-slate-200">
+            <summary class="font-semibold text-emerald-300 cursor-pointer">Cara mengizinkan notifikasi</summary>
+            <p class="mt-2">Tanpa izin, pesan bisa dibaca saat PingMe dibuka. Panggilan dan pesan baru bisa terlewat saat aplikasi tertutup.</p>
+            <ol class="list-decimal pl-5 mt-3 space-y-2">
+              <li>Di Android, tekan lama ikon PingMe → Info aplikasi → Notifikasi → Izinkan. Jika memakai Chrome, periksa juga izin aplikasi Chrome.</li>
+              <li>Di Chrome yang biasa dipakai, buka <strong>pingme-app.vercel.app</strong>. Ketuk ikon di samping alamat atau ⋮ → Kontrol situs → Izin → Notifikasi → Izinkan.</li>
+              <li>Kembali ke PingMe. Ketuk <b>Periksa izin</b>. Jika sudah terdaftar, pilih <b>Tes notifikasi</b>.</li>
+            </ol>
+            <p id="push-check-note" role="status" class="text-amber-200 text-xs mt-2"></p>
+            <button type="button" class="mt-3 bg-emerald-400 rounded-xl font-bold w-full py-3 text-slate-950" onclick="requestNotifPerm()">Periksa izin</button>
+          </details>
           <button hidden id="repair-push" type="button" onclick="requestNotifPerm(true,true)" class="w-full rounded-xl bg-emerald-400 py-3 text-slate-950 text-sm font-bold">Perbaiki notifikasi</button>
           <div class="grid grid-cols-1 gap-2 text-xs">
             <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
@@ -3312,13 +3326,36 @@
       }
       return r.json();
     }
-    function pushStatus(msg,ready=false){
+    const promptKey=()=>account?.uid?'pm_notif_later:'+account.uid:null;
+    function dismissPush(){
+      try{const k=promptKey();if(k)localStorage.setItem(k,'1')}catch{}
+      byId('push-prompt').hidden=true;
+      showToast('Pengaturan notifikasi tersedia di Privasi.');
+    }
+    function showPermissionHelp(){
+      switchTab('privasi');
+      const guide=byId('push-guide');
+      guide.open=true;
+      guide.scrollIntoView?.({block:'center'});
+    }
+    function pushStatus(msg,ready=false,blocked=false){
       const banner=byId('push-entry');
       byId('repair-push').hidden=true;
+      const prompt=byId('push-prompt');
+      let later=false;
+      try{
+        const key=promptKey();
+        if(ready&&key)localStorage.removeItem(key);
+        later=!!key&&localStorage.getItem(key)==='1';
+      }catch{}
+      prompt.hidden=ready||later||msg==='Memeriksa notifikasi…';
       banner.hidden=ready;
+      byId('push-check-note').textContent='';
+      if(ready)byId('push-guide').open=false;
       banner.textContent='🔔 '+msg;
       byId('push-state').textContent=msg;
-      byId('notification-choice').textContent=ready?'Periksa lagi':'Aktifkan';
+      if(blocked)banner.textContent='🔕 Notifikasi nonaktif · Lihat cara';
+      byId('notification-choice').textContent=ready?'Periksa lagi':blocked?'Lihat cara':'Aktifkan';
       byId('test-push').hidden=!ready;
     }
     let pushReady,preparedKey,preparedSub,retryAt=0,retryIndex=0,warming;
@@ -3378,9 +3415,20 @@
       let phase='izin';
       try{
         if(ask&&Notification.permission==='default')await Notification.requestPermission();
-        if(Notification.permission==='denied')return pushStatus('Izinkan notifikasi PingMe di setelan situs Chrome dan pengaturan HP. Ketuk untuk memeriksa lagi.');
+        if(Notification.permission==='denied'){
+          lastRegistration=0;
+          preparedSub=null;pushReady=null;
+          pushStatus('Notifikasi nonaktif. Izinkan di pengaturan perangkat dan situs.',false,true);
+          if(ask){
+            showPermissionHelp();
+            byId('push-check-note').textContent='Izin masih diblokir. Periksa kedua pengaturan di atas.';
+          }
+          return;
+        }
         if(Notification.permission!=='granted'){
-          pushStatus('Aktifkan panggilan dan pesan saat PingMe tertutup');
+          lastRegistration=0;
+          pushStatus('Aktifkan notifikasi pesan dan panggilan');
+          if(ask)showPermissionHelp();
           void preparePush().catch(()=>{});return;
         }
         pushStatus('Memeriksa notifikasi…');
@@ -4551,7 +4599,7 @@
         [/pindah|ganti (hp|perangkat)|backup|cadang|restore|pulihkan data/i,'Di HP lama buka Privasi → Pindah perangkat, simpan berkas .pingme dan kode secara terpisah. Tunggu pesan tertunda terkirim. Masuk dengan akun yang sama di HP baru, verifikasi sandi, lalu pilih Pulihkan data, berkas dan kode. HP lama akan keluar.'],
         [/riwayat panggilan|log panggilan|tak terjawab|tidak terjangkau|missed call/i,'Buka Obrolan → Riwayat panggilan. Lihat arah, waktu dan hasil panggilan. Tidak terjangkau berarti PingMe belum menerima respons perangkat tujuan.'],
         [/(grup|group).*(call|tel[ep]|panggil|video)|(call|tel[ep]|panggil|video).*(grup|group)/i,'Buka grup bersama, tekan 📞 atau 📹. Pilih hingga empat anggota lalu tekan Panggil. Pengundang bisa mengakhiri untuk semua. Jika grup dibatasi, hanya admin dapat memulai.'],
-        [/notifi|notif|dering|standby|tertutup|tidak bunyi|layar terkunci/i,'Buka Privasi → Aktifkan. Izinkan notifikasi di browser dan HP lalu tekan Tes notifikasi. Jika belum terdaftar, ketuk pemberitahuan di Obrolan. Periksa koneksi dan izin aplikasi.'],
+        [/notifi|notif|dering|standby|tertutup|tidak bunyi|layar terkunci/i,'Buka Privasi → Pengaturan Suara & Notifikasi. Pilih Aktifkan atau Lihat cara. Periksa izin notifikasi di HP dan di situs PingMe. Kembali ke PingMe dan pilih Tes notifikasi setelah terdaftar.'],
         [/status|story|cerita/i,'Di Obrolan tekan + Buat Status untuk membagikan teks atau foto selama 24 jam kepada kontak yang saling berkirim pesan dan anggota grup bersama. Ketuk lingkaran untuk melihat, berpindah atau membalas status.'],
         [/edit pesan|ubah pesan|koreksi|ralat/i,'Ketuk pesan teks yang Anda kirim, pilih Edit, ubah teks lalu simpan. Pesan akan ditandai diedit.'],
         [/offline|sinyal|signal|jaringan|internet|tertunda/i,'Pesan teks menunggu di perangkat saat offline. Buka kembali PingMe dengan internet aktif agar antrean dikirim. Jangan hapus data browser saat masih ada pesan tertunda.'],
@@ -4878,6 +4926,11 @@
           if(Date.now()-lastRegistration>300000||window.Notification?.permission!=='granted')void requestNotifPerm(false);
         };
         document.addEventListener('visibilitychange',wakePush);
+        if(navigator.permissions?.query){
+          navigator.permissions.query({name:'notifications'}).then(permission=>{
+            permission.onchange=()=>{lastRegistration=0;if(!document.hidden)void requestNotifPerm(false)};
+          }).catch(()=>{});
+        }
         window.addEventListener('online',wakePush);
         const sw=navigator.serviceWorker;
         if(sw){
