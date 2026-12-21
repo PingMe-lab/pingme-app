@@ -1315,6 +1315,11 @@
         if(!relevant())return;
         if(!key){
           if(draftKeys?.uid===account.uid)return draftKeys.downloaded?showCode(item):showDownload(item);
+          if(!item&&account.firstRegistration&&state.needsBackup){
+            const data=await P22.prepare();
+            if(!relevant())return;
+            draftKeys={...data,uid:account.uid};return showDownload(item);
+          }
           const box=guidePage('Siapkan HP ini','Cukup sekali untuk semua obrolan. PingMe akan membantu Anda menyimpan berkas dan kode untuk berjaga-jaga jika HP hilang.','PIN '+myNumber());
           primary(box,'Mulai',async()=>{
             const data=await P22.prepare();
