@@ -124,7 +124,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.1</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.2</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -136,6 +136,7 @@
           <button type="button" onclick="openNewGroupModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs px-3 py-2 rounded-xl border border-slate-700 shrink-0 cursor-pointer">+ Grup</button>
         </div>
 
+        <button type="button" hidden id="pwa-update" class="mx-3 mt-2 p-3 text-xs font-bold text-emerald-200 bg-emerald-950 rounded-xl" onclick="location.reload()">Pembaruan siap · Ketuk untuk memuat ulang</button>
         <button id="push-entry" hidden type="button" onclick="requestNotifPerm()" class="mx-3 mt-2 rounded-xl bg-amber-950 text-amber-200 text-xs p-3"></button>
         <button id="missed-calls" hidden type="button" onclick="openMissed()" class="text-left text-xs text-rose-300 font-bold px-4 py-2"></button>
         <button hidden type="button" id="refresh-rooms" class="text-left text-[11px] text-emerald-300 px-4 py-2" onclick="refreshGroups(true)">↻ Sinkronkan grup</button>
@@ -3262,7 +3263,7 @@
     async function preparePush(){
       if(warming)return warming;
       warming=(async()=>{
-        const reg=await limitPush(navigator.serviceWorker.register('./sw.js'));
+        const reg=await limitPush(navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}));
         const ready=reg.active?reg:await limitPush(navigator.serviceWorker.ready);
         if(!ready.pushManager)throw Error('Unsupported');
         const {key}=await pushApi({op:'key'});
@@ -4214,12 +4215,55 @@
       return r.data;
     }
     let stories=[],viewing=null;
+    // Only IDs and expiry times, scoped to the account on this browser.
+    function storyReadKey(){
+      return account?.uid?'pingme_story_reads:'+account.uid:null;
+    }
+    function readStoryMarks(){
+      const key=storyReadKey(),now=Date.now(),marks=new Map();
+      if(!key)return marks;
+      try{
+        const saved=JSON.parse(localStorage.getItem(key)||'[]');
+        if(!Array.isArray(saved))return marks;
+        for(const pair of saved){
+          if(Array.isArray(pair)&&typeof pair[0]==='string'&&Number.isFinite(pair[1])&&pair[1]>now)marks.set(pair[0],pair[1]);
+        }
+        if(saved.length!==marks.size){
+          if(marks.size)localStorage.setItem(key,JSON.stringify([...marks]));
+          else localStorage.removeItem(key);
+        }
+      }catch{}
+      return marks;
+    }
+    function rememberStory(st){
+      st.seen=true;
+      const key=storyReadKey();
+      if(!key||!st.id){void saveState();return;}
+      const marks=readStoryMarks();
+      for(const pair of state.storyReads||[])if(Array.isArray(pair)&&pair[1]>Date.now())marks.set(pair[0],pair[1]);
+      marks.set(String(st.id),Number(st.ts)+86400000);
+      try{localStorage.setItem(key,JSON.stringify([...marks]))}
+      catch{
+        state.storyReads=[...marks];
+        void saveState();
+      }
+    }
+    window.addEventListener('storage',event=>{
+      if(!event.key||event.key!==storyReadKey())return;
+      const marks=readStoryMarks();
+      for(const st of stories)if(marks.has(String(st.id)))st.seen=true;
+      renderStatusBar();
+    });
     const story=(op,data)=>rpcValue('pingme_story',op,data);
     async function refreshStories(){
       if(!account)return;
+      const owner=account;
       const rows=await story('list');
-      if(!Array.isArray(rows))return;
-      stories=rows.map(r=>({...r,seen:stories.find(x=>x.id===r.id)?.seen}));
+      if(account!==owner||!Array.isArray(rows))return;
+      const marks=readStoryMarks();
+      for(const pair of state.storyReads||[])if(Array.isArray(pair)&&pair[1]>Date.now())marks.set(pair[0],pair[1]);
+      const viewed=new Set(stories.filter(x=>x.seen).map(x=>x.id));
+      stories=rows.map(r=>({...r,seen:viewed.has(r.id)||marks.has(String(r.id))}));
       if(viewing?.id){viewing=stories.find(s=>s.id===viewing.id);if(!viewing)closeModal('status-viewer-modal');else storyStep(0);}
       renderStatusBar();
     }
@@ -4243,7 +4287,7 @@
     }
     async function viewStatus(idx){
       const st=visibleStories()[idx];if(!st)return;
-      st.seen=true;viewing=st;renderStatusBar();storyStep(0);
+      rememberStory(st);viewing=st;renderStatusBar();storyStep(0);
       byId('story-owner').replaceChildren(storyAvatar(st.pin||state.myPin,st.author));
       byId('viewer-status-author').textContent=st.author+(st.id?'':' · Lokal');
       byId('viewer-status-text').textContent=st.text;
@@ -4551,7 +4595,7 @@
             }else load();
           }
         }else preview.style.fontSize='24px';
-        if(list.length>1){const badge=document.createElement('small');badge.className='absolute -right-1 top-0 bg-emerald-400 text-slate-950 text-[10px] rounded-full px-1.5';badge.textContent=list.length;ring.append(badge);}
+        if(list.length>1){const badge=document.createElement('small');badge.className='absolute -right-1 top-0 text-[10px] rounded-full px-1.5 '+(list.every(x=>x.seen)?'bg-slate-600 text-white':'bg-emerald-400 text-slate-950');badge.textContent=list.length;ring.append(badge);}
         const label=document.createElement('span');label.className='text-[10px] max-w-[60px] truncate';label.textContent=key===state.myPin?'Status Saya':s.author;
         b.append(ring,label);b.onclick=()=>s?viewStatus(visibleStories().indexOf(s)):openModal('status-creator-modal');
         bar.append(b);
@@ -4763,13 +4807,29 @@
         };
         document.addEventListener('visibilitychange',wakePush);
         window.addEventListener('online',wakePush);
-        navigator.serviceWorker?.addEventListener('controllerchange',()=>updateAppBadgeCount());
+        const sw=navigator.serviceWorker;
+        if(sw){
+          let controlled=!!sw.controller;
+          sw.addEventListener('controllerchange',()=>{
+            updateAppBadgeCount();
+            if(controlled)byId('pwa-update').hidden=false;
+            controlled=true;
+          });
+          let checked=0;
+          const checkUpdate=async()=>{
+            if(document.hidden||!navigator.onLine||Date.now()-checked<300000)return;
+            checked=Date.now();
+            try{const reg=await sw.getRegistration();await reg?.update()}catch{}
+          };
+          document.addEventListener('visibilitychange',checkUpdate);
+          window.addEventListener('online',checkUpdate);
+        }
         if('serviceWorker' in navigator)badgeToWorker({type:'PM_ACTION'});
         void requestNotifPerm(false);
       }
       pollCloudIncoming();
       setInterval(pollCloudIncoming, 2200);
-      if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(() => {});
     });
   </script>
 </body>
