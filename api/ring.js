@@ -23,32 +23,58 @@ function unseal(value,key){
 }
 module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store')
+  if(req.method==='GET'&&req.query?.health==='1'){
+    try{
+      const c=JSON.parse(process.env.PINGME_WEBPUSH)
+      const ec=crypto.createECDH('prime256v1')
+      ec.setPrivateKey(Buffer.from(c.privateKey,'base64url'))
+      if(ec.getPublicKey().toString('base64url')!==c.publicKey.replace(/=+$/,'')||
+          Buffer.from(c.seal,'base64url').length!==32)throw Error()
+      return res.json({configured:true})
+    }catch(_){return res.status(503).json({configured:false})}
+  }
   if(req.method!=='POST')return res.status(405).end()
   const authorization=req.headers.authorization||''
   if(!/^Bearer [A-Za-z0-9._-]+$/.test(authorization))return res.status(401).end()
   try{
-    const {op,sub,call,mode,peer}=req.body
+    const {op,sub,call,mode,peer,room,key:messageKey}=req.body
     const config=JSON.parse(process.env.PINGME_WEBPUSH)
     const key=Buffer.from(config.seal,'base64url')
     if(op==='key')return res.json({key:config.publicKey})
+    const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(x)
+    const contact=typeof peer==='string'&&/^PM-[0-9A-F]{12}$/.test(peer)
     let data
-    if(op==='subscribe'&&allowed(sub))data={sealed:seal(sub,key)}
-    else if(op==='ring'&&/^[a-f0-9-]{36}$/.test(call)&&/^PM-[0-9A-F]{12}$/.test(peer))data={peer,call}
+    if(op==='subscribe'&&sub&&allowed(sub))data={sealed:seal(sub,key)}
+    else if((op==='ring'||op==='missed')&&uuid(call)&&contact)data={peer,call}
+    else if(op==='message'&&contact&&uuid(messageKey))data={peer,key:messageKey}
+    else if(op==='group'&&uuid(room))data={room}
+    else if(op==='test')data={}
     else return res.status(400).end()
-    const r=await fetch(api+'/rest/v1/rpc/pingme_chat',{method:'POST',redirect:'error',
+    const rpc=op==='subscribe'||op==='ring'?'pingme_chat':'pingme_alert'
+    const r=await fetch(api+'/rest/v1/rpc/'+rpc,{method:'POST',redirect:'error',
       headers:{apikey,authorization,'Content-Type':'application/json'},body:JSON.stringify({op,data}),signal:AbortSignal.timeout(5000)})
     if(!r.ok)return res.status(403).end()
-    if(op==='ring'){
-      const sealed=await r.json()
-      if(sealed){
-        const dest=unseal(sealed,key)
-        if(!allowed(dest))throw Error()
-        await push.sendNotification(dest,JSON.stringify({id:call,video:mode==='video',until:Date.now()+35000}),{
-          TTL:35,urgency:'high',timeout:5500,
-          vapidDetails:{subject:'mailto:pme51203@gmail.com',publicKey:config.publicKey,privateKey:config.privateKey}
-        })
+    if(op==='subscribe')return res.json({ok:true})
+    const result=await r.json()
+    const queue=op==='ring'?(result?[result]:[]):(result?.targets||[])
+    const ttl=op==='ring'?40:op==='test'?60:3600
+    const payload=JSON.stringify({kind:op,id:op==='ring'||op==='missed'?call:undefined,
+      video:mode==='video',seq:result?.seq,room:result?.room,until:Date.now()+ttl*1000})
+    let sent=0
+    async function drain(){
+      while(queue.length){
+        try{
+          const dest=unseal(queue.pop(),key)
+          if(!allowed(dest))continue
+          await push.sendNotification(dest,payload,{
+            TTL:ttl,urgency:'high',timeout:5500,
+            vapidDetails:{subject:'mailto:pme51203@gmail.com',publicKey:config.publicKey,privateKey:config.privateKey}
+          })
+          sent++
+        }catch(e){console.warn('push delivery failed',Number(e.statusCode)||0)}
       }
     }
-    return res.json({ok:true})
+    await Promise.all(Array.from({length:Math.min(12,queue.length)},drain))
+    return res.json({ok:true,submitted:sent>0})
   }catch(_){return res.status(503).end()}
 }

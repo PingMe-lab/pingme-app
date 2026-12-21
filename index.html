@@ -71,7 +71,7 @@
     <div id="incoming-call-banner" class="hidden flex bg-emerald-600 text-white px-4 py-2.5 flex items-center justify-between z-50 shadow-lg">
       <div class="text-xs font-extrabold" id="incoming-call-label">📞 Panggilan Masuk...</div>
       <div class="flex space-x-2">
-        <button type="button" onclick="acceptIncomingCall()" class="bg-white text-emerald-700 font-black text-[11px] px-2.5 py-1 rounded-lg cursor-pointer">✓ Terima</button>
+        <button type="button" onclick="acceptIncomingCall()" class="bg-white text-emerald-700 font-black text-[11px] px-2.5 py-1 rounded-lg cursor-pointer">✓ Angkat</button>
         <button type="button" onclick="rejectOrEndCall()" class="bg-rose-600 text-white font-black text-[11px] px-2.5 py-1 rounded-lg cursor-pointer">✕ Tolak</button>
       </div>
     </div>
@@ -106,7 +106,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.6</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.7</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -118,6 +118,8 @@
           <button type="button" onclick="openNewGroupModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs px-3 py-2 rounded-xl border border-slate-700 shrink-0 cursor-pointer">+ Grup</button>
         </div>
 
+        <button id="push-entry" hidden type="button" onclick="requestNotifPerm()" class="mx-3 mt-2 rounded-xl bg-amber-950 text-amber-200 text-xs p-3"></button>
+        <button id="missed-calls" hidden type="button" onclick="openMissed()" class="text-left text-xs text-rose-300 font-bold px-4 py-2"></button>
         <button hidden type="button" id="refresh-rooms" class="text-left text-[11px] text-emerald-300 px-4 py-2" onclick="refreshGroups(true)">↻ Sinkronkan grup</button>
         <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Masuk atau daftar untuk terhubung dengan akun terverifikasi</button>
         <button id="finish-protection" hidden class="rounded-xl bg-amber-950 text-amber-200 text-xs p-3 mx-3 mb-2" onclick="threadSettings(null)">Simpan cadangan untuk mengaktifkan enkripsi otomatis →</button>
@@ -206,6 +208,10 @@
           <div class="flex items-center justify-between">
             <h3 class="text-xs font-extrabold text-white">🔔 Pengaturan Suara & Notifikasi</h3>
             <button type="button" id="notification-choice" onclick="requestNotifPerm()" class="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer">Aktifkan Notifikasi</button>
+          </div>
+          <div class="flex gap-2 items-center">
+            <p id="push-state" role="status" class="flex-1 text-xs text-slate-300">Aktifkan untuk menerima panggilan dan pesan saat PingMe tertutup.</p>
+            <button hidden id="test-push" onclick="testPush(this)" class="rounded-xl p-3 text-xs font-bold bg-emerald-400 text-slate-950">Tes notifikasi</button>
           </div>
           <div class="grid grid-cols-1 gap-2 text-xs">
             <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
@@ -1002,7 +1008,10 @@
       window.state = {...structuredClone(defaults), ...saved, myPin:pin, activeChatId:null, activeIsGroup:false, replyTo:null};
       seenIds.clear();
       api.auth.onAuthStateChange((event, session) => {
-        if (event === 'SIGNED_OUT') localStorage.removeItem('pingme_verified_mode');
+        if(event==='SIGNED_OUT'){
+          badgeToWorker({type:'PM_CLEAR'});
+          localStorage.removeItem('pingme_verified_mode');
+        }
         if (event === 'SIGNED_OUT' || (session && session.user.id !== user.id)) location.reload();
       });
     }
@@ -1717,6 +1726,7 @@
             extra_html: extraHtml || null
           })
         });
+        if(account&&clientKey&&(res.ok||res.status===409))void pushApi({op:'message',peer:receiverPin,key:clientKey}).catch(()=>{});
         if(queueable&&res.status===409&&(await res.json()).code==='23505')return 'duplicate';
         if(queueable&&([401,408,425,429].includes(res.status)||res.status>=500))return null;
         return res.ok;
@@ -1800,6 +1810,11 @@
         let changed = false;
         let notify = false, pingReceived = false;
         const receipts = new Set();
+        const ended=new Set();
+        for(const row of rows)if(row.text==='__CALL_SIGNAL__')try{
+          const sig=JSON.parse(row.extra_html);
+          if(sig.action==='end')ended.add(row.sender_pin+sig.id);
+        }catch(_){}
         for (const row of rows) {
           if (seenIds.has(String(row.id))) continue;
           const age = Date.now() - Date.parse(row.created_at);
@@ -1820,9 +1835,17 @@
           }
 
           if (txt === '__CALL_SIGNAL__') {
-            if (account && recent) {
-              try { await handleSignal(sPin, JSON.parse(row.extra_html)); } catch (_) { /* Skip malformed signals. */ }
-            }
+            if(account)try{
+              const sig=JSON.parse(row.extra_html);
+              if(sig.action==='offer'&&(ended.has(sPin+sig.id)||pendingAction?.id===sig.id&&pendingAction.action==='history')&&
+                  sig.description?.type==='offer'&&age<86400000&&/^[a-f0-9-]{36}$/.test(sig.id)&&verifiedPin.test(sPin)){
+                recordCall({offer:true,id:sig.id,peer:sPin,mode:sig.mode,at:Date.parse(row.created_at)},true);
+              }else if(recent)await handleSignal(sPin,sig,Date.parse(row.created_at));
+              else if(age>=45000&&age<86400000&&sig.action==='offer'&&sig.description?.type==='offer'&&
+                /^[a-f0-9-]{36}$/.test(sig.id)&&['voice','video'].includes(sig.mode)&&verifiedPin.test(sPin)){
+                recordCall({offer:true,id:sig.id,peer:sPin,mode:sig.mode,at:Date.parse(row.created_at)},true);
+              }
+            }catch(_){}
             continue;
           }
 
@@ -1889,7 +1912,7 @@
               if(recent){state.contacts=state.contacts.filter(c=>c!==contact);state.contacts.unshift(contact);showToast('Pesanan iklan masuk. Ketuk pesan untuk memeriksa.');}
             }
             if(!txt.startsWith('P22.{')&&!row.number_order_id&&!row.ad_order_id&&recent&&account&&state.botEnabled)void autoReply(contact,row).catch(()=>{});
-            if (state.activeChatId === sPin && !state.activeIsGroup) {
+            if (!document.hidden && state.activeChatId === sPin && !state.activeIsGroup) {
               receipts.add(sPin);
             } else {
               contact.unread = (contact.unread || 0) + 1;
@@ -1917,14 +1940,25 @@
     }
 
     function updateAppBadgeCount() {
-      const total = (state.contacts || []).reduce((acc, c) => acc + (c.unread || 0), 0);
-      if ('setAppBadge' in navigator) {
-        if (total > 0) navigator.setAppBadge(total).catch(() => {});
-        else navigator.clearAppBadge().catch(() => {});
+      const calls=state.callRecords||[],missed=calls.filter(c=>c.unread).map(c=>c.id);
+      const total=[...state.contacts,...state.groups].reduce((n,c)=>n+(c.unread||0),missed.length);
+      const historyButton=byId('missed-calls');
+      if(historyButton){
+        historyButton.hidden=!account||!calls.some(c=>c.missed);
+        historyButton.textContent=missed.length?'☎ '+missed.length+' panggilan tak terjawab · Lihat':'☎ Riwayat panggilan tak terjawab';
       }
-      document.title = total > 0 ? `(${total}) PingMe` : 'PingMe — Pesan Privat Berbasis PIN';
+      if(account){
+        const unread=(items,key)=>items.flatMap(c=>c.unread?(c.messages||[]).filter(m=>!m.mine&&m[key]).slice(-c.unread).map(m=>m[key]):[]);
+        badgeToWorker({type:'PM_BADGE',total,calls:calls.map(c=>c.id),missed,dm:state.inbox?.lastId||0,
+          groups:Object.fromEntries(state.groups.filter(g=>g.shared).map(g=>[g.id,g.lastPushPost||0])),
+          unreadDM:unread(state.contacts,'cloudId'),unreadGroups:unread(state.groups,'postId')});
+      }
+      if(!navigator.serviceWorker&&'setAppBadge' in navigator){
+        if(total>0)navigator.setAppBadge(total).catch(()=>{});
+        else navigator.clearAppBadge().catch(()=>{});
+      }
+      document.title = total > 0 ? '('+total+') PingMe' : 'PingMe — Pesan Privat Berbasis PIN';
     }
-
     function showAccountLogin() {
       closeModal('add-pin-modal');
       closeModal('qr-modal');
@@ -2210,8 +2244,8 @@
       if (!item) return;
       rememberRoom();
       if(!isGroup&&account)void refreshPin(item).catch(()=>{});
-      if (!isGroup && item.unread > 0) cloudSendRow(item.pin, '__RECEIPT_READ__', false, '');
-      item.unread = 0;
+      if (!document.hidden && !isGroup && item.unread > 0) cloudSendRow(item.pin, '__RECEIPT_READ__', false, '');
+      if(!document.hidden)item.unread = 0;
       saveState();
       renderChatList();
       updateAppBadgeCount();
@@ -3160,26 +3194,95 @@
       }catch(_){reset();showToast('Periksa izin mikrofon atau dukungan rekaman browser.');}
     }
     window.addEventListener('pagehide',cancelVoice);
-    let pendingAction;
+    let pendingAction,registering=false,lastRegistration=0;
     async function pushApi(body){
       const headers=await sessionHeaders();
-      const r=await fetch('/api/ring',{method:'POST',headers:{'Content-Type':'application/json',Authorization:headers.Authorization},body:JSON.stringify(body)});
+      const r=await fetch('/api/ring',{method:'POST',keepalive:true,signal:AbortSignal.timeout(15000),
+        headers:{'Content-Type':'application/json',Authorization:headers.Authorization},body:JSON.stringify(body)});
       if(!r.ok)throw Error('Push not enabled');
       return r.json();
     }
-    async function requestNotifPerm(){
+    function pushStatus(msg,ready=false){
+      const banner=byId('push-entry');
+      banner.hidden=ready;
+      banner.textContent='🔔 '+msg;
+      byId('push-state').textContent=msg;
+      byId('notification-choice').textContent=ready?'Periksa lagi':'Aktifkan';
+      byId('test-push').hidden=!ready;
+    }
+    async function requestNotifPerm(ask=true){
       if(!account)return showAccountLogin();
-      if(!('Notification' in window)||!navigator.serviceWorker)return showToast('Gunakan Chrome atau pasang PingMe di layar utama.');
-      if(await Notification.requestPermission()!=='granted')return showToast('Izinkan notifikasi di pengaturan browser.');
-      try {
-        const reg=await navigator.serviceWorker.ready;
+      if(registering)return;
+      if(!('Notification' in window)||!navigator.serviceWorker||!window.PushManager)
+        return pushStatus('Notifikasi tidak tersedia. Pasang PingMe di layar utama dan buka dari ikon.');
+      registering=true;
+      try{
+        if(ask&&Notification.permission==='default')await Notification.requestPermission();
+        if(Notification.permission==='denied')return pushStatus('Izinkan notifikasi PingMe di setelan browser dan HP, lalu ketuk untuk mencoba lagi.');
+        if(Notification.permission!=='granted')return pushStatus('Aktifkan panggilan dan pesan saat PingMe tertutup');
+        pushStatus('Memeriksa notifikasi…');
+        const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(reject,10000))]);
         const {key}=await pushApi({op:'key'});
         const data=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(88,'=')),c=>c.charCodeAt(0));
-        const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:data});
-        await pushApi({op:'subscribe',sub});
-        byId('notification-choice').textContent='Notifikasi aktif';
-        showToast('Notifikasi panggilan aktif.');
-      }catch(_){showToast('Izin diberikan. Notifikasi latar belakang belum terdaftar.');}
+        let sub=await reg.pushManager.getSubscription();
+        const old=sub?.options?.applicationServerKey;
+        if(old&&(old.byteLength!==data.length||new Uint8Array(old).some((v,i)=>v!==data[i]))){
+          await sub.unsubscribe();sub=null;
+        }
+        sub??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:data});
+        const result=await pushApi({op:'subscribe',sub});
+        if(!result.ok)throw Error();
+        lastRegistration=Date.now();
+        pushStatus('HP terdaftar untuk panggilan dan pesan. Ketuk Tes untuk memeriksa penerimaan.',true);
+        updateAppBadgeCount();
+        if(ask)showToast('HP terdaftar. Coba Tes notifikasi di Privasi.');
+      }catch(_){lastRegistration=0;pushStatus('Notifikasi belum terdaftar. Periksa internet dan izin, lalu ketuk untuk mencoba lagi.');}
+      finally{registering=false;}
+    }
+    async function testPush(button){
+      button.disabled=true;
+      try{
+        const r=await pushApi({op:'test'});
+        if(!r.submitted)throw Error();
+        byId('push-state').textContent='Tes dikirim. Pastikan notifikasi “Tes PingMe berhasil” muncul di HP.';
+      }catch(_){byId('push-state').textContent='Tes belum terkirim. Ketuk Periksa lagi dan ulangi setelah 10 detik.';}
+      finally{setTimeout(()=>button.disabled=false,10000);}
+    }
+    function recordCall(c,missed){
+      if(!account||!c.offer)return;
+      const records=state.callRecords??=[];
+      if(records.some(x=>x.id===c.id))return;
+      records.unshift({id:c.id,peer:c.peer,mode:c.mode,time:c.at||Date.now(),missed,unread:missed});
+      records.length=Math.min(records.length,100);
+      saveState();updateAppBadgeCount();
+      if(missed&&pendingAction?.action==='history'&&pendingAction.id===c.id)openMissed();
+    }
+    function openMissed(){
+      const list=(state.callRecords||[]).filter(x=>x.missed);
+      if(!list.length){showToast('Menyinkronkan panggilan…');return;}
+      pendingAction=null;
+      const box=settingScreen('Panggilan tak terjawab');
+      for(const c of list){
+        const card=document.createElement('div');
+        card.className='rounded-xl bg-slate-900 p-3 space-y-2';
+        box.append(card);
+        shopText(card,(c.mode==='video'?'📹 Video · ':'📞 Suara · ')+peerLabel(c.peer),'text-sm font-bold text-white');
+        shopText(card,new Date(c.time).toLocaleString('id-ID'));
+        if(state.contacts.some(x=>x.pin===c.peer))actionButton(card,'Buka obrolan',()=>{closeModal('msg-actions');switchTab('chats');openChatRoom(c.peer,false);});
+        c.unread=false;
+      }
+      saveState();updateAppBadgeCount();
+    }
+    function badgeToWorker(data){
+      if(navigator.serviceWorker?.controller)navigator.serviceWorker.controller.postMessage(data);
+      else navigator.serviceWorker?.ready?.then(reg=>reg.active?.postMessage(data)).catch(()=>{});
+    }
+    function markVisibleRead(){
+      if(!account||document.hidden||!state.activeChatId||byId('chat-room-view').classList.contains('hidden'))return;
+      const item=currentChat();
+      if(!item?.unread)return;
+      if(!state.activeIsGroup)void cloudSendRow(item.pin,'__RECEIPT_READ__',false,'');
+      item.unread=0;saveState();renderChatList();updateAppBadgeCount();
     }
     function ringPhone(c){
       const ring=()=>{
@@ -3189,7 +3292,7 @@
         c.ringTimer=setTimeout(ring,delay);
       };
       ring();
-      if(pendingAction?.id===c.id){
+      if(pendingAction?.id===c.id&&pendingAction.action!=='history'){
         const action=pendingAction.action;pendingAction=null;
         if(action==='reject')rejectOrEndCall();
         if(action==='accept')void acceptIncomingCall();
@@ -3202,6 +3305,13 @@
       navigator.serviceWorker?.controller?.postMessage({type:'CALL_DONE',id:c.id});
     }
     function notificationAction(data){
+      if(data?.action==='history'){
+        pendingAction=data;
+        if(account&&(state.callRecords||[]).some(c=>c.id===data.id))openMissed();
+        else if(call?.id===data.id&&call.phase==='ringing')finishCall(call,'');
+        else if(account)void pollCloudIncoming();
+        return;
+      }
       if(!data?.id||!['accept','reject'].includes(data.action))return;
       if(call?.id===data.id&&call.phase==='ringing'){
         if(data.action==='reject')rejectOrEndCall();else void acceptIncomingCall();
@@ -3209,7 +3319,9 @@
     }
     navigator.serviceWorker?.addEventListener('message',e=>{
       if(e.data?.type==='CALL_ACTION_FROM_NOTIF')notificationAction(e.data);
-      if(e.data?.type==='FORCE_POLL_NOW')void pollCloudIncoming();
+      if(e.data?.type==='FORCE_POLL_NOW'&&account){
+        void pollCloudIncoming();if(e.data.kind==='group')void refreshGroups();
+      }
     });
 
     let call = null;
@@ -3220,6 +3332,8 @@
     }
     function finishCall(c, reason, inform = false) {
       if (!c || call !== c) return;
+      if(c.offer&&c.phase==='ringing')recordCall(c,!c.declined);
+      const missed=inform&&!c.offer&&c.sent&&c.phase==='waiting';
       stopRing(c);call = null;
       clearTimeout(c.timer);
       clearTimeout(c.disconnect);
@@ -3228,10 +3342,12 @@
       for (const id of ['call-local-video','call-remote-video','call-remote-audio']) $call(id).srcObject = null;
       $call('incoming-call-banner').classList.add('hidden');
       closeModal('call-modal');
-      if (inform) void signal(c,'end');
+      if(inform)void signal(c,'end').then(sent=>{
+        if(sent&&missed)return pushApi({op:'missed',peer:c.peer,call:c.id,mode:c.mode});
+      }).catch(()=>{});
       if (reason) showToast(reason);
     }
-    function rejectOrEndCall() { finishCall(call,'',true); }
+    function rejectOrEndCall() { if(call)call.declined=true;finishCall(call,'',true); }
     function beginCall(peer, mode, id, offer) {
       const c = {peer,mode,id,offer,phase:offer ? 'ringing' : 'dialing'};
       call = c;
@@ -3243,7 +3359,7 @@
       for (const ice of c.lateIce||[]) await c.pc.addIceCandidate(ice).catch(()=>{});
       c.lateIce=[];
     }
-    async function handleSignal(peer, sig) {
+    async function handleSignal(peer, sig, at=Date.now()) {
       if (!account || !verifiedPin.test(peer) || !sig || !/^[a-f0-9-]{36}$/.test(sig.id)) return;
       if (sig.action === 'offer') {
         if (!['voice','video'].includes(sig.mode) || sig.description?.type !== 'offer') return;
@@ -3251,14 +3367,21 @@
           if (call.id !== sig.id) void signal({peer,id:sig.id,mode:sig.mode},'busy');
           return;
         }
-        beginCall(peer,sig.mode,sig.id,sig.description);
+        const incoming=beginCall(peer,sig.mode,sig.id,sig.description);
+        incoming.at=at;
+        clearTimeout(incoming.timer);
+        incoming.timer=setTimeout(()=>finishCall(incoming,'Panggilan tak terjawab.',true),Math.max(1000,45000-Math.max(0,Date.now()-at)));
         $call('incoming-call-label').textContent = (sig.mode === 'video' ? 'Video dari ' : 'Suara dari ') + peerLabel(peer);
         $call('incoming-call-banner').classList.remove('hidden');
-        ringPhone(call);
+        if(document.visibilityState==='visible')void signal(incoming,'ringing');
+        ringPhone(incoming);
         return;
       }
       const c = call;
       if (!c || c.id !== sig.id || c.peer !== peer) return;
+      if(sig.action==='ringing'&&!c.offer&&c.phase==='waiting'){
+        c.ack=true;$call('call-status-text').textContent='Berdering di perangkat penerima…';return;
+      }
       if (sig.action==='ice') {
         if (typeof sig.description?.candidate!=='string' || sig.description.candidate.length>2048) return;
         if (c.pc?.remoteDescription) await c.pc.addIceCandidate(sig.description).catch(()=>{});
@@ -3385,7 +3508,7 @@
         });
         if (call !== c) return;
         c.phase = c.offer ? 'connecting' : 'waiting';
-        $call('call-status-text').textContent = c.offer ? 'Menghubungkan…' : 'Menunggu jawaban…';
+        $call('call-status-text').textContent = c.offer ? 'Menghubungkan…' : 'Memanggil…';
         const description=pc.localDescription;
         const backlog=[];
         pc.onicecandidate=({candidate})=>{
@@ -3396,7 +3519,10 @@
         };
         if (!await signal(c,c.offer ? 'answer' : 'offer',description)) throw Error();
         c.sent=true;
-        if(!c.offer && navigator.serviceWorker)void pushApi({op:'ring',call:c.id,peer:c.peer,mode:c.mode}).catch(()=>{});
+        if(!c.offer&&call===c){
+          const failed=()=>{if(call===c&&!c.ack&&c.phase==='waiting')$call('call-status-text').textContent='Memanggil… Notifikasi latar belakang belum terkirim.';};
+          void pushApi({op:'ring',call:c.id,peer:c.peer,mode:c.mode}).then(r=>{if(!r.submitted)failed()}).catch(failed);
+        }
         for (const candidate of backlog) if (call===c) void signal(c,'ice',candidate);
       } catch (err) {
         finishCall(c,err.name === 'NotAllowedError' ? 'Izinkan mikrofon dan kamera untuk panggilan.' : 'Panggilan gagal. Periksa perangkat dan jaringan.', Boolean(c.offer));
@@ -3409,6 +3535,7 @@
     }
     function acceptIncomingCall() {
       if (call?.phase !== 'ringing') return;
+      recordCall(call,false);
       stopRing(call);call.phase = 'answering';
       return connectCall(call);
     }
@@ -3528,9 +3655,10 @@
           let g=state.groups.find(x=>x.id===row.id);
           if(!g){g={id:row.id,messages:[],unread:0,shared:true};state.groups.unshift(g);}
           Object.assign(g,{name:row.title,photo:row.logo,members:row.members,numbers:row.numbers,admins:row.admins,creator:row.creator,locked:row.locked,rev:row.rev});
-          const opened=state.activeIsGroup&&state.activeChatId===g.id;
+          const opened=!document.hidden&&state.activeIsGroup&&state.activeChatId===g.id;
           active ||= opened;
           for(const p of row.posts){
+            g.lastPushPost=Math.max(g.lastPushPost||0,Number(p.id));
             if(g.hiddenPosts?.[p.id])continue;
             const ix=g.messages.findIndex(m=>m.postId===p.id);
             const msg={postId:p.id,text:p.body,author:p.author,sender:nameOf(g,p.author),mine:p.author===state.myPin,replyText:p.quote,edited:p.edited,
@@ -3561,7 +3689,9 @@
         if(wire&&values.attachment&&!values.attachment.info)throw Error('Kirim ulang');
         if(wire)values={text:wire,id:values.id};
       }
-      await chatOp(op,{room:g.id,...values});await syncRooms();
+      await chatOp(op,{room:g.id,...values});
+      if(op==='post')void pushApi({op:'group',room:g.id}).catch(()=>{});
+      await syncRooms();
     }
     async function createNewGroup(e){
       e.preventDefault();if(!account)return showAccountLogin();
@@ -4127,8 +4257,19 @@
         updates();setInterval(updates,15000);document.addEventListener('visibilitychange',updates);
         const pictures=()=>syncPhotos().catch(()=>{});
         pictures();setInterval(pictures,30000);
-        const params=new URLSearchParams(location.hash.slice(1));
-        if(params.has('call')){pendingAction={id:params.get('call'),action:params.get('action')};history.replaceState(null,'',location.pathname+location.search);}
+        const wakePush=()=>{
+          if(document.hidden){
+            if(window.Notification?.permission==='granted')badgeToWorker({type:'PM_BACKGROUND'});
+            return;
+          }
+          markVisibleRead();
+          if(Date.now()-lastRegistration>300000||window.Notification?.permission!=='granted')void requestNotifPerm(false);
+        };
+        document.addEventListener('visibilitychange',wakePush);
+        window.addEventListener('online',wakePush);
+        navigator.serviceWorker?.addEventListener('controllerchange',()=>updateAppBadgeCount());
+        if('serviceWorker' in navigator)badgeToWorker({type:'PM_ACTION'});
+        void requestNotifPerm(false);
       }
       pollCloudIncoming();
       setInterval(pollCloudIncoming, 2200);
