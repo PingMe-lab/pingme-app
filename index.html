@@ -3336,6 +3336,10 @@
       const records=state.callRecords??=[];
       let row=records.find(x=>x.id===c.id);
       if(row&&!result)return;
+      if(row?.result==='Terhubung'){
+        if(c.connectedAt)row.duration=Math.max(0,Math.floor((Date.now()-c.connectedAt)/1000));
+        saveState();return;
+      }
       if(!row){
         row={id:c.id,peer:c.peer,room:c.room,groupName:c.group?.name,mode:c.mode,time:c.at||Date.now(),outgoing:!c.offer};
         records.unshift(row);
@@ -3348,12 +3352,18 @@
       saveState();updateAppBadgeCount();
       if(missed&&pendingAction?.action==='history'&&pendingAction.id===c.id)openMissed();
     }
+    function markConnected(c){
+      if(c!==call||c.connectedAt)return;
+      c.connectedAt=Date.now();
+      recordCall(c,false,'Terhubung');
+    }
     function noteConnection(c,pc){
-      if(call===c&&(pc?.connectionState==='connected'||['connected','completed'].includes(pc?.iceConnectionState)))c.connectedAt??=Date.now();
+      if(call===c&&(pc?.connectionState==='connected'||['connected','completed'].includes(pc?.iceConnectionState)))markConnected(c);
     }
     function callOutcome(c){
       if(c.connectedAt)return 'Terhubung';
-      if(c.declined)return c.offer&&c.phase==='ringing'?'Ditolak':'Dibatalkan';
+      if(c.declined)return 'Ditolak';
+      if(c.cancelled)return 'Dibatalkan';
       if(c.offer&&c.phase==='ringing')return 'Tak terjawab';
       if(c.busy)return 'Sibuk';
       if(c.rejected)return 'Ditolak';
@@ -3457,7 +3467,13 @@
       }).catch(()=>{});
       if (reason) showToast(reason);
     }
-    function rejectOrEndCall() { if(call)call.declined=true;finishCall(call,'',true); }
+    function rejectOrEndCall() {
+      const c=call;
+      if(!c)return;
+      c.declined=!!c.offer&&c.phase==='ringing';
+      c.cancelled=!c.offer&&!c.answered&&!c.connectedAt;
+      finishCall(c,'',true);
+    }
     function beginCall(peer, mode, id, offer) {
       const c = {peer,mode,id,offer,at:Date.now(),phase:offer ? 'ringing' : 'dialing'};
       call = c;
@@ -3612,7 +3628,7 @@
           if (call !== c) return;
           if (pc.connectionState === 'connected') {
             clearTimeout(c.timer); clearTimeout(c.disconnect);
-            c.connectedAt??=Date.now();c.phase = 'connected';
+            markConnected(c);c.phase = 'connected';
             $call('call-status-text').textContent = 'Terhubung';
             void displayCallRoute(c);
           } else if (pc.connectionState === 'disconnected') {
@@ -3725,6 +3741,7 @@
     function groupStatus(c){
       if(call!==c)return;
       const live=[...c.links.values()].filter(l=>l.pc.connectionState==='connected').length;
+      if(live>0)markConnected(c);
       byId('conference-status').textContent=(c.mode==='video'?'Video':'Suara')+' · '+(1+live)+' terhubung'+(c.pending.size?' · '+c.pending.size+' menunggu':'');
     }
     async function enterGroup(c){
@@ -3833,7 +3850,7 @@
       pc.onconnectionstatechange=()=>{
         if(call!==c||!c.links.has(p))return;
         if(pc.connectionState==='connected'){
-          clearTimeout(l.timer);clearTimeout(c.connectTimeout);c.connectedAt??=Date.now();
+          clearTimeout(l.timer);clearTimeout(c.connectTimeout);markConnected(c);
           groupTile(c,p).status.textContent='Terhubung';groupStatus(c);
         }else if(['failed','disconnected'].includes(pc.connectionState)){
           groupTile(c,p).status.textContent='Koneksi terputus';groupStatus(c);

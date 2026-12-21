@@ -171,6 +171,11 @@ async function main(){
         }
         return true
       },mode,{timeout:40000})))
+      for(const p of all){
+        const status=await p.evaluate(()=>[call.links.size,!!call.connectedAt,state.callRecords?.find(r=>r.id===call.id)?.result])
+        console.log('group progress',mode,all.indexOf(p),status)
+        assert.deepEqual(status,[2,true,'Terhubung'])
+      }
       await B.locator('#conference-mic').click()
       assert.equal(await B.evaluate(()=>call.stream.getAudioTracks()[0].enabled),false)
       if(mode==='video'){
@@ -185,7 +190,7 @@ async function main(){
         const row=await p.evaluate(()=>state.callRecords[0])
         assert.equal(row.outgoing,p===A)
         assert.equal(row.groupName,group.name)
-        assert.equal(row.result,'Terhubung')
+        assert.equal(row.result,'Terhubung',mode+' user '+all.indexOf(p)+' got '+row.result)
         assert.equal(row.mode,mode)
       }
       console.log('PASS 3-way '+mode+', real inbound RTP on all six links, controls, participant leave and host hangup')
