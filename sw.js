@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pingme-pwa-v227';
+const CACHE_NAME = 'pingme-pwa-v228';
 const ASSETS_TO_CACHE=['./','./index.html','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json'];
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -107,7 +107,7 @@ self.addEventListener('push',event=>{
     const tag='call-'+d.id
     if(d.kind==='ring'){
       if(visible||s.calls.includes(d.id)||s.pending['missed-'+d.id])return
-      await notify(d.video?'PingMe · Panggilan video':'PingMe · Panggilan suara',{
+      await notify((d.video?'PingMe · Panggilan video':'PingMe · Panggilan suara')+(d.group?' grup':''),{
         body:'Ketuk untuk membuka panggilan',tag,data:d,renotify:true,
         vibrate:[500,200,500,300,500,200,500],actions:[{action:'accept',title:'Angkat'},{action:'reject',title:'Tolak'}]})
       return

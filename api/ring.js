@@ -59,7 +59,7 @@ module.exports=async(req,res)=>{
     const queue=op==='ring'?(result?[result]:[]):(result?.targets||[])
     const ttl=op==='ring'?40:op==='test'?60:3600
     const payload=JSON.stringify({kind:op,id:op==='ring'||op==='missed'?call:undefined,
-      video:mode==='video',seq:result?.seq,room:result?.room,until:Date.now()+ttl*1000})
+      video:mode==='video',group:req.body.group===true,seq:result?.seq,room:result?.room,until:Date.now()+ttl*1000})
     let sent=0
     async function drain(){
       while(queue.length){

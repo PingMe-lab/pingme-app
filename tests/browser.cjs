@@ -35,6 +35,7 @@ async function device(browser,pin) {
     const user={id:pin,email_confirmed_at:'2026-01-01'}
     window.supabase={createClient:()=>({
       rpc:async(name,args)=> {
+        if(name==='pingme_chat'&&args.op==='sync')return {data:Object.keys(args.data).map(id=>({id}))}
         if(name==='pingme_secure')return {data:{target:[pin,args.data.peer].sort().join(':'),members:[pin,args.data.peer],keys:{},locked:false}}
         if(name!=='pingme_contact') return {data:true}
         const n=args.code.startsWith('PM-')?args.code.slice(3,9):args.code
@@ -144,6 +145,42 @@ async function main(){
       console.log('PASS two-way '+mode+' inbound RTP')
       await B.locator('#call-modal [onclick="rejectOrEndCall()"]').click()
       for(const p of [A,B]) await p.waitForFunction(()=>testPeers.at(-1).connectionState==='closed')
+    }
+    const charlie='PM-333333333333',C=await device(browser,charlie)
+    const group={id:'ff226017-9c53-493a-b9e5-aac168ad5cdd',name:'Tiga anggota',members:[alice,bob,charlie],admins:[alice],shared:true,messages:[],rev:1,unread:0}
+    const all=[A,B,C]
+    for(const p of all)await p.evaluate(g=>{
+      if(state.activeChatId)closeChatRoom()
+      state.groups=[g];openChatRoom(g.id,true)
+    },group)
+    assert.equal(await C.evaluate(g=>groupValid(g,g.members[0],[...g.members,'PM-999999999999']),group),false)
+    for(const mode of ['voice','video']){
+      await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
+      await A.locator('#start-group-call').click()
+      await Promise.all([B,C].map(async p=>{
+        await p.locator('#incoming-call-banner button').first().click()
+      }))
+      await Promise.all(all.map(p=>p.waitForFunction(async mode=>{
+        if(!call?.links||call.links.size!==2)return false
+        for(const l of call.links.values()){
+          if(l.pc.connectionState!=='connected')return false
+          const rows=[...(await l.pc.getStats()).values()].filter(s=>s.type==='inbound-rtp')
+          if(!rows.some(s=>s.kind==='audio'&&s.packetsReceived>3))return false
+          if(mode==='video'&&!rows.some(s=>s.kind==='video'&&s.framesDecoded>1))return false
+        }
+        return true
+      },mode,{timeout:40000})))
+      await B.locator('#conference-mic').click()
+      assert.equal(await B.evaluate(()=>call.stream.getAudioTracks()[0].enabled),false)
+      if(mode==='video'){
+        await C.locator('#conference-camera').click()
+        assert.equal(await C.evaluate(()=>call.stream.getVideoTracks()[0].enabled),false)
+      }
+      await C.locator('#conference-leave').click()
+      await B.waitForFunction(()=>call?.links.size===1)
+      await A.locator('#conference-leave').click()
+      for(const p of all)await p.waitForFunction(()=>!call&&testPeers.every(pc=>pc.connectionState==='closed'))
+      console.log('PASS 3-way '+mode+', real inbound RTP on all six links, controls, participant leave and host hangup')
     }
     assert.deepEqual(errors,[])
   } finally {await browser.close()}
