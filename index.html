@@ -2007,7 +2007,8 @@
       window.history?.pushState({pingmeRoom:true},'');
     }
     function leaveRoom(){
-      if(cameraTarget)closeLiveCameraModal();discardClip();
+      if(cameraTarget)closeLiveCameraModal();
+      discardClip();
       cancelVoice();cancelReply();clearProduct();
       state.activeChatId=null;state.activeIsGroup=false;
       byId('chat-room-view').classList.add('hidden');
@@ -2880,8 +2881,10 @@
       }catch(_){closeLiveCameraModal();fileNote('Perekaman belum didukung. Gunakan Galeri video.');}
     }
     window.addEventListener('pagehide',()=>{closeLiveCameraModal();discardClip();});
-    document.addEventListener('visibilitychange',()=>{
-      if(document.hidden&&clipJob?.rec.state==='recording')toggleClip();
+    window.addEventListener('visibilitychange',()=>{
+      if(!document.hidden)return;
+      if(clipJob?.rec.state==='recording')toggleClip();
+      else if(cameraTarget&&!clipJob)closeLiveCameraModal();
     });
     function captureAndSendLivePhoto() {
       const v = document.getElementById('live-cam-video');
