@@ -60,8 +60,17 @@ async function device(browser,pin) {
   await p.waitForFunction(pin=>document.querySelector('#header-pin').textContent===pin,pin.slice(3,9))
   return p
 }
+async function verifyMedia(page,test,mode,{timeout}){
+  const until=Date.now()+timeout
+  while(Date.now()<until){
+    if(await page.evaluate(test,mode)===true)return
+    await page.waitForTimeout(150)
+  }
+  const stats=await page.evaluate(()=>[call?.phase,...testPeers.map(pc=>pc.connectionState)])
+  throw Error('Timeout receiving '+mode+' streams '+JSON.stringify(stats))
+}
 async function media(page,mode){
-  await page.waitForFunction(async mode=>{
+  await verifyMedia(page,async mode=>{
     const pc=window.testPeers.at(-1)
     if(!pc || pc.connectionState!=='connected')return false
     const inbound=[...(await pc.getStats()).values()].filter(s=>s.type==='inbound-rtp')
@@ -133,6 +142,7 @@ async function main(){
     await B.locator('#chat-list > div').first().click()
     assert.equal(await B.locator('#chat-messages').getByText('Halo PingMe').count(),1)
     console.log('PASS message and reload')
+    await A.locator('#room-options summary').click()
     await A.locator('[onclick="sendPingAlert()"]').click()
     await B.waitForFunction(()=>window.testVibrations.length===1)
     assert.deepEqual(await B.evaluate(()=>testVibrations),[[220,110,220]])
@@ -160,7 +170,7 @@ async function main(){
       await Promise.all([B,C].map(async p=>{
         await p.locator('#incoming-call-banner button').first().click()
       }))
-      await Promise.all(all.map(p=>p.waitForFunction(async mode=>{
+      await Promise.all(all.map(p=>verifyMedia(p,async mode=>{
         if(!call?.links||call.links.size!==2)return false
         for(const l of call.links.values()){
           if(l.pc.connectionState!=='connected')return false
@@ -170,6 +180,11 @@ async function main(){
         }
         return true
       },mode,{timeout:40000})))
+      for(const p of all){
+        const status=await p.evaluate(()=>[call.links.size,!!call.connectedAt,state.callRecords?.find(r=>r.id===call.id)?.result])
+        console.log('group progress',mode,all.indexOf(p),status)
+        assert.deepEqual(status,[2,true,'Terhubung'])
+      }
       await B.locator('#conference-mic').click()
       assert.equal(await B.evaluate(()=>call.stream.getAudioTracks()[0].enabled),false)
       if(mode==='video'){
@@ -180,8 +195,31 @@ async function main(){
       await B.waitForFunction(()=>call?.links.size===1)
       await A.locator('#conference-leave').click()
       for(const p of all)await p.waitForFunction(()=>!call&&testPeers.every(pc=>pc.connectionState==='closed'))
+      for(const p of all){
+        const row=await p.evaluate(()=>state.callRecords[0])
+        assert.equal(row.outgoing,p===A)
+        assert.equal(row.groupName,group.name)
+        assert.equal(row.result,'Terhubung',mode+' user '+all.indexOf(p)+' got '+row.result)
+        assert.equal(row.mode,mode)
+      }
       console.log('PASS 3-way '+mode+', real inbound RTP on all six links, controls, participant leave and host hangup')
     }
+    await A.evaluate(async()=>{
+      closeChatRoom()
+      const canvas=document.createElement('canvas')
+      canvas.width=250;canvas.height=300
+      const photo=canvas.toDataURL('image/jpeg')
+      state.myPhoto=photo
+      const st={id:'thumb-check',pin:state.myPin,author:'Alice',text:'Foto saya',hasImage:true,ts:Date.now()}
+      const saved=rpcValue
+      try{
+        rpcValue=async()=>[{img:photo.split(',')[1]}]
+        await storyThumbnail(st)
+      }finally{rpcValue=saved}
+      stories=[st];renderStatusBar()
+    })
+    await A.waitForFunction(()=>document.querySelector('.story-preview img')?.naturalWidth===144&&document.querySelector('.story-avatar img')?.naturalWidth===250)
+    console.log('PASS photo status thumbnail and profile portrait')
     assert.deepEqual(errors,[])
   } finally {await browser.close()}
 }
