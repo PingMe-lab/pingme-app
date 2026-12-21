@@ -65,8 +65,16 @@ async function verify(raw){
   return pin
 }
 async function status(item,op='status'){
-  const r=await api(op,item.shared?{room:item.id}:{peer:item.pin})
+  let r=await api(op,item.shared?{room:item.id}:{peer:item.pin})
   validate(r?.target===target(item.pin,item.shared?item.id:null)&&Array.isArray(r.members))
+  // Apply automatic protection to direct messages only. Group consent stays with admins.
+  if(!item.shared&&!r.locked&&r.keys?.[state.myPin]&&r.keys?.[item.pin]){
+    const device=await load()
+    validate(await fp(device.bundle)===await fp(r.keys[state.myPin]))
+    await check(item.pin,r.keys[item.pin])
+    r=await api('lock',{peer:item.pin})
+    validate(r?.locked&&r.target===target(item.pin,null))
+  }
   validate(!item.secured||r.locked,'Kunci percakapan tidak dapat diperiksa.')
   if(r.locked&&!item.secured){item.secured=true;saveState()}
   return r

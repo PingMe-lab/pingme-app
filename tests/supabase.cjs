@@ -115,6 +115,15 @@ async function device(browser,email,signup,scanned){
   }
   await p.waitForFunction(()=>/^[0-9]{6}$/.test(document.querySelector('#header-pin')?.textContent))
   const pin=await p.locator('#header-pin').innerText()
+  if(signup){
+    assert(Number(pin)>100003)
+    if(!scanned){
+      await p.locator('#backup-file').waitFor()
+      assert.equal(await p.locator('#make-key').count(),0)
+      await p.evaluate(()=>finishGuide())
+    }else await p.waitForFunction(()=>draftKeys?.uid===account.uid)
+    console.log('PASS random PIN and automatic key creation on sign-up')
+  }
   return {p,pin,localPin}
 }
 async function main(){
@@ -136,6 +145,21 @@ async function main(){
     const store=(p,op,data={})=>p.evaluate(({op,data})=>shop(op,data),{op,data})
     const db=sql=>require('node:child_process').execFileSync('docker',['exec','supabase_db_pingme-test','psql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c',sql])
     assert.match(a.pin,/^[0-9]{6}$/)
+    db(`begin;
+      create temporary table tmp_pins(contact_pin text primary key);
+      create trigger assign_test before insert on tmp_pins for each row execute function pingme_private.set_number();
+      create trigger retire_test after delete on tmp_pins for each row execute function pingme_private.retire_contact();
+      do $$ declare i int; code_new text;
+      begin
+       for i in 1..500 loop
+        insert into tmp_pins default values returning contact_pin into code_new;
+        if code_new !~ '^[1-9][0-9]{5}$' or code_new<='100003' or exists(select from public.pingme_accounts where contact_pin=code_new) then raise exception 'Invalid PIN';end if;
+        delete from tmp_pins;
+       end loop;
+       if (select count(*) from pingme_private.retired_numbers)<500 then raise exception 'Reused PIN';end if;
+      end $$;
+      rollback;`)
+    console.log('PASS isolated 500 random allocations, no reuse after retirement')
     const product={title:'Uji',price:'Rp 5.000'}
     assert.equal((await store(B,'view')).bank,null)
     await assert.rejects(store(B,'bank',{details:'Dummy'}))
@@ -240,6 +264,18 @@ async function main(){
     console.log('PASS unrelated account cannot access proof')
     await A.waitForFunction(id=>state.contacts.some(c=>c.messages.some(m=>m.adOrder===id)),second)
     await A.locator('#chat-list > div').first().click()
+    assert((await A.locator('#room-back').boundingBox()).height>=48)
+    await A.goBack()
+    await A.locator('#chat-room-view').waitFor({state:'hidden'})
+    assert(await A.locator('#chat-list').isVisible())
+    await A.locator('#chat-list > div').first().click()
+    await A.locator('#room-back').click()
+    await A.waitForFunction(()=>!returningFromRoom&&!state.activeChatId)
+    await A.locator('#chat-list > div').first().click()
+    await A.locator('[data-tab=chats]').click()
+    await A.waitForFunction(()=>!returningFromRoom&&!state.activeChatId)
+    await A.locator('#chat-list > div').first().click()
+    console.log('PASS dashboard via system Back, large back button and bottom navigation')
     const notices=A.locator('#chat-messages').getByText(/Buka konfirmasi pesanan/)
     assert.equal(await notices.count(),2)
     await notices.last().click()
@@ -581,6 +617,7 @@ async function main(){
     await A.evaluate(()=>openChatRoom(state.contacts[0].pin,false))
     await A.locator('#secure-thread').click()
     await A.locator('#make-key').click()
+    await A.locator('#backup-file').waitFor()
     const downloading=A.waitForEvent('download')
     await A.locator('#backup-file').click()
     const downloaded=await downloading
@@ -600,7 +637,10 @@ async function main(){
     await A.evaluate(s=>P22.verify(s),k2.qr)
     await buyer.evaluate(s=>P22.verify(s),k1.qr)
     await assert.rejects(A.evaluate(({backup,code})=>P22.restore(backup,code),k2))
-    await A.locator('#lock-chat').click()
+    await A.waitForFunction(()=>byId('guide-title').textContent==='Enkripsi sudah aktif')
+    assert.equal(await A.locator('#lock-chat').count(),0)
+    await A.locator('#guide-body').getByText('Kembali ke obrolan').click()
+    console.log('PASS automatic direct chat encryption without manual lock')
     await A.locator('#key-guide').waitFor({state:'hidden'})
     await A.evaluate(async pin=>{
       openChatRoom(pin,false)
