@@ -35,6 +35,7 @@ async function device(browser,pin) {
     const user={id:pin,email_confirmed_at:'2026-01-01'}
     window.supabase={createClient:()=>({
       rpc:async(name,args)=> {
+        if(name==='pingme_chat'&&args.op==='sync')return {data:Object.keys(args.data).map(id=>({id}))}
         if(name==='pingme_secure')return {data:{target:[pin,args.data.peer].sort().join(':'),members:[pin,args.data.peer],keys:{},locked:false}}
         if(name!=='pingme_contact') return {data:true}
         const n=args.code.startsWith('PM-')?args.code.slice(3,9):args.code
