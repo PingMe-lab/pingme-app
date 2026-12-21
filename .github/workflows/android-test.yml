@@ -1,0 +1,22 @@
+name: Android hybrid test
+on:
+  push:
+    branches: [android/hybrid-test-23]
+    paths: ['android/**','.github/workflows/android-test.yml']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PingMe-23-test
+          path: android/PingMe-23-test.apk
+          retention-days: 7
+          if-no-files-found: error
