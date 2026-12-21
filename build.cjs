@@ -5,6 +5,7 @@ function bundle(){
 module.exports=bundle
 if(require.main===module){
  fs.mkdirSync('public',{recursive:true})
+ require('./icons.cjs')
  for(const name of ['index.html','manifest.json','sw.js'])fs.copyFileSync(name,'public/'+name)
  fs.writeFileSync('public/secure.js',bundle())
  for(const file of ['@supabase/supabase-js/dist/umd/supabase.js','qrcodejs/qrcode.js','jsqr/dist/jsQR.js'])
