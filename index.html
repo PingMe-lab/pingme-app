@@ -124,7 +124,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.1</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -231,6 +231,7 @@
             <p id="push-state" role="status" class="flex-1 text-xs text-slate-300">Aktifkan untuk menerima panggilan dan pesan saat PingMe tertutup.</p>
             <button hidden id="test-push" onclick="testPush(this)" class="rounded-xl p-3 text-xs font-bold bg-emerald-400 text-slate-950">Tes notifikasi</button>
           </div>
+          <button hidden id="repair-push" type="button" onclick="requestNotifPerm(true,true)" class="w-full rounded-xl bg-emerald-400 py-3 text-slate-950 text-sm font-bold">Perbaiki notifikasi</button>
           <div class="grid grid-cols-1 gap-2 text-xs">
             <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
               <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" id="ping-vibrate" checked class="accent-emerald-500" onchange="state.pingVibrate=this.checked;saveState()">Getar saat PING</label>
@@ -3237,11 +3238,16 @@
       const headers=await sessionHeaders();
       const r=await fetch('/api/ring',{method:'POST',keepalive:true,signal:AbortSignal.timeout(15000),
         headers:{'Content-Type':'application/json',Authorization:headers.Authorization},body:JSON.stringify(body)});
-      if(!r.ok)throw Object.assign(Error('Push not enabled'),{status:r.status});
+      if(!r.ok){
+        const info=r.status===400?await r.json().catch(()=>null):null;
+        const reason=['PROVIDER','KEYS','ENDPOINT'].includes(info?.error)?info.error:'';
+        throw Object.assign(Error('Push not enabled'),{status:r.status,reason});
+      }
       return r.json();
     }
     function pushStatus(msg,ready=false){
       const banner=byId('push-entry');
+      byId('repair-push').hidden=true;
       banner.hidden=ready;
       banner.textContent='🔔 '+msg;
       byId('push-state').textContent=msg;
@@ -3274,7 +3280,28 @@
       })().finally(()=>warming=null);
       return warming;
     }
-    async function requestNotifPerm(ask=true){
+    function subscriptionData(sub){
+      let json;
+      try{json=sub.toJSON?.()}catch{}
+      const endpoint=sub.endpoint||json?.endpoint;
+      const keys={};
+      for(const name of ['p256dh','auth']){
+        try{
+          const raw=sub.getKey?.(name);
+          if(raw?.byteLength)keys[name]=btoa(String.fromCharCode(...new Uint8Array(raw))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+        }catch{}
+        keys[name]||=json?.keys?.[name];
+      }
+      return {endpoint,keys};
+    }
+    function providerHint(sub){
+      try{
+        const host=new URL(sub.endpoint||sub.toJSON().endpoint).hostname;
+        if(/^[a-z0-9.-]{1,90}$/.test(host))return host;
+      }catch{}
+      return 'tidak dikenal';
+    }
+    async function requestNotifPerm(ask=true,repair=false){
       if(!account)return showAccountLogin();
       if(registering)return;
       if(!('Notification' in window)||!navigator.serviceWorker||!window.PushManager)
@@ -3291,13 +3318,19 @@
         }
         pushStatus('Memeriksa notifikasi…');
         phase='koneksi';
-        if(!pushReady||!preparedKey||!ask)await preparePush();
+        if(!pushReady||!preparedKey||!ask||repair)await preparePush();
+        if(repair&&preparedSub){
+          phase='pendaftaran ulang';
+          const previous=preparedSub;
+          preparedSub=null;
+          await limitPush(previous.unsubscribe());
+        }
         phase='layanan HP';
         // Use the tap immediately on retry. Reuse the same valid subscription.
         const sub=preparedSub??await limitPush(pushReady.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:preparedKey}),20000);
         preparedSub=sub;
         phase='server';
-        const result=await pushApi({op:'subscribe',sub:sub.toJSON()});
+        const result=await pushApi({op:'subscribe',sub:subscriptionData(sub)});
         if(!result.ok)throw Error();
         preparedSub=null;
         lastRegistration=Date.now();retryIndex=0;
@@ -3310,12 +3343,18 @@
         const name=err.name;
         let hint='Koneksi belum siap. Coba data seluler lalu ketuk lagi.';
         if(status===401||status===403)hint='Sesi belum terverifikasi. Buka kembali PingMe dari ikon biasa.';
-        else if(status===400||err.message==='Unsupported')hint='Layanan notifikasi browser belum didukung. Gunakan Chrome terbaru.';
+        else if(err.reason==='PROVIDER')hint='Penyedia '+providerHint(preparedSub)+' belum didukung. Laporkan nama penyedia ini ke admin PingMe.';
+        else if(status===400)hint='Data notifikasi belum lengkap. Buka Privasi → Perbaiki notifikasi.';
+        else if(err.message==='Unsupported')hint='Browser ini tidak menyediakan layanan notifikasi.';
         else if(name==='NotAllowedError')hint='Ketuk lagi. Jika tetap gagal, izinkan notifikasi di pengaturan HP dan Chrome.';
         else if(phase==='layanan HP')hint='Periksa izin notifikasi dan layanan Google Play. Coba data seluler lalu ketuk lagi.';
         else if(phase==='server'&&status)hint='Server belum menerima pendaftaran. Ketuk untuk mengulang.';
-        const code=status||(['AbortError','InvalidStateError','NotAllowedError','NotSupportedError','SecurityError'].includes(name)?name:err.message==='Timeout'?'waktu habis':'jaringan');
+        const code=err.reason||status||(['AbortError','InvalidStateError','NotAllowedError','NotSupportedError','SecurityError'].includes(name)?name:err.message==='Timeout'?'waktu habis':'jaringan');
         pushStatus('Notifikasi · '+phase+' ('+code+'). '+hint);
+        if(status===400||name==='InvalidStateError'||repair||name==='AbortError'){
+          byId('repair-push').hidden=false;
+          if(status===400)preparedSub=null;
+        }
         if(name==='InvalidStateError'){pushReady=null;preparedSub=null;}
         if(Notification.permission==='granted'&&retryIndex<2&&name!=='NotAllowedError'&&!status){
           retryAt=setTimeout(()=>{if(account&&!document.hidden)void requestNotifPerm(false)},[8000,30000][retryIndex++]);
@@ -3327,8 +3366,9 @@
       try{
         const r=await pushApi({op:'test'});
         if(!r.submitted)throw Error();
+        byId('repair-push').hidden=true;
         byId('push-state').textContent='Tes dikirim. Pastikan notifikasi “Tes PingMe berhasil” muncul di HP.';
-      }catch(_){byId('push-state').textContent='Tes belum terkirim. Ketuk Periksa lagi dan ulangi setelah 10 detik.';}
+      }catch(_){byId('repair-push').hidden=false;byId('push-state').textContent='Tes belum terkirim. Ketuk Periksa lagi dan ulangi setelah 10 detik.';}
       finally{setTimeout(()=>button.disabled=false,10000);}
     }
     function recordCall(c,missed,result){

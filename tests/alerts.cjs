@@ -66,6 +66,11 @@ async function api(){
   const sub={endpoint:'https://fcm.googleapis.com/fcm/send/test',keys:{p256dh:'dummy',auth:'dummy'}}
   assert.equal((await run({op:'subscribe',sub})).status,200)
   assert(!sealed.includes('googleapis'))
+  for(const [bad,error] of [[{...sub,keys:{}},'KEYS'],[{...sub,endpoint:'bad'},'ENDPOINT'],[{...sub,endpoint:'https://fcm.googleapis.com.example.org/private'},'PROVIDER']]){
+    const result=await run({op:'subscribe',sub:bad})
+    assert.equal(result.status,400)
+    assert.equal(result.response.error,error)
+  }
   for(const op of ['message','group','ring','missed','test']){
     const r=await run({op,peer:'PM-ABCDEF123456',mode:'voice',call:randomUUID(),key:randomUUID(),room:randomUUID(),text:'SECRET'})
     assert(r.response.submitted);assert.equal(sent.at(-1).kind,op)
@@ -75,3 +80,35 @@ async function api(){
   console.log('PASS encrypted destination, private push payloads, mock web-push delivery')
 }
 worker().then(api).catch(e=>{console.error(e);process.exitCode=1})
+
+async function registration(){
+  const src=fs.readFileSync('index.html','utf8').split('  <script>')[1].split('</script>')[0]
+  const els={},el=id=>els[id]??={classList:{add(){},remove(){}}}
+  let removed=0,renewed=0
+  const current={endpoint:'https://other.example/private-token',unsubscribe:async()=>{removed++;return true}}
+  const pm={getSubscription:async()=>current,subscribe:async()=>{
+    renewed++
+    return {endpoint:'https://fcm.googleapis.com/wp/test',toJSON:()=>({}),getKey:()=>new Uint8Array([255,254]).buffer}
+  }}
+  const ctx={navigator:{serviceWorker:{register:async()=>({active:true,pushManager:pm}),addEventListener(){}}},document:{getElementById:el},atob,btoa,URL,Notification:{permission:'granted'},PushManager:class{},addEventListener(){},localStorage:{getItem(){return null},setItem(){}},clearTimeout(){},setTimeout(){return 1}}
+  ctx.window=ctx
+  ctx.mock=async b=>{
+    if(b.op==='key')return {key:Buffer.alloc(65).toString('base64url')}
+    if(b.sub.endpoint===current.endpoint)throw Object.assign(Error(),{status:400,reason:'PROVIDER'})
+    assert.equal(b.sub.keys.auth,'__4')
+    assert.equal(b.sub.keys.p256dh,'__4')
+    return {ok:true}
+  }
+  vm.runInNewContext(src+';account={};pushApi=mock',ctx)
+  await ctx.requestNotifPerm(false)
+  assert.equal(removed,0)
+  assert.match(el('push-entry').textContent,/other.example/)
+  assert(!el('push-entry').textContent.includes('private-token'))
+  assert.equal(el('repair-push').hidden,false)
+  await ctx.requestNotifPerm(true,true)
+  assert.equal(removed,1);assert.equal(renewed,1)
+  assert(el('push-entry').hidden)
+  assert.equal(el('test-push').hidden,false)
+  console.log('PASS push provider diagnosis, key fallback and manual resubscribe')
+}
+registration().catch(e=>{console.error(e);process.exitCode=1})
