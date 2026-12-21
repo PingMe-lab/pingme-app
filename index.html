@@ -128,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.6</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.7</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -358,6 +358,7 @@
                 <button id="rename-contact" onclick="renameContact()">Edit nama kontak</button>
                 <button id="btn-manage-group" onclick="openGroupManageModal()" class="hidden">Kelola grup</button>
                 <button onclick="sendPingAlert()" class="text-rose-300 font-bold">PING!!!</button>
+                <button id="clear-chat" class="text-rose-300" onclick="clearChatHere()">Bersihkan chat</button>
               </div>
             </details>
           </div>
@@ -1987,9 +1988,10 @@
             });
 
             if(account&&txt.startsWith('P22.{')){
-              const m=contact.messages.at(-1);
+              const receiving=contact.messages,m=receiving.at(-1);
               m.clientKey=row.client_key;
               await secureReceive(m,txt,sPin,null,row.client_key);
+              if(contact.messages!==receiving&&!contact.messages.includes(m))continue;
               if(m.encrypted&&!contact.secured){contact.secured=true;if(currentChat()===contact)void securityBar(contact);}
             }
             if(account&&row.number_order_id){
@@ -2429,6 +2431,36 @@
       const src=state.contacts.find(c=>c.pin===m.author)?.photo||memberPics.get(m.author)?.photo;
       const name=nameOf(currentRoom(),m.author);
       return `<button type="button" aria-label="Profil ${escapeText(name)}" class="member-avatar w-8 h-8 rounded-full shrink-0 bg-slate-700 text-xs mr-2 overflow-hidden" onclick="const img=this.querySelector('img');if(img)openImageLightbox(img.src)">${src?'<img src="'+escapeText(src)+'" class="w-full h-full object-cover">':escapeText(name.slice(0,2))}</button>`;
+    }
+    async function clearChatHere(){
+      const item=currentChat();
+      if(!item?.messages?.length)return showToast('Obrolan sudah kosong.');
+      const pending=m=>m.queued||m.status==='Mengirim…'||m.status==='⏳';
+      const kept=item.messages.filter(pending);
+      const count=item.messages.length-kept.length;
+      if(!count)return showToast('Pesan masih menunggu pengiriman.');
+      const name=String(item.name||'obrolan ini').slice(0,65);
+      if(!confirm('Bersihkan '+count+' pesan dari “'+name+'” di perangkat ini?\n\nPesan di perangkat lain tetap ada. Tindakan ini tidak bisa dibatalkan.'+(kept.length?'\nPesan yang belum terkirim tetap dalam antrean.':'')))return;
+      const before=item.messages,hidden=item.hiddenPosts,unread=item.unread;
+      if(item.shared){
+        item.hiddenPosts={...hidden};
+        for(const m of before)if(m.postId&&!pending(m))item.hiddenPosts[m.postId]=true;
+      }
+      item.messages=kept;item.unread=0;
+      cancelReply();
+      if(byId('reply-preview-text'))byId('reply-preview-text').textContent='';
+      renderMessages();renderChatList();updateAppBadgeCount();
+      if(!await saveState()){
+        if(item.messages===kept){
+          const original=new Set(before);
+          item.messages=before.concat(kept.filter(m=>!original.has(m)));
+          item.hiddenPosts=hidden;item.unread+=(unread||0);
+          if(currentChat()===item)renderMessages();
+          renderChatList();updateAppBadgeCount();
+        }
+        return showToast('Gagal menyimpan. Periksa ruang penyimpanan perangkat.');
+      }
+      showToast('Chat dibersihkan di perangkat ini.');
     }
     function renderMessages() {
       const box = document.getElementById('chat-messages');
@@ -4256,6 +4288,7 @@
             if(a&&safePath(a.path)&&['image','video','audio','file'].includes(a.kind)&&typeof a.name==='string'){
               Object.assign(msg,{filePath:a.path,fileName:a.name,mediaType:a.kind});
             }
+            if(g.hiddenPosts?.[p.id])continue;
             if(ix>=0)g.messages[ix]=msg;
             else {g.messages.push(msg);if(!opened&&!msg.mine)g.unread++;}
           }
