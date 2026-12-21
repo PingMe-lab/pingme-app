@@ -84,7 +84,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.2</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.3</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -304,12 +304,15 @@
           <button type="button" onclick="openLiveCameraModal()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
             <span class="text-sm">📸</span><span>Kamera</span>
           </button>
+          <button type="button" id="start-clip" onclick="openLiveCameraModal('environment',true)" class="p-2 rounded-xl bg-slate-800 text-emerald-300 flex flex-col items-center">
+            <span class="text-sm">📹</span><span>Rekam video</span>
+          </button>
           <button type="button" id="choose-image" onclick="chooseAttachment('image')" class="relative p-2 rounded-xl bg-slate-800 cursor-pointer flex flex-col items-center">
             <span class="text-sm">🖼️</span><span>Galeri</span>
           </button>
           <input hidden id="pick-image" type="file" accept="image/*" onchange="sendMediaFile(event,'image')" />
           <button type="button" id="choose-video" onclick="chooseAttachment('video')" class="relative p-2 rounded-xl bg-slate-800 cursor-pointer flex flex-col items-center">
-            <span class="text-sm">🎬</span><span>Video</span>
+            <span class="text-sm">🎬</span><span>Galeri video</span>
           </button>
           <input hidden id="pick-video" type="file" accept="video/*" onchange="sendMediaFile(event,'video')" />
           <button type="button" id="choose-doc" onclick="chooseAttachment('doc')" class="relative p-2 rounded-xl bg-slate-800 cursor-pointer flex flex-col items-center">
@@ -535,9 +538,26 @@
       <span class="text-xs font-extrabold text-white">📸 Kamera Langsung</span>
       <button type="button" onclick="closeLiveCameraModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">✕ Tutup</button>
     </div>
-    <button type="button" onclick="flipPhoto()" class="p-3 rounded-xl bg-slate-800">🔄 Balik kamera</button>
-    <video id="live-cam-video" muted autoplay playsinline class="w-full max-h-[65vh] rounded-2xl bg-black object-cover my-auto"></video>
-    <button type="button" onclick="captureAndSendLivePhoto()" class="w-full bg-emerald-500 text-slate-950 font-black text-sm py-3 rounded-2xl cursor-pointer">📸 Jepret & Tinjau</button>
+    <button id="flip-camera" type="button" onclick="flipPhoto()" class="p-3 rounded-xl bg-slate-800">🔄 Balik kamera</button>
+    <video id="live-cam-video" muted autoplay playsinline class="w-full min-h-0 flex-1 object-contain rounded-2xl bg-black"></video>
+    <p id="clip-state" role="status" class="text-center text-sm py-3 font-bold text-white"></p>
+    <div class="flex gap-2 pb-3">
+      <button id="take-photo" type="button" onclick="captureAndSendLivePhoto()" class="flex-1 bg-emerald-500 text-slate-950 font-bold text-sm py-4 rounded-2xl">📸 Foto</button>
+      <button id="record-clip" type="button" onclick="toggleClip()" class="flex-1 bg-rose-600 text-white font-bold text-sm py-4 rounded-2xl disabled:opacity-60">● Rekam video</button>
+    </div>
+  </div>
+  <div id="clip-review" class="hidden fixed inset-0 bg-slate-950/95 z-[65] items-center justify-center p-4">
+    <form onsubmit="confirmClip(event)" class="w-full max-w-md max-h-full overflow-auto bg-slate-900 rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between gap-2"><strong id="clip-to" class="truncate"></strong>
+        <button type="button" onclick="discardClip()" class="p-2 text-slate-300">Batal</button></div>
+      <video id="clip-player" controls playsinline class="w-full max-h-[50dvh] rounded-xl bg-black"></video>
+      <p id="clip-size" class="text-xs text-emerald-300"></p>
+      <input id="clip-caption" aria-label="Keterangan video" maxlength="500" placeholder="Tambahkan keterangan…" class="w-full bg-slate-950 rounded-xl p-3 text-sm"/>
+      <div class="flex gap-2">
+        <button type="button" onclick="discardClip();openLiveCameraModal(photoFacing,true)" class="rounded-xl p-3 bg-slate-800">Rekam ulang</button>
+        <button id="send-clip" class="flex-1 bg-emerald-400 text-slate-950 rounded-xl p-3 font-bold">Kirim video</button>
+      </div>
+    </form>
   </div>
 
   <!-- CALL & VIDEO CALL -->
@@ -1987,6 +2007,7 @@
       window.history?.pushState({pingmeRoom:true},'');
     }
     function leaveRoom(){
+      if(cameraTarget)closeLiveCameraModal();discardClip();
       cancelVoice();cancelReply();clearProduct();
       state.activeChatId=null;state.activeIsGroup=false;
       byId('chat-room-view').classList.add('hidden');
@@ -2004,11 +2025,12 @@
         return;
       }
       if(!state.activeChatId)return;
-      const overlay=['key-guide','msg-actions','group-manage-modal','photo-review','live-camera-modal','image-viewer-modal'].find(id=>{
+      const overlay=['key-guide','msg-actions','group-manage-modal','clip-review','photo-review','live-camera-modal','image-viewer-modal'].find(id=>{
         const el=byId(id);return el&&!el.classList.contains('hidden');
       });
       if(overlay){
-        if(overlay==='photo-review')discardPhoto();
+        if(overlay==='clip-review')discardClip();
+        else if(overlay==='photo-review')discardPhoto();
         else if(overlay==='live-camera-modal')closeLiveCameraModal();
         else closeModal(overlay);
         rememberRoom();return;
@@ -2754,32 +2776,113 @@
     }
 
     let photoGeneration=0,photoFacing='environment';
+    let clipJob=null,clipDraft=null,videoMode=false,cameraTarget=null;
     function releasePhoto() {
       ++photoGeneration;
+      const job=clipJob;clipJob=null;
+      if(job){
+        clearInterval(job.timer);
+        if(job.rec.state!=='inactive')job.rec.stop();
+      }
       window._liveCamStream?.getTracks().forEach(t=>t.stop());
       window._liveCamStream=null;
       document.getElementById('live-cam-video').srcObject=null;
     }
-    async function openLiveCameraModal(side='environment') {
+    async function openLiveCameraModal(side='environment',video=false) {
+      if(!currentChat()||!mayPost(currentChat()))return fileNote('Tidak dapat mengirim di obrolan ini.');
       releasePhoto();
-      const generation=photoGeneration;
+      cameraTarget=currentChat();
+      videoMode=video;
+      const generation=photoGeneration,btn=byId('record-clip');
+      byId('attach-drawer').classList.add('hidden');
+      byId('take-photo').hidden=video;
+      byId('flip-camera').hidden=false;
+      btn.disabled=true;btn.textContent=video?'● Mulai rekam':'● Rekam video';
+      byId('clip-state').textContent='Menyiapkan kamera…';
       openModal('live-camera-modal');
       try {
-        const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:side}},audio:false});
-        if (generation!==photoGeneration) {stream.getTracks().forEach(t=>t.stop());return;}
+        const stream=await navigator.mediaDevices.getUserMedia({
+          video:{facingMode:{ideal:side},...(video?{width:{ideal:960},height:{ideal:540},frameRate:{ideal:24,max:30}}:{})},
+          audio:video?{echoCancellation:true,noiseSuppression:true}:false
+        });
+        if(generation!==photoGeneration){stream.getTracks().forEach(t=>t.stop());return;}
         window._liveCamStream=stream;
-        const v=document.getElementById('live-cam-video');
-        photoFacing=stream.getVideoTracks()[0].getSettings().facingMode || side;
+        const v=byId('live-cam-video');
+        photoFacing=stream.getVideoTracks()[0].getSettings().facingMode||side;
         v.srcObject=stream;
         await v.play();
-        if (photoFacing!==side) showToast('Lensa yang diminta tidak tersedia.');
+        if(generation!==photoGeneration)return;
+        btn.disabled=false;
+        byId('clip-state').textContent=video?'Hemat ruang · Maksimal 1 menit':'';
+        if(photoFacing!==side)showToast('Lensa yang diminta tidak tersedia.');
       } catch (_) {
-        if (generation===photoGeneration) { closeLiveCameraModal();showToast('Kamera gagal dibuka. Periksa izin kamera.'); }
+        if(generation===photoGeneration){closeLiveCameraModal();fileNote(video?'Periksa izin kamera dan mikrofon.':'Periksa izin kamera.');}
       }
     }
-    function flipPhoto(){return openLiveCameraModal(photoFacing==='user'?'environment':'user');}
-    function closeLiveCameraModal() {releasePhoto();closeModal('live-camera-modal');}
-    window.addEventListener('pagehide',releasePhoto);
+    function flipPhoto(){return openLiveCameraModal(photoFacing==='user'?'environment':'user',videoMode);}
+    function closeLiveCameraModal(){cameraTarget=null;releasePhoto();closeModal('live-camera-modal');}
+    function discardClip(){
+      if(!clipDraft)return;
+      const player=byId('clip-player');
+      player.pause();player.removeAttribute('src');player.load();
+      URL.revokeObjectURL(clipDraft.url);clipDraft=null;
+      byId('clip-caption').value='';closeModal('clip-review');
+    }
+    function confirmClip(e){
+      e.preventDefault();
+      const draft=clipDraft,caption=byId('clip-caption').value.trim();
+      discardClip();
+      if(!draft||draft.target!==currentChat()||!mayPost(draft.target))return fileNote('Obrolan berubah. Video tidak dikirim.');
+      return sendAttachment(draft.file,'video','🎬 '+(caption||'Pesan video'));
+    }
+    function toggleClip(){
+      const btn=byId('record-clip');
+      if(clipJob){
+        btn.disabled=true;btn.textContent='Menyiapkan video…';
+        if(clipJob.rec.state==='recording')clipJob.rec.stop();
+        return;
+      }
+      if(!videoMode)return openLiveCameraModal(photoFacing,true);
+      const target=cameraTarget,stream=window._liveCamStream;
+      if(!stream||target!==currentChat()||!mayPost(target))return closeLiveCameraModal();
+      try{
+        const mimeType=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+        const rec=new MediaRecorder(stream,{...(mimeType?{mimeType}:{}),videoBitsPerSecond:1000000,audioBitsPerSecond:64000});
+        const chunks=[],job=clipJob={rec},limit=(account?10:5)*1024*1024;
+        let bytes=0;
+        rec.ondataavailable=e=>{
+          if(clipJob!==job||!e.data.size)return;
+          bytes+=e.data.size;chunks.push(e.data);
+          if(bytes>=limit*0.9&&rec.state==='recording')toggleClip();
+        };
+        rec.onerror=()=>{if(job===clipJob){closeLiveCameraModal();fileNote('Gagal merekam. Coba lagi atau pilih video dari galeri.');}};
+        rec.onstop=()=>{
+          if(job!==clipJob)return;
+          closeLiveCameraModal();
+          if(target!==currentChat()||!bytes||bytes>limit)return fileNote('Video tidak tersimpan. Coba rekaman yang lebih pendek.');
+          const type=(rec.mimeType||chunks[0].type).split(';')[0];
+          const file=new File(chunks,'PingMe-'+Date.now()+(type==='video/mp4'?'.mp4':'.webm'),{type});
+          clipDraft={file,target,url:URL.createObjectURL(file)};
+          byId('clip-to').textContent='Video untuk '+target.name;
+          byId('clip-size').textContent=(bytes/1048576).toFixed(2)+' MB · Belum dikirim';
+          byId('clip-player').src=clipDraft.url;openModal('clip-review');
+        };
+        rec.start(500);
+        byId('flip-camera').hidden=true;
+        btn.textContent='■ Berhenti & tinjau';
+        const start=Date.now();
+        function update(){
+          const seconds=Math.floor((Date.now()-start)/1000);
+          if(seconds>=60){if(rec.state==='recording')toggleClip();return;}
+          byId('clip-state').textContent='🔴 Merekam 00:'+String(seconds).padStart(2,'0')+' / 01:00';
+        }
+        update();job.timer=setInterval(update,250);
+      }catch(_){closeLiveCameraModal();fileNote('Perekaman belum didukung. Gunakan Galeri video.');}
+    }
+    window.addEventListener('pagehide',()=>{closeLiveCameraModal();discardClip();});
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden&&clipJob?.rec.state==='recording')toggleClip();
+    });
     function captureAndSendLivePhoto() {
       const v = document.getElementById('live-cam-video');
       if (!v.videoWidth || v.readyState<2) return showToast('Tunggu gambar kamera muncul.');
