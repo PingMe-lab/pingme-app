@@ -36,7 +36,14 @@ public class Main extends Activity {
    try{n.notify(demo?TEST:LIVE,b.build());return true;}catch(RuntimeException e){return false;}
  }
  public static class Demo extends BroadcastReceiver {
-   public void onReceive(Context c,Intent i){ring(c,"demo",false);}
+   public void onReceive(Context c,Intent i){
+     SharedPreferences prefs=c.getSharedPreferences("test",0);
+     long stamp=i.getLongExtra("stamp",0);
+     if(stamp>0&&prefs.getLong("pending",0)==stamp){
+       prefs.edit().remove("pending").apply();
+       if(System.currentTimeMillis()-stamp<300000)ring(c,"demo",false);
+     }
+   }
  }
  public static class Answer extends Activity {
    protected void onCreate(Bundle s){
@@ -96,22 +103,48 @@ public class Main extends Activity {
  void test(){
    if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0){requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);return;}
    if(!nm(this).areNotificationsEnabled()||nm(this).getNotificationChannel(CH).getImportance()<4){note.setText("Periksa izin dan prioritas di Setelan dering.");return;}
-   PendingIntent p=PendingIntent.getBroadcast(this,1,new Intent(this,Demo.class),FLAGS);
+   long stamp=System.currentTimeMillis();
+   getSharedPreferences("test",0).edit().putLong("pending",stamp).apply();
+   Intent demo=new Intent(this,Demo.class).putExtra("stamp",stamp);
+   PendingIntent p=PendingIntent.getBroadcast(this,1,demo,FLAGS);
+   timer.postDelayed(()->new Demo().onReceive(this,demo),15000);
    getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,SystemClock.elapsedRealtime()+15000,p);
    note.setText("Kunci layar sekarang. Jika terlambat, tunggu sebentar.");
  }
  protected void onNewIntent(Intent i){super.onNewIntent(i);if(i.hasExtra("demo"))note.setText("yes".equals(i.getStringExtra("demo"))?"Tes berhasil · Diangkat":"Tes berhasil · Ditolak");}
  static boolean trusted(Uri u){return u!=null&&"https".equals(u.getScheme())&&"pingme-app.vercel.app".equals(u.getEncodedAuthority());}
  boolean ok(){return web!=null&&ready&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()));}
+ String backup;
+ void saveBackup(String blob){
+   if(!ok()||backup!=null||!blob.startsWith("blob:"+URL))return;
+   web.evaluateJavascript("(()=>{for(const a of document.querySelectorAll('a[download]'))if(a.href==="+JSONObject.quote(blob)+")return a.download;return ''})()",name->{
+     if(backup!=null||!ok()||name==null||!name.matches("[\"]PingMe-[0-9]{6}[.](pingme|p22)[\"]"))return;
+     backup=blob;
+     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,name.substring(1,name.length()-1)),5);
+   });
+ }
+ void writeBackup(Uri target,String blob){
+   if(!ok()||target==null||!"content".equals(target.getScheme()))return;
+   String js="(()=>{const x=new XMLHttpRequest();x.open('GET',"+JSONObject.quote(blob)+",false);x.send();return x.responseText})()";
+   web.evaluateJavascript(js,result->{
+     try{
+       String data=new JSONArray("["+result+"]").getString(0);
+       if(data.length()<80||!data.startsWith("eyJ")||!data.matches("[a-zA-Z0-9_.-]+"))throw new Exception();
+       try(java.io.OutputStream out=getContentResolver().openOutputStream(target,"wt")){out.write(data.getBytes("US-ASCII"));}
+       Toast.makeText(this,"Cadangan disimpan",Toast.LENGTH_LONG).show();
+     }catch(Exception e){Toast.makeText(this,"Gagal menyimpan. Jangan lanjutkan aktivasi.",Toast.LENGTH_LONG).show();}
+   });
+ }
  void open(FrameLayout f){
    if(web!=null){web.setVisibility(View.VISIBLE);return;}
    web=new WebView(this);f.addView(web,-1,-1);
    WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);
    w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setMediaPlaybackRequiresUserGesture(false);
    web.setWebViewClient(new WebViewClient(){
-     public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !trusted(r.getUrl());}
+     public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if("blob".equals(r.getUrl().getScheme())&&r.hasGesture())saveBackup(r.getUrl().toString());return !trusted(r.getUrl());}
      public void onPageStarted(WebView v,String url,Bitmap b){ready=false;}
-     public void onPageFinished(WebView v,String url){ready=trusted(Uri.parse(url));}
+     public void onPageFinished(WebView v,String url){ready=trusted(Uri.parse(url));
+       if(ready)v.evaluateJavascript("(()=>{const row=document.querySelector('#incoming-call-banner button')?.parentElement;if(!row||document.getElementById('native-busy'))return;const b=document.createElement('button');b.id='native-busy';b.textContent='Sibuk';b.onclick=()=>{if(!call||call.phase!=='ringing')return;if(call.room)return rejectOrEndCall();signal(call,'busy');call.declined=true;finishCall(call,'')};row.append(b)})()",null);}
    });
    web.setWebChromeClient(new WebChromeClient(){
      public void onPermissionRequest(PermissionRequest r){
@@ -130,9 +163,14 @@ public class Main extends Activity {
        picker=cb;startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),4);return true;
      }
    });
+   web.setDownloadListener((url,ua,disposition,mime,length)->saveBackup(url));
    web.loadUrl(URL);timer.post(tick);
  }
  protected void onActivityResult(int r,int code,Intent i){
+   if(r==5&&backup!=null){
+     String blob=backup;backup=null;
+     if(code==RESULT_OK&&i!=null)writeBackup(i.getData(),blob);
+   }
    if(r==4&&picker!=null){Uri u=i==null?null:i.getData();picker.onReceiveValue(code==RESULT_OK&&u!=null&&"content".equals(u.getScheme())?new Uri[]{u}:null);picker=null;}
  }
  public void onRequestPermissionsResult(int id,String[] ps,int[] results){
@@ -143,15 +181,17 @@ public class Main extends Activity {
  void answer(String id,String act){
    if(!ok()||!id.matches("[a-f0-9-]{36}"))return;
    web.setVisibility(View.VISIBLE);
-   String action=act.equals("yes")?"acceptIncomingCall()":act.equals("busy")?"(signal(call,'busy'),call.declined=true,finishCall(call,''))":"rejectOrEndCall()";
+   String action=act.equals("yes")?"acceptIncomingCall()":act.equals("busy")?"(call.room?rejectOrEndCall():(signal(call,'busy'),call.declined=true,finishCall(call,'')))":"rejectOrEndCall()";
    web.evaluateJavascript("if(call?.id==='"+id+"'&&call.phase==='ringing'){"+action+"}",null);
  }
+ boolean awaiting;
  Runnable tick=new Runnable(){
    public void run(){
      timer.postDelayed(this,1250);
-     if(!ok())return;
-     web.evaluateJavascript("(()=>{if(typeof call==='undefined'||!call)return [];let c=call;return [c.id,c.phase,c.mode,c.ack===true,!!c.room]})()",s->{
+     if(!ok()||awaiting)return;
+     awaiting=true;web.evaluateJavascript("(()=>{if(typeof call==='undefined'||!call)return [];let c=call;return [c.id,c.phase,c.mode,c.ack===true,!!c.room]})()",s->{
        try{
+         awaiting=false;if(!ok())return;
          JSONArray a=new JSONArray(s);String id=a.optString(0),phase=a.optString(1);
          if(!"ringing".equals(phase)||!last.equals(id)){nm(Main.this).cancel(LIVE);last="";}
          if(phase.equals("ringing")&&id.matches("[a-f0-9-]{36}")&&!id.equals(last)&&(!visible||!web.isShown())){
