@@ -852,9 +852,9 @@
 
     function closeModal(id) {
       if (id === 'add-pin-modal') stopQrCameraScan();
-      if(id==='ad-rent-modal'||id==='admin-server-modal')el.querySelector('[id$="-content"]')?.replaceChildren();
       const el = document.getElementById(id);
       if (!el) return;
+      if(id==='ad-rent-modal'||id==='admin-server-modal')el.querySelector('[id$="-content"]')?.replaceChildren();
       el.classList.add('hidden');
       el.style.display = 'none';
     }

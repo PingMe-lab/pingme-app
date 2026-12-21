@@ -193,6 +193,10 @@ async function main(){
     await assert.rejects(store(B,'order',order))
     const second=(await store(A,'view')).orders[0].id
     assert.equal(await store(B,'proof',{id:second}),proof)
+    db("delete from pingme_private.store_admins")
+    await assert.rejects(store(A,'proof',{id:second}))
+    db("insert into pingme_private.store_admins select owner_id from public.pingme_accounts where contact_pin='"+a.pin+"'")
+    console.log('PASS unrelated account cannot access proof')
     await A.waitForFunction(id=>state.contacts.some(c=>c.messages.some(m=>m.adOrder===id)),second)
     await A.locator('#chat-list > div').first().click()
     const notices=A.locator('#chat-messages').getByText(/Buka konfirmasi pesanan/)
