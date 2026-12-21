@@ -84,7 +84,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.1</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.2</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -98,6 +98,7 @@
 
         <button hidden type="button" id="refresh-rooms" class="text-left text-[11px] text-emerald-300 px-4 py-2" onclick="refreshGroups(true)">↻ Sinkronkan grup</button>
         <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Masuk atau daftar untuk terhubung dengan akun terverifikasi</button>
+        <button id="finish-protection" hidden class="rounded-xl bg-amber-950 text-amber-200 text-xs p-3 mx-3 mb-2" onclick="threadSettings(null)">Simpan cadangan untuk mengaktifkan enkripsi otomatis →</button>
         <button hidden id="help-inbox" class="bg-indigo-950 text-indigo-100 p-3 text-xs font-bold" onclick="openHelpInbox()"></button>
         <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
       </section>
@@ -256,7 +257,7 @@
         <details id="security-faq" class="rounded-2xl p-4 bg-slate-900 border border-slate-700 text-xs space-y-3 leading-relaxed">
           <summary class="font-bold text-emerald-300 cursor-pointer py-1">Informasi aplikasi · FAQ keamanan data</summary>
           <p><b>Data apa yang dipakai?</b><br>Email untuk verifikasi dan pemulihan. PIN publik, nama dan foto untuk mengenali akun. Pesan, lampiran, keanggotaan grup dan pesanan disimpan agar layanan berfungsi. PingMe menggunakan Vercel untuk aplikasi web dan Supabase untuk akun dan penyimpanan.</p>
-          <p><b>Siapa yang dapat membaca chat?</b><br>Untuk akun terverifikasi, aturan akses membatasi percakapan pribadi dan berkas privat pada peserta terkait. Pesan grup dibagikan kepada anggota. Koneksi ke server memakai HTTPS. Hanya pesan baru bertanda 🔒 pada percakapan yang diaktifkan yang memakai enkripsi ujung ke ujung, termasuk isi lampiran. Pesan lama, chat biasa, status, panggilan dan transaksi tidak dilindungi fitur ini. Server mengetahui peserta, waktu, ukuran berkas dan keanggotaan. Perangkat menyimpan salinan terbaca. Cadangan kunci yang bocor bersama kodenya bisa membuka riwayat. Verifikasi QR untuk memeriksa identitas. Fitur ini belum diaudit secara independen.</p>
+          <p><b>Siapa yang dapat membaca chat?</b><br>Untuk akun terverifikasi, aturan akses membatasi percakapan pribadi dan berkas privat pada peserta terkait. Pesan grup dibagikan kepada anggota. Koneksi ke server memakai HTTPS. Jika kedua akun siap, enkripsi chat pribadi aktif otomatis. Admin mengaktifkan enkripsi grup. Hanya pesan baru bertanda 🔒 yang memakai enkripsi ujung ke ujung, termasuk isi lampiran. Pesan lama, chat biasa, status, panggilan dan transaksi tidak dilindungi fitur ini. Server mengetahui peserta, waktu, ukuran berkas dan keanggotaan. Perangkat menyimpan salinan terbaca. Cadangan kunci yang bocor bersama kodenya bisa membuka riwayat. Verifikasi QR untuk memeriksa identitas. Fitur ini belum diaudit secara independen.</p>
           <p><b>Siapa yang melihat identitas saya?</b><br>PIN adalah alamat kontak. Foto profil dapat terlihat oleh lawan chat dan anggota grup. Status baru terlihat selama 24 jam bagi kontak yang saling berkirim pesan dan anggota grup yang sama. Orang yang melihat dapat menyimpan salinan. Berakhirnya tampilan tidak menjamin semua salinan langsung terhapus.</p>
           <p><b>Bagaimana dengan pembayaran?</b><br>Produk dan PIN penjual dapat dilihat pengguna terverifikasi. Pemesan dan admin dapat memeriksa struk. Admin juga melihat email pesanan PIN cantik. Tutupi informasi lain yang tidak diperlukan pada struk.</p>
           <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di browser tanpa enkripsi lokal tambahan. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
@@ -267,9 +268,14 @@
 
       <!-- RUANG OBROLAN AKTIF -->
       <div id="chat-room-view" class="hidden absolute inset-0 bg-slate-950 z-30 flex flex-col">
+        <div class="flex items-center justify-between gap-2 px-3 pt-2 bg-slate-900 shrink-0">
+          <button type="button" id="room-back" onclick="closeChatRoom()" aria-label="Kembali ke daftar obrolan" class="inline-flex items-center gap-2 px-4 rounded-xl bg-emerald-400 text-slate-950 font-bold text-sm shrink-0 active:bg-emerald-300" style="min-height:48px">
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Kembali
+          </button>
+          <button id="secure-thread" hidden onclick="threadSettings()" class="min-w-0 py-2 px-1 text-right text-xs font-semibold leading-tight text-emerald-300">Keamanan</button>
+        </div>
         <div class="px-3 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
           <div class="flex items-center space-x-2.5 min-w-0">
-            <button type="button" onclick="closeChatRoom()" class="p-1.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold cursor-pointer">←</button>
             <div id="room-avatar" role="button" onclick="if(currentChat()?.photo)openImageLightbox(currentChat().photo)" class="w-9 h-9 rounded-full bg-emerald-500 text-slate-950 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden">CT</div>
             <div class="min-w-0">
               <div id="room-title" onclick="if(!state.activeIsGroup)renameContact()" class="text-xs font-extrabold text-white truncate">Nama Kontak</div>
@@ -285,7 +291,6 @@
           </div>
         </div>
 
-        <button id="secure-thread" hidden onclick="threadSettings()" class="w-full shrink-0 text-[11px] text-emerald-200 py-2 bg-slate-900">Keamanan</button>
         <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
 
         <div id="product-draft" hidden class="shrink-0 bg-slate-800 p-2 text-xs"><button type="button" class="float-right p-2" onclick="clearProduct()">✕</button><div id="product-card"></div></div>
@@ -827,6 +832,7 @@
       const lookup = () => api.from('pingme_accounts').select('pin,contact_pin').eq('owner_id',user.id).maybeSingle();
       let result = await lookup();
       if (result.error) throw result.error;
+      const firstRegistration=!result.data;
       if (!result.data) {
         const registration = await api.from('pingme_accounts').insert({owner_id:user.id});
         if (registration.error && registration.error.code !== '23505') throw registration.error;
@@ -850,7 +856,7 @@
         }catch(_){throw Error('HistoryUnavailable');}
       }
       if (saved.myPin && saved.myPin !== pin) throw Error('PIN mismatch');
-      account = {pin, number, key, uid:user.id,large:marked,marked};
+      account = {pin, number, key, uid:user.id,large:marked,marked,firstRegistration};
       window.state = {...structuredClone(defaults), ...saved, myPin:pin, activeChatId:null, activeIsGroup:false, replyTo:null};
       seenIds.clear();
       api.auth.onAuthStateChange((event, session) => {
@@ -1083,6 +1089,7 @@
     }
 
     function switchTab(tabName) {
+      if(state.activeChatId&&!byId('chat-room-view').classList.contains('hidden'))closeChatRoom();
       ['chats', 'etalase', 'kanal', 'brankas', 'privasi'].forEach(t => {
         const sec = document.getElementById('tab-' + t);
         if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); }
@@ -1212,7 +1219,7 @@
       if(currentChat())void securityBar(currentChat());
     }
     function showDownload(item){
-      const box=guidePage('Simpan berkas cadangan','Ketuk tombol di bawah. Periksa folder Download di HP. Simpan juga salinannya di tempat aman di luar HP.','Langkah 1 dari 2 · PIN '+myNumber());
+      const box=guidePage('Simpan berkas cadangan','Kunci sudah dibuat. Unduh berkas ini dan simpan di tempat aman di luar HP. Setelah kedua akun selesai menyimpan cadangan, pesan pribadi baru otomatis terenkripsi.','Langkah 1 dari 2 · PIN '+myNumber());
       const d=draftKeys;
       d.url??=URL.createObjectURL(new Blob([d.backup],{type:'application/octet-stream'}));
       const a=document.createElement('a');
@@ -1244,7 +1251,7 @@
         if(!label.firstChild.checked)return;
         try{await P22.restore(d.backup,d.code);}
         catch(_){return showToast('Belum terdaftar. Cek internet dan coba lagi dengan cadangan yang sama.');}
-        clearDraft();await threadSettings(item);
+        clearDraft();completeSetup();await threadSettings(item);
       });
       done.disabled=true;done.id='register-key';
       label.firstChild.onchange=()=>done.disabled=!label.firstChild.checked;
@@ -1264,7 +1271,7 @@
         btn.disabled=true;
         try{
           await P22.restore((await file.text()).trim(),form.querySelector('#key-code').value.trim());
-          clearDraft();form.reset();void restoreUnread().catch(()=>{});
+          clearDraft();completeSetup();form.reset();void restoreUnread().catch(()=>{});
           await threadSettings(item);
         }catch(_){note.textContent='Periksa apakah berkas dan kode berasal dari akun yang sama. Cek juga koneksi.';}
         finally{btn.disabled=false;}
@@ -1280,6 +1287,22 @@
       if(unverified?.length)shopText(more,'Belum diperiksa: '+unverified.join(', '));
       actionButton(more,'Tampilkan QR saya',()=>{finishGuide();return keyQr()});
       actionButton(more,'Pindai QR teman',()=>{finishGuide();if(currentChat())closeChatRoom();switchTab('chats');openAddPinModal();switchAddPinTab('qr')});
+    }
+    function completeSetup(){
+      delete state.needsBackup;byId('finish-protection').hidden=true;saveState();
+    }
+    async function prepareNewAccount(){
+      if(!account.firstRegistration&&!state.needsBackup)return;
+      state.needsBackup=true;saveState();
+      byId('finish-protection').hidden=false;
+      if(!account.firstRegistration)return;
+      if(!byId('add-pin-modal').classList.contains('hidden')){
+        const uid=account.uid;
+        const data=await P22.prepare();
+        if(!draftKeys&&state.needsBackup&&account.uid===uid)draftKeys={...data,uid};
+        return;
+      }
+      await threadSettings(null);
     }
     async function threadSettings(item=currentChat()){
       if(!account)return showAccountLogin();
@@ -1304,8 +1327,9 @@
         const device=await P22.load().catch(()=>null);
         if(!relevant())return;
         if(!device||await P22.fp(device.bundle)!==await P22.fp(key))return guideRestore(item,true);
+        if(state.needsBackup)completeSetup();
         if(!item){
-          const box=guidePage('HP ini sudah siap','Buka obrolan yang ingin dilindungi dan ketuk tombol keamanan di atas pesan.','✓ PIN '+myNumber());
+          const box=guidePage('HP ini sudah siap','Pesan pribadi baru otomatis terenkripsi jika kedua akun sudah siap. Cari tanda 🔒. Untuk grup, admin mengaktifkannya lewat Lindungi obrolan.','✓ PIN '+myNumber());
           primary(box,'Buka daftar obrolan',()=>{finishGuide();switchTab('chats')});
           qrOptions(box);
           actionButton(box,'Coba buka pesan terkunci',async()=>{await restoreUnread();showToast('Pemeriksaan selesai.')});
@@ -1364,11 +1388,11 @@
     async function securityBar(item){
       const btn=byId('secure-thread');btn.hidden=!account||!!(item.id&&!item.shared);
       if(btn.hidden)return;
-      btn.textContent='Keamanan · Memeriksa…';
+      btn.textContent='Memeriksa keamanan…';
       try{
         const r=await P22.status(item);
         if(currentChat()!==item)return;
-        btn.textContent=r.locked?'🔒 Pesan baru terenkripsi · Keamanan':'Lindungi obrolan';
+        btn.textContent=r.locked?'🔒 Pesan baru terenkripsi':!item.shared&&r.keys[state.myPin]?'Belum terenkripsi · Menunggu teman':'Lindungi obrolan';
         if(r.locked)await P22.load();
       }catch(_){if(currentChat()===item)btn.textContent='Ketuk untuk memeriksa keamanan';}
     }
@@ -1925,12 +1949,14 @@
     }
 
     function openChatRoom(id, isGroup) {
+      if(!(isGroup?state.groups.some(g=>g.id===id):state.contacts.some(c=>c.pin===id)))return;
       if(state.activeChatId!==id){cancelVoice();cancelReply();clearProduct();}
       state.activeChatId = id;
       state.activeIsGroup = !!isGroup;
       if(isGroup&&account)void syncPhotos().catch(()=>{});
       const item = isGroup ? state.groups.find(g => g.id === id) : state.contacts.find(c => c.pin === id);
       if (!item) return;
+      rememberRoom();
       if(!isGroup&&account)void refreshPin(item).catch(()=>{});
       if (!isGroup && item.unread > 0) cloudSendRow(item.pin, '__RECEIPT_READ__', false, '');
       item.unread = 0;
@@ -1949,11 +1975,41 @@
       if(!isGroup)void repairMedia(item).catch(()=>fileNote('Lampiran lama belum sinkron. Buka ulang obrolan.'));
     }
 
-    function closeChatRoom() {
-      cancelVoice();cancelReply();clearProduct();
-      state.activeChatId = null;state.activeIsGroup=false;
-      document.getElementById('chat-room-view').classList.add('hidden');
+    // Keep one history entry per open room. Never intercept Back on the dashboard.
+    let returningFromRoom=false;
+    function rememberRoom(){
+      if(returningFromRoom||window.history?.state?.pingmeRoom)return;
+      window.history?.pushState({pingmeRoom:true},'');
     }
+    function leaveRoom(){
+      cancelVoice();cancelReply();clearProduct();
+      state.activeChatId=null;state.activeIsGroup=false;
+      byId('chat-room-view').classList.add('hidden');
+    }
+    function closeChatRoom(){
+      leaveRoom();switchTab('chats');
+      if(window.history?.state?.pingmeRoom&&!returningFromRoom){
+        returningFromRoom=true;window.history.back();
+      }
+    }
+    window.addEventListener('popstate',()=>{
+      if(returningFromRoom){
+        returningFromRoom=false;
+        if(state.activeChatId)rememberRoom();
+        return;
+      }
+      if(!state.activeChatId)return;
+      const overlay=['key-guide','msg-actions','group-manage-modal','photo-review','live-camera-modal','image-viewer-modal'].find(id=>{
+        const el=byId(id);return el&&!el.classList.contains('hidden');
+      });
+      if(overlay){
+        if(overlay==='photo-review')discardPhoto();
+        else if(overlay==='live-camera-modal')closeLiveCameraModal();
+        else closeModal(overlay);
+        rememberRoom();return;
+      }
+      leaveRoom();switchTab('chats');
+    });
 
     let productDraft=null;
     function clearProduct(){productDraft=null;byId('product-draft').hidden=true;byId('product-card').replaceChildren();}
@@ -3437,7 +3493,7 @@
       const inp=byId('ai-prompt-input'),box=byId('ai-chat-box'),q=inp.value.trim();
       if(!q)return;
       const topics=[
-        [/enkripsi|e2ee|kunci pemulihan/i,'Buka obrolan dan ketuk Lindungi obrolan di atas pesan. Ikuti panduan pada kedua HP. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
+        [/enkripsi|e2ee|kunci pemulihan/i,'Setelah kedua akun menyimpan cadangan kunci, pesan pribadi baru otomatis terenkripsi. Untuk grup, admin memilih Lindungi obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
         [/pin cantik/i,'Di Etalase pilih PIN cantik, cek 6 angka dan email akun, lalu unggah struk Rp10.000 selama waktu reservasi.'],
         [/admin.*(iklan|etalase|rekening)|rekening.*admin/i,'Akun admin iklan yang ditunjuk masuk seperti biasa, lalu buka Privasi → Admin Iklan. Cocokkan referensi dengan mutasi bank sebelum menyetujui pesanan.'],
         [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk, harga, lalu tayangkan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
@@ -3647,11 +3703,13 @@
       }
       if(account){
         byId('secure-panel').hidden=false;
+        void prepareNewAccount().catch(()=>showToast('Buka Privasi untuk menyimpan cadangan.'));
         void saveState();
         void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},20000);
         const refresh=()=>refreshGroups();
         window.addEventListener('online',refresh);
-        const wake=()=>{if(!document.hidden)void flushQueue(true);};
+        const wake=()=>{if(!document.hidden){void flushQueue(true);if(currentChat())void securityBar(currentChat());}};
+        setInterval(()=>{const item=currentChat();if(!document.hidden&&item&&!item.id&&!item.secured)void securityBar(item);},20000);
         for(const ev of ['online','pageshow','focus'])window.addEventListener(ev,wake);
         document.addEventListener('visibilitychange',wake);
         void flushQueue(true);setInterval(()=>flushQueue(),4000);
