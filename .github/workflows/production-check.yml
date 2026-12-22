@@ -1,4 +1,4 @@
-name: Verify public PingMe 23.3 Android download
+name: Verify public PingMe 23.4 Android download
 on:
   push:
     branches: [fix/apk-transfer-2305]
@@ -14,9 +14,14 @@ jobs:
           set -eu
           url=https://pingme-app.vercel.app
           curl -fsS "$url/" -o page
-          grep -q 'href="/PingMe-23.0.10.apk"' page
-          curl -fsS -D headers "$url/PingMe-23.0.10.apk" -o app.apk
+          grep -q 'href="/PingMe-23.0.11.apk"' page
+          curl -fsS -D headers "$url/PingMe-23.0.11.apk" -o app.apk
           grep -i '^content-disposition: attachment' headers
           grep -i '^content-type: application/vnd.android.package-archive' headers
-          echo "cfd39f9edea1adcdaf63d7a9db9717fd050dcbfd1e7b0dca95191dabc8f926aa  app.apk" | sha256sum -c -
+          echo "a4ea989aa6e983ed251bf2306c998739555248b83b5cbbfafd51ab584adbfa3e  app.apk" | sha256sum -c -
           echo 'PASS production Android download'
+          grep -q "Q'DD (Q'yuz Digital Developer) 2026" page
+          grep -q 'v23.4' page
+          curl -fsS "$url/pingme.mp3" -o tone.mp3
+          echo "1e90477e4fac416119b1030fdf5d2e2920d623cbcc8a93fc386a56bd0fac9501  tone.mp3" | sha256sum -c -
+          echo "PASS official sound and Q'DD"
