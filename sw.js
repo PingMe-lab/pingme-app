@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pingme-pwa-v2297';
+const CACHE_NAME = 'pingme-pwa-v2298';
 const ASSETS_TO_CACHE=['./','./index.html','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json'];
 self.addEventListener('install', event => {
   event.waitUntil(

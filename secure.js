@@ -112,7 +112,8 @@ async function seal(item,payload,required=false){
   validate(utf.encode(wire).length<=64000,'Pesan terlalu panjang. Kirim lebih singkat.')
   return wire
 }
-async function read(wire,author,room,id){
+async function read(wire,author,room,id,sentTo){
+  if(sentTo)validate(!room&&author===state.myPin&&sentTo!==state.myPin)
   const device=await load()
   const jwe=JSON.parse(wire.slice(4))
   const recipient=jwe.recipients.find(x=>x.header?.kid===state.myPin)
@@ -123,7 +124,7 @@ async function read(wire,author,room,id){
   const pub=await crypto.subtle.importKey('raw',dec(key.sig),alg('ECDSA'),true,['verify'])
   const signed=await compactVerify(decoder.decode(plaintext),pub,{algorithms:['ES256']})
   const msg=unpack(signed.payload)
-  validate(signed.protectedHeader.typ==='pingme22'&&msg.from===author&&msg.to===target(author,room)&&msg.members.includes(state.myPin)&&typeof msg.text==='string')
+  validate(signed.protectedHeader.typ==='pingme22'&&msg.from===author&&msg.to===target(sentTo||author,room)&&(!sentTo||msg.members.includes(sentTo))&&msg.members.includes(state.myPin)&&typeof msg.text==='string')
   if(!room)validate(msg.id===id&&!!id)
   if(room&&msg.edit)validate(msg.edit===id)
   return msg
