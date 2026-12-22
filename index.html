@@ -28,7 +28,7 @@
   <script defer src="/supabase.js"></script>
   <script defer src="/qrcode.js"></script>
   <script defer src="/jsQR.js"></script>
-  <script defer src="/secure.js?v=2298"></script>
+  <script defer src="/secure.js?v=2299"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
@@ -128,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.8</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v22.9.9</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -1409,7 +1409,7 @@
       if(currentChat())void securityBar(currentChat());
     }
     function showDownload(item){
-      const box=guidePage('Simpan berkas cadangan','Kunci sudah dibuat. Unduh berkas ini dan simpan di tempat aman di luar HP. Setelah kedua akun selesai menyimpan cadangan, pesan pribadi baru otomatis terenkripsi.','Langkah 1 dari 2 · PIN '+myNumber());
+      const box=guidePage('Simpan berkas cadangan','Unduh berkas .p22 lalu ketuk Berkas sudah tersimpan. Di langkah berikutnya simpan kode 43 karakter secara terpisah. Anda perlu keduanya saat pindah.','Langkah 1 dari 2 · PIN '+myNumber());
       const d=draftKeys;
       d.url??=URL.createObjectURL(new Blob([d.backup],{type:'application/octet-stream'}));
       const a=document.createElement('a');
@@ -1421,7 +1421,7 @@
         if(byId('file-saved'))return;
         a.className='block text-center text-emerald-300 underline text-sm p-2';
         a.textContent='Unduh ulang jika belum tersimpan';
-        primary(box,'Berkas sudah tersimpan →',()=>{d.downloaded=true;showCode(item)}).id='file-saved';
+        primary(box,'Berkas sudah tersimpan → Lihat kode 43 karakter',()=>{d.downloaded=true;showCode(item)}).id='file-saved';
       };
     }
     function showCode(item){
@@ -1568,8 +1568,8 @@
       const valid=()=>account?.uid===uid&&epoch===guideEpoch&&box.isConnected;
       try{
         if(!await P22.renewable()||!valid()||!byId('guide-body').contains(box))return;
-        const b=primary(box,'Buat kunci baru di Chrome',async()=>{
-          if(!valid()||!confirm('Ganti kunci PIN '+myNumber()+'? Pesan lama bisa tidak terbaca. Kontak lama perlu memindai ulang QR keamanan. Kunci berubah setelah Anda menyimpan berkas dan kode baru.'))return;
+        const b=primary(box,'Buat kunci baru di perangkat ini',async()=>{
+          if(!valid()||!confirm('Ganti kunci PIN '+myNumber()+'? Kunci baru tidak dapat membuka pesan yang dienkripsi dengan kunci lama. Kontak lama perlu memindai ulang QR keamanan. Kunci berubah setelah Anda menyimpan berkas dan kode baru.'))return;
           try{
             const draft=await P22.prepare(true);
             if(!valid())return;
@@ -1579,15 +1579,21 @@
         b.id='renew-key';box.prepend(b);
       }catch{}
     }
-    function guideRestore(item,required){
-      const box=guidePage('Pulihkan chat terenkripsi','Pilih berkas .p22 untuk PIN '+myNumber()+'. Tempel kode 43 karakter yang disimpan terpisah saat mengaktifkan enkripsi. Sandi masuk dan isi berkas tidak bisa menggantikan kode. Jika kode hilang, gunakan browser pertama dan jangan hapus datanya.','Pemulihan di HP ini');
+    function guideRestore(item,required,mismatch=false){
+      const box=guidePage('Pulihkan chat terenkripsi',required?(mismatch?'Kunci di perangkat ini berbeda dari kunci akun.':'Kunci chat tidak ditemukan di aplikasi atau browser ini.')+' Anda sudah masuk. Tanpa kunci yang sesuai, pesan terenkripsi belum bisa dibaca atau dikirim.':'Gunakan cadangan yang Anda simpan saat mengaktifkan enkripsi.','PIN '+myNumber()+' · Pemulihan');
+      primary(box,'Lanjut ke Obrolan',()=>{finishGuide();if(currentChat())closeChatRoom();else switchTab('chats')}).id='skip-restore';
+      if(required){
+        actionButton(box,'Periksa ulang kunci di sini',()=>threadSettings(item));
+        shopText(box,'Tidak punya kode? Jangan hapus data aplikasi atau browser lama. Jika admin sudah memberi izin sekali pakai, masuk ulang lalu buka Privasi → Keamanan obrolan dan pemulihan dalam 30 menit. Kunci baru hanya untuk pesan berikutnya.');
+      }
+      shopText(box,'Untuk membuka pesan lama, pilih .p22 milik PIN '+myNumber()+' dan tempel kode yang ditampilkan saat membuat cadangan. Unduh ulang .p22 tidak menampilkan kode.','text-sm text-slate-300');
       const form=document.createElement('form');
       form.className='space-y-3 text-sm';
       form.innerHTML='<input type="file" id="key-file" required class="w-full text-xs" aria-label="Cadangan kunci"><input type="password" id="key-code" required aria-label="Kode pemulihan" placeholder="Tempel kode 43 karakter" autocomplete="off" class="w-full p-3 rounded-xl bg-slate-950"><div id="key-count" class="text-xs text-slate-300">0 / 43 karakter</div><button id="restore-key" class="w-full rounded-xl p-3 bg-emerald-400 text-slate-950 font-bold">Gunakan cadangan</button><p role="status" class="text-amber-200"></p>';
       box.append(form);
       const field=byId('key-code'),clean=()=>field.value.replace(/\s/g,'');
       field.oninput=()=>{byId('key-count').textContent=clean().length+' / 43 karakter';form.querySelector('p').textContent='';};
-      actionButton(box,'Lanjut ke Obrolan',()=>{finishGuide();if(currentChat())closeChatRoom();else switchTab('chats')});
+
       form.onsubmit=async e=>{
         e.preventDefault();
         const btn=form.querySelector('button'),file=form.querySelector('#key-file').files[0],note=form.querySelector('p');
@@ -1607,7 +1613,7 @@
         }
         finally{btn.disabled=false;}
       };
-      if(required&&!item)void offerRenewal(box);
+      if(required)void offerRenewal(box);
       if(!required)actionButton(box,'Kembali',()=>threadSettings(item));
     }
     function qrOptions(box,unverified){
@@ -1623,6 +1629,13 @@
     function completeSetup(){
       delete state.restoreNeeded;delete state.needsBackup;byId('finish-protection').hidden=true;saveState();
     }
+    async function localChatKey(){
+      try{return await P22.load();}
+      catch(error){
+        if(error.code==='LOCAL_KEY_MISSING')return null;
+        throw error;
+      }
+    }
     async function prepareNewAccount(moved){
       const uid=account.uid,button=byId('finish-protection');
       if(moved)byId('restore-suggestion').hidden=false;
@@ -1637,12 +1650,16 @@
         button.textContent='🔒 Enkripsi belum aktif · Aktifkan sekarang';
         return;
       }
-      const local=await P22.load().catch(()=>null);
+      let local;
+      try{local=await localChatKey();}catch{
+        if(account?.uid===uid)button.textContent='Penyimpanan belum terbaca · Periksa ulang';
+        return;
+      }
       const matches=local&&await P22.fp(local.bundle)===await P22.fp(key);
       if(account?.uid!==uid)return;
       if(matches){completeSetup();if(moved)await restoreUnread();return;}
       delete state.needsBackup;state.restoreNeeded=true;saveState();
-      button.textContent='🔒 Pulihkan kunci untuk chat terenkripsi';
+      button.textContent='🔒 Chat terenkripsi terkunci · Periksa kunci atau pulihkan';
     }
     async function threadSettings(item=currentChat()){
       if(!account)return showAccountLogin();
@@ -1669,9 +1686,21 @@
           actionButton(box,'Saya sudah punya berkas dan kode',()=>guideRestore(item,false));
           return;
         }
-        const device=await P22.load().catch(()=>null);
+        let device;
+        try{device=await localChatKey();}catch{
+          if(!relevant())return;
+          const box=guidePage('Penyimpanan belum terbaca','Kunci belum bisa diperiksa. Jangan hapus data atau mengganti kunci. Tutup tab PingMe lain lalu coba lagi.');
+          primary(box,'Coba lagi',()=>threadSettings(item));
+          actionButton(box,'Tutup',finishGuide);return;
+        }
+        const matches=device&&await P22.fp(device.bundle)===await P22.fp(key);
         if(!relevant())return;
-        if(!device||await P22.fp(device.bundle)!==await P22.fp(key))return guideRestore(item,true);
+        if(!matches){
+          if(draftKeys?.uid===account.uid&&draftKeys.previous&&await P22.renewable()&&relevant())
+            return draftKeys.downloaded?showCode(item):showDownload(item);
+          if(relevant())return guideRestore(item,true,!!device);
+          return;
+        }
         if(state.needsBackup||state.restoreNeeded)completeSetup();
         if(!item){
           const box=guidePage('HP ini sudah siap','Pesan pribadi baru otomatis terenkripsi jika kedua akun sudah siap. Cari tanda 🔒. Untuk grup, admin mengaktifkannya lewat Lindungi obrolan.','✓ PIN '+myNumber());

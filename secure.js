@@ -13,8 +13,11 @@ const validate=(ok,msg='Kunci atau tanda tangan tidak cocok.')=>{if(!ok)throw Er
 let active
 async function load(){
   if(active?.uid===account.uid)return active
-  active=await dbHistory(keyId())
-  validate(active?.uid===account.uid,'Pulihkan kunci di Privasi sebelum membuka pesan.')
+  const uid=account.uid,stored=await dbHistory(keyId())
+  validate(account?.uid===uid)
+  if(stored==null)throw Object.assign(Error('Pulihkan kunci di Privasi sebelum membuka pesan.'),{code:'LOCAL_KEY_MISSING'})
+  validate(stored.uid===uid&&stored.bundle&&stored.ex&&stored.sig)
+  active=stored
   return active
 }
 const renewable=()=>rpcValue('pingme_renew_key','available')
