@@ -128,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.0.9</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.0.10</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -178,11 +178,16 @@
       <section id="tab-kanal" class="hidden flex-1 min-h-0 flex-col overflow-y-auto p-4 space-y-4">
         <div class="flex items-center justify-between">
           <div>
-            <h2 class="text-sm font-extrabold text-white">📡 Kanal Siaran Publik</h2>
-            <p class="text-[11px] text-slate-400">Ikuti informasi resmi & komunitas PIN</p>
+            <h2 class="text-sm font-extrabold text-white">📡 Kanal · Draf lokal</h2>
+            <p class="text-[11px] text-slate-400">Siaran ke pengikut belum aktif</p>
           </div>
-          <button type="button" onclick="openModal('new-channel-modal')" class="bg-emerald-500 text-slate-950 text-[11px] font-extrabold px-3 py-1.5 rounded-xl cursor-pointer">+ Kanal</button>
+          <button type="button" onclick="openModal('new-channel-modal')" class="bg-emerald-500 text-slate-950 text-[11px] font-extrabold px-3 py-1.5 rounded-xl cursor-pointer">+ Draf</button>
         </div>
+        <details class="rounded-2xl bg-slate-900 border border-slate-700 p-3 text-xs text-slate-300">
+          <summary class="font-bold text-emerald-300 cursor-pointer">Apa gunanya Kanal?</summary>
+          <p class="mt-2">Kanal dirancang untuk pengumuman satu arah, misalnya jadwal pertemuan atau info produk. Saat ini + Draf hanya menyimpan nama dan deskripsi di perangkat ini. Belum ada pengikut atau pengiriman publik.</p>
+          <p class="mt-2">Untuk menyiarkan pengumuman sekarang, buat grup, buka Kelola, lalu pilih Hanya admin boleh mengirim. Anggota grup bisa melihat sesama anggota.</p>
+        </details>
         <div id="channel-list" class="space-y-2.5"></div>
 
         <div class="bg-slate-900 border border-indigo-500/30 rounded-2xl p-3.5 space-y-2.5">
@@ -737,13 +742,13 @@
   <div id="new-channel-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-white">📡 Buat Kanal Siaran</h3>
+        <h3 class="text-sm font-extrabold text-white">📡 Buat draf kanal</h3>
         <button type="button" onclick="closeModal('new-channel-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
       <form onsubmit="createChannel(event)" class="space-y-2.5">
         <input id="chan-name" type="text" required placeholder="Nama Kanal *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
         <input id="chan-desc" type="text" placeholder="Topik siaran..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-        <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">Buat Kanal</button>
+        <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">Simpan draf di perangkat ini</button>
       </form>
     </div>
   </div>
@@ -1226,7 +1231,7 @@
       groups: [],
       statuses: [],
       etalase: [],
-      channels: [{ id: 'ch-1', name: 'Info Resmi PingMe', desc: 'Pembaruan fitur & keamanan PIN', subs: 128 }],
+      channels: [],
       bots: [{ keyword: 'halo', reply: 'Halo! Terima kasih telah menghubungi PIN saya.' }],
       vault: [],
       tones: { msg: 'crystal', voice: 'classic', video: 'harmony' },
@@ -2011,12 +2016,13 @@
       if (!myPin || polling || (!account && localStorage.getItem('pingme_verified_mode'))) return;
       polling = true;
       try {
+        const startedAt=Date.now();
         const after = state.inbox?.pin === myPin ? state.inbox.lastId : 0;
         const rows = await inboxRows(myPin, 'id=gt.' + after + '&order=id.asc&limit=50');
         if (myPin !== state.myPin || !Array.isArray(rows)) return;
         document.getElementById('cloud-badge').textContent = account ? 'TERVERIFIKASI' : 'BELUM MASUK';
         syncFailed = false;
-        if (!rows.length) return;
+        if (!rows.length){window.pmInboxAt=startedAt;return;}
         if (rows.some(row => !Number.isSafeInteger(row.id) || row.id <= after)) throw new Error('Invalid message ID');
         let changed = false;
         let notify = false, pingReceived = false;
@@ -2135,6 +2141,7 @@
           }
         }
         state.inbox = { pin: myPin, lastId: rows[rows.length - 1].id };
+        if(rows.length<50)window.pmInboxAt=startedAt;
         saveState();
         if (changed) {
           renderChatList();
@@ -2504,6 +2511,7 @@
       if(!document.querySelector('[id$="-modal"]:not(.hidden),#msg-actions:not(.hidden),#key-guide:not(.hidden)'))closeChatRoom();
     });
     function leaveRoom(){
+      stopChatThumbs();
       roomVersion++;
       saveRoomDraft();
       byId('room-options').open=false;
@@ -2667,6 +2675,92 @@
         if(valid()&&changed){saveState();refreshChatDates();}
       }
     }
+    // Only local, bounded previews. No decrypted thumbnail is written to disk.
+    const chatThumbs=new Map(),thumbJobs=new Map();
+    let thumbObserver,thumbQueue=[],thumbRunning=0;
+    function stopChatThumbs(){
+      thumbObserver?.disconnect();thumbObserver=null;thumbQueue=[];
+    }
+    function thumbSlot(m,idx){
+      const stored=safePath(m.filePath)&&(m.mediaType==='image'||m.mediaType==='file'&&/\.(?:jpe?g|png|webp|gif|avif)$/i.test(m.fileName));
+      const legacy=m.remoteMedia&&Number.isSafeInteger(m.cloudId)&&(/^(?:📷|🖼|foto|gambar)/i.test(m.text)||/\.(?:jpe?g|png|webp|gif|avif)$/i.test(m.fileName));
+      if(!stored&&!legacy)return '';
+      return `<button type="button" data-chat-thumb="${idx}" aria-label="Perbesar foto" class="block rounded-xl overflow-hidden bg-slate-950/30 mb-1 text-xs" style="width:min(55vw,240px);height:160px" onclick="event.stopPropagation();this.nextElementSibling?.click()">Memuat foto…</button>`;
+    }
+    async function makeChatThumb(m){
+      let blob;
+      if(safePath(m.filePath)){
+        const {data,error}=await client().storage.from(fileBucket).download(m.filePath);
+        if(error||!data)throw Error();
+        blob=m.cryptoFile?await P22.reveal(data,m.filePath,m.cryptoFile):data;
+      }else{
+        const [row]=await inboxRows(state.myPin,'id=eq.'+m.cloudId+'&select=extra_html&limit=1');
+        const url=row?.extra_html?.match(/(?:src|href)="(data:image\/(?:jpeg|png|gif|webp|avif);base64,[a-z0-9+/=]+)"/i)?.[1];
+        if(!url)throw Error();
+        blob=await (await fetch(url)).blob();
+      }
+      if(!/^image\/(?:jpeg|png|webp|gif|avif)$/i.test(blob.type))throw Error();
+      const img=new Image(),url=URL.createObjectURL(blob);
+      try{
+        img.src=url;await img.decode();
+        const canvas=document.createElement('canvas'),scale=Math.min(1,420/Math.max(img.naturalWidth,img.naturalHeight));
+        canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+        canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+        canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+        return canvas.toDataURL('image/jpeg',.78);
+      }finally{URL.revokeObjectURL(url);}
+    }
+    async function showChatThumb({node,item,m}){
+      const pin=state.myPin,path=m.filePath||m.cloudId;
+      const key=JSON.stringify([pin,item.id||item.pin,path,m.cryptoFile?.tag]);
+      const live=()=>node.isConnected&&pin===state.myPin&&currentChat()===item&&item.messages[Number(node.dataset.chatThumb)]===m;
+      if(!live())return;
+      try{
+        if(!chatThumbs.has(key)){
+          if(!thumbJobs.has(key))thumbJobs.set(key,makeChatThumb(m).finally(()=>thumbJobs.delete(key)));
+          const url=await thumbJobs.get(key);
+          if(!live())return;
+          chatThumbs.set(key,url);
+          if(chatThumbs.size>48)chatThumbs.delete(chatThumbs.keys().next().value);
+        }
+        const image=new Image();image.alt='Pratinjau foto';image.className='w-full h-full object-contain';
+        image.src=chatThumbs.get(key);node.replaceChildren(image);
+        node.onclick=async e=>{
+          e.stopPropagation();
+          const button=node.nextElementSibling;
+          if(!button||button.disabled)return;
+          node.dataset.opening='1';
+          if(m.filePath)await openStored(button,m.filePath,'image');
+          else await loadAttachment(button,m.cloudId);
+          const src=node.nextElementSibling?.querySelector('img')?.src;
+          if(src&&live())openImageLightbox(src);
+          delete node.dataset.opening;if(src)node.remove();
+        };
+      }catch{if(live())node.remove();}
+    }
+    function pumpChatThumbs(){
+      while(thumbRunning<2&&thumbQueue.length){
+        const task=thumbQueue.shift();
+        thumbRunning++;
+        void showChatThumb(task).finally(()=>{thumbRunning--;pumpChatThumbs();});
+      }
+    }
+    function observeChatThumbs(box,item){
+      stopChatThumbs();
+      const nodes=box.querySelectorAll?.('[data-chat-thumb]');
+      if(!nodes?.length)return;
+      if(typeof IntersectionObserver==='undefined'){nodes.forEach(n=>n.remove());return;}
+      thumbObserver=new IntersectionObserver((entries,observer)=>{
+        if(observer!==thumbObserver)return;
+        for(const e of entries){
+          const node=e.target;
+          thumbQueue=thumbQueue.filter(t=>t.node!==node);
+          if(e.isIntersecting&&node.isConnected)thumbQueue.push({node,item,m:item.messages[Number(node.dataset.chatThumb)]});
+        }
+        pumpChatThumbs();
+      },{root:box,rootMargin:'320px 0px'});
+      nodes.forEach(node=>thumbObserver.observe(node));
+    }
     function renderMessages() {
       const box = document.getElementById('chat-messages');
       const item = state.activeIsGroup
@@ -2695,6 +2789,7 @@
             ${m.mediaUrl && m.mediaType === 'video' ? `<video src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="rounded-xl max-h-48 mb-1"></video>` : ''}
             ${m.mediaUrl && m.mediaType === 'audio' ? `<audio src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="w-48 h-8 mb-1"></audio>` : ''}
             ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${m.mediaUrl}" download="${escapeText(m.fileName || 'dokumen')}" onclick="event.stopPropagation()" class="block underline font-bold mb-1">📄 Unduh ${escapeText(m.fileName || 'Dokumen')}</a>` : ''}
+            ${thumbSlot(m,idx)}
             ${safePath(m.filePath) && ['file','image','video','audio'].includes(m.mediaType) ? `<button type="button" class="block underline font-bold py-2" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();openStored(this,'${m.filePath}','${m.mediaType}')">${m.mediaType==='file'?'Unduh berkas':m.mediaType==='video'?'Buka video':m.mediaType==='audio'?'Putar suara':'Buka foto'}</button>` : ''}
             ${m.remoteMedia && Number.isSafeInteger(m.cloudId) ? `<button type="button" class="text-emerald-300 underline" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();loadAttachment(this,${m.cloudId})">Buka lampiran</button>` : ''}
             ${m.numberOrder?'<button type="button" class="block text-emerald-300 font-bold underline py-2">Buka pesanan PIN →</button>':''}
@@ -2705,6 +2800,7 @@
         </div>
       `;}).join('');
       box.scrollTop = box.scrollHeight;
+      observeChatThumbs(box,item);
     }
 
     async function sendTextMessage(e, isPing = false, forwarded) {
@@ -2914,7 +3010,9 @@
             try{await navigator.share({files});}catch(e){if(e.name!=='AbortError')fileNote('Pilih Unduh atau buka di Chrome.');}
           });
         }
+        const thumb=button.previousElementSibling;
         button.replaceWith(wrap);
+        if(thumb?.hasAttribute('data-chat-thumb')&&!thumb.dataset.opening)thumb.remove();
         if(kind==='file'&&!/Android|iPhone|iPad/i.test(navigator.userAgent))link.click();
         if(/Android|iPhone|iPad/i.test(navigator.userAgent)){
           const url=path&&!info?await client().storage.from(fileBucket).createSignedUrl(path,90,{download:name}).catch(()=>({})):{};
@@ -4612,6 +4710,7 @@
     function syncRooms(){
       if(!account)return;
       roomsQueue=roomsQueue.catch(()=>{}).then(async()=>{
+        const startedAt=Date.now();
         const known=state.groups.filter(g=>g.shared);
         const changes=await chatOp('sync',Object.fromEntries(known.map(g=>[g.id,g.rev])));
         if(!Array.isArray(changes))throw Error('Sync unavailable');
@@ -4646,6 +4745,7 @@
             else {g.messages.push(msg);if(!opened&&!msg.mine)g.unread++;}
           }
         }
+        window.pmRoomsAt=startedAt;
         if(call?.room&&!groupValid(state.groups.find(g=>g.id===call.room),call.host,call.pins)){
           finishCall(call,'Keanggotaan atau izin grup berubah.',true);
         }
@@ -4874,10 +4974,10 @@
     }
     function createChannel(e) {
       e.preventDefault();
-      state.channels.unshift({ id: 'ch-' + Date.now(), name: document.getElementById('chan-name').value.trim(), desc: document.getElementById('chan-desc').value.trim(), subs: 1 });
+      state.channels.unshift({ id: 'ch-' + Date.now(), name: document.getElementById('chan-name').value.trim(), desc: document.getElementById('chan-desc').value.trim() });
       saveState();
       renderChannels();
-      closeModal('new-channel-modal');
+      closeModal('new-channel-modal');e.target.reset();showToast('Draf tersimpan di perangkat ini. Belum disiarkan.');
     }
 
     function toggleBot(el){
@@ -5039,7 +5139,7 @@
         [/voice note|pesan suara|rekam|kamera|kirim video/i,'Gunakan mikrofon di sebelah kolom pesan untuk pesan suara. Untuk foto atau video tekan + dan pilih sumber media. Izinkan kamera dan mikrofon sesuai kebutuhan.'],
         [/panggil|telepon|telpon|call|vc\b/i,'Buka percakapan dan tekan 📞 untuk suara atau 📹 untuk video. Izinkan mikrofon dan kamera. Riwayat panggilan ada di Obrolan.'],
         [/konfirmasi|verifikasi email|email.*tidak|email.*belum/i,'Periksa Kotak Masuk dan Spam untuk email terbaru. Jika belum ada, gunakan Kirim ulang konfirmasi setelah jeda. Jika masih gagal pilih Hubungi Admin PingMe dari bantuan di halaman masuk.'],
-        [/kanal/i,'Buka Kanal melalui menu bawah. Di sana Anda juga dapat menyiapkan balasan otomatis lewat + Bot.'],
+        [/kanal/i,'Kanal untuk pengumuman satu arah masih berupa draf lokal. Gunakan grup → Kelola → Hanya admin boleh mengirim untuk pengumuman sekarang. + Bot mengatur balasan pribadi otomatis.'],
         [/kembali|keluar.*(room|chat|obrolan)/i,'Gunakan tombol atau gestur Kembali HP. Di laptop tekan Esc. Anda juga dapat memilih Daftar obrolan melalui menu ⋮.'],
         [/enkripsi|e2ee|kunci pemulihan/i,'Setelah kedua akun menyimpan cadangan kunci, pesan pribadi baru otomatis terenkripsi. Untuk grup, admin memilih Lindungi obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
         [/pin cantik/i,'Di Etalase pilih PIN cantik, cek 6 angka dan email akun, lalu unggah struk Rp10.000 selama waktu reservasi.'],
@@ -5201,7 +5301,7 @@
     }
 
     function renderChannels() {
-      document.getElementById('channel-list').innerHTML = state.channels.map(c => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between"><div><div class="text-xs font-extrabold text-white">${escapeText(c.name)}</div><div class="text-[11px] text-slate-400">${escapeText(c.desc)}</div></div><span class="text-[10px] font-bold text-emerald-400">${c.subs} Pengikut</span></div>`).join('');
+      document.getElementById('channel-list').innerHTML = state.channels.filter(c=>c.id!=='ch-1').map(c => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between"><div><div class="text-xs font-extrabold text-white">${escapeText(c.name)}</div><div class="text-[11px] text-slate-400">${escapeText(c.desc)}</div></div><span class="text-[10px] font-bold text-emerald-400">Draf lokal</span></div>`).join('');
     }
 
     function renderBots() {
@@ -5371,12 +5471,13 @@
           });
           let checked=0;
           const checkUpdate=async()=>{
-            if(document.hidden||!navigator.onLine||Date.now()-checked<300000)return;
+            if(document.hidden||!navigator.onLine||Date.now()-checked<60000)return;
             checked=Date.now();
             try{const reg=await sw.getRegistration();await reg?.update()}catch{}
           };
           document.addEventListener('visibilitychange',checkUpdate);
           window.addEventListener('online',checkUpdate);
+          setInterval(checkUpdate,60000);
         }
         if('serviceWorker' in navigator)badgeToWorker({type:'PM_ACTION'});
         void requestNotifPerm(false);
