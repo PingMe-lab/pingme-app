@@ -1127,7 +1127,8 @@ async function main(){
     targetPage.once('dialog',d=>d.accept())
     await targetPage.locator('#source-approve').click()
     await targetPage.waitForFunction(()=>byId('source-status')?.textContent.includes('Disetujui'),null,{timeout:8000})
-    await secondTarget.locator('#pair-finish').click()
+    // Automatic collection after returning to the app, with no additional tap.
+    await secondTarget.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
     await secondTarget.waitForFunction(()=>typeof account!=='undefined'&&account&&state.vault.some(x=>x.title==='transfer-test'),null,{timeout:12000})
     assert.equal(await secondTarget.evaluate(async()=>P22.fp((await P22.load()).bundle)),beforeMove)
     console.log('PASS modern pairing preserves original keys without a backup file')

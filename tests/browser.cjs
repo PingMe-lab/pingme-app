@@ -168,9 +168,12 @@ async function main(){
     console.log('PASS PING vibrates only on recipient')
     for (const mode of ['voice','video']){
       await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
+      await B.locator('#incoming-call-banner button').first().waitFor()
+      assert(await B.evaluate(()=>!!call.network&&!call.stream))
+      const answered=Date.now()
       await B.locator('#incoming-call-banner button').first().click()
       await Promise.all([media(A,mode),media(B,mode)])
-      console.log('PASS two-way '+mode+' inbound RTP')
+      console.log('PASS two-way '+mode+' inbound RTP ms',Date.now()-answered)
       await B.locator('#call-modal [onclick="rejectOrEndCall()"]').click()
       for(const p of [A,B]) await p.waitForFunction(()=>testPeers.at(-1).connectionState==='closed')
     }
