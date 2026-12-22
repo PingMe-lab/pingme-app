@@ -42,6 +42,7 @@ jobs:
           sleep 6
           adb shell input keyevent 82
           adb install -g android/PingMe-23-test.apk
+          adb shell appops set id.pingme.app USE_FULL_SCREEN_INTENT allow
           adb shell am start -W -n id.pingme.app/.Main
           sleep 3
           adb shell uiautomator dump /sdcard/ui.xml
@@ -62,6 +63,11 @@ jobs:
           adb logcat -d -s AndroidRuntime:E PingMe:I
           adb logcat -d -s PingMe:I | grep "Playback=true screenOff=true"
           adb shell dumpsys notification | grep -E 'NotificationRecord.*pkg=id.pingme.app .*id=210 '
+          adb logcat -d -s PingMe:I | grep "Incoming controls shown"
+          adb shell uiautomator dump /sdcard/call.xml
+          adb pull /sdcard/call.xml /tmp/call.xml
+          grep -q 'text="Angkat"' /tmp/call.xml
+          grep -q 'text="Tolak"' /tmp/call.xml
           sleep 25
           if adb shell dumpsys notification | grep -E 'NotificationRecord.*pkg=id.pingme.app .*id=210 '; then exit 1; fi
           echo 'PASS locked screen and timeout'

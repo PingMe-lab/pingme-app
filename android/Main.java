@@ -20,16 +20,61 @@ public class Main extends Activity {
    Intent i=new Intent(c,Answer.class).setAction(act).setData(Uri.parse("pingme-test://internal/"+id));
    return PendingIntent.getActivity(c,0,i,FLAGS);
  }
+ static boolean full(Context c){return Build.VERSION.SDK_INT<34||nm(c).canUseFullScreenIntent();}
+ public static class Incoming extends Activity {
+   Handler handler=new Handler(Looper.getMainLooper());
+   String id;
+   boolean active(){
+     if("demo".equals(id))return Demo.running!=null&&Demo.running.started;
+     return instance!=null&&id!=null&&id.equals(instance.last)&&!id.isEmpty();
+   }
+   void check(){
+     if(!active()){finish();return;}
+     handler.postDelayed(this::check,350);
+   }
+   protected void onDestroy(){handler.removeCallbacksAndMessages(null);super.onDestroy();}
+   protected void onCreate(Bundle state){
+     super.onCreate(state);
+     id=getIntent().getStringExtra("id");
+     if(!active()){finish();return;}
+     setShowWhenLocked(true);setTurnScreenOn(true);
+     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_SECURE);
+     LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);
+     col.setGravity(Gravity.CENTER);col.setBackgroundColor(0xff081524);
+     int d=(int)(getResources().getDisplayMetrics().density*24);
+     col.setPadding(d,d,d,d);
+     ImageView icon=new ImageView(this);icon.setImageResource(getApplicationInfo().icon);col.addView(icon,d*3,d*3);
+     TextView t=new TextView(this);t.setText("PingMe");t.setTextSize(30);t.setTextColor(Color.WHITE);t.setPadding(0,d,0,d/2);col.addView(t);
+     TextView title=new TextView(this);title.setText(id.equals("demo")?"Simulasi panggilan":"Panggilan masuk");
+     title.setTextSize(20);title.setTextColor(0xffa9c6dd);title.setPadding(0,0,0,d*2);col.addView(title);
+     LinearLayout row=new LinearLayout(this);col.addView(row,-1,d*3);
+     for(String act:new String[]{"no","yes"}){
+       boolean accept=act.equals("yes");
+       Button b=new Button(this);b.setText(accept?"Angkat":"Tolak");b.setAllCaps(false);b.setTextSize(19);b.setTextColor(Color.WHITE);
+       b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accept?0xff047856:0xffbc2149));
+       b.setOnClickListener(v->{
+         if(active())startActivity(new Intent(this,Answer.class).setAction(act).setData(Uri.parse("pingme-test://internal/"+id)));
+         finish();
+       });
+       row.addView(b,new LinearLayout.LayoutParams(0,-1,1));
+     }
+     setContentView(col);check();handler.postDelayed(this::finish,35000);
+     android.util.Log.i("PingMe","Incoming controls shown");
+   }
+ }
  static boolean ring(Context c,String id,boolean video){
    NotificationManager n=nm(c);
    if(!n.areNotificationsEnabled()||n.getNotificationChannel(CH).getImportance()==0)return false;
    boolean demo=id.equals("demo");
    String title=demo?"PingMe · Simulasi panggilan":video?"PingMe · Panggilan video":"PingMe · Panggilan suara";
    PendingIntent yes=button(c,id,"yes"),no=button(c,id,"no");
+   PendingIntent screen=PendingIntent.getActivity(c,0,new Intent(c,Incoming.class).putExtra("id",id)
+     .setData(Uri.parse("pingme-test://screen/"+id)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),FLAGS);
    Notification.Builder b=new Notification.Builder(c,demo?"localTest":CH).setSmallIcon(android.R.drawable.sym_action_call)
     .setPriority(Notification.PRIORITY_MAX).setCategory(Notification.CATEGORY_CALL).setContentTitle(title).setTimeoutAfter(35000)
-    .setContentText(demo?"Tes lokal tanpa akun":"Panggilan masuk").setVisibility(Notification.VISIBILITY_PRIVATE)
-    .setContentIntent(PendingIntent.getActivity(c,0,new Intent(c,Main.class),FLAGS));
+    .setContentText(demo?"Tes lokal tanpa akun":"Panggilan masuk").setVisibility(Notification.VISIBILITY_PUBLIC)
+    .setContentIntent(screen);
+   if(full(c))b.setFullScreenIntent(screen,true);
    b.addAction(android.R.drawable.ic_menu_close_clear_cancel,"Tolak",no).addAction(android.R.drawable.sym_action_call,"Angkat",yes);
    if(!demo)b.addAction(0,"Sibuk",button(c,id,"busy"));
    try{
@@ -46,7 +91,13 @@ public class Main extends Activity {
  public static class Wake extends BroadcastReceiver {
    public void onReceive(Context c,Intent i){
      Demo d=Demo.running;
-     if(d!=null&&d.end==i.getLongExtra("deadline",-1))d.step();
+     long deadline=i.getLongExtra("deadline",-1);
+     if(d!=null&&d.end==deadline)d.step();
+     else if(d==null&&deadline>0&&c.getSharedPreferences("tone",0).getLong("due",0)==deadline
+       &&Math.abs(SystemClock.elapsedRealtime()-deadline)<5000){
+       try{c.startForegroundService(new Intent(c,Demo.class).putExtra("restore",deadline));}
+       catch(RuntimeException e){status(c,"Tes dibatasi Android. Buka Info aplikasi → Baterai.");}
+     }
    }
  }
  public static class Demo extends Service {
@@ -77,7 +128,8 @@ public class Main extends Activity {
        NotificationChannel ch=new NotificationChannel("timer","Hitung mundur",NotificationManager.IMPORTANCE_LOW);
        ch.setSound(null,null);nm(this).createNotificationChannel(ch);
        long duration=15000;
-       end=SystemClock.elapsedRealtime()+duration;
+       end=i.getLongExtra("restore",SystemClock.elapsedRealtime()+duration);
+       getSharedPreferences("tone",0).edit().putLong("due",end).apply();
        Notification.Builder b=new Notification.Builder(this,"timer").setSmallIcon(android.R.drawable.sym_action_call)
         .setContentTitle("Tes dering PingMe").setContentText("Simulasi lokal · layar boleh dikunci")
         .setWhen(System.currentTimeMillis()+duration).setUsesChronometer(true).setChronometerCountDown(true)
@@ -103,7 +155,7 @@ public class Main extends Activity {
          .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.length*2).build();
        if(tone.write(pcm,0,pcm.length)!=pcm.length||tone.setLoopPoints(0,pcm.length,-1)!=AudioTrack.SUCCESS)throw new IllegalStateException();
        running=this;
-       if(exact(this))try{
+       if(!i.hasExtra("restore")&&exact(this))try{
          alarm=PendingIntent.getBroadcast(this,23,new Intent(this,Wake.class).putExtra("deadline",end),FLAGS);
          getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,end,alarm);
        }catch(SecurityException ignored){}
@@ -120,20 +172,21 @@ public class Main extends Activity {
      started=true;
      if(left < -5000){status(this,"Tes tertunda "+(-left/1000)+" detik. Periksa izin alarm dan baterai.");stopSelf();return;}
      if(!audible()){status(this,"Periksa volume dering dan mode Jangan Ganggu.");stopSelf();return;}
+     boolean asleep=!getSystemService(PowerManager.class).isInteractive();
      if(!ring(this,"demo",false)){status(this,"Notifikasi gagal. Buka Setelan dering.");stopSelf();return;}
      try{tone.play();}catch(RuntimeException e){status(this,"Nada gagal diputar. Pilih nada lain.");stopSelf();return;}
-     boolean asleep=!getSystemService(PowerManager.class).isInteractive();
      String report="Mulai pada detik "+(15-left/1000)+" · layar "+(asleep?"mati":"menyala");
      status(this,report);
      h.postDelayed(()->{
        boolean playing=tone!=null&&tone.getPlayState()==AudioTrack.PLAYSTATE_PLAYING&&tone.getPlaybackHeadPosition()>0;
        android.util.Log.i("PingMe","Playback="+playing+" screenOff="+asleep+" delayMs="+(-left));
+       if(playing)status(this,report+" · Audio berjalan");
        if(!playing){status(this,"Pemutar gagal. Periksa pengaturan suara HP.");stopSelf();}
      },700);
      h.postDelayed(()->{status(this,report+" · Tes selesai.");stopSelf();},25000+left);
    }
    public void onDestroy(){
-     clean();nm(this).cancel(TEST);
+     getSharedPreferences("tone",0).edit().remove("due").apply();clean();nm(this).cancel(TEST);
      if(lock!=null&&lock.isHeld())lock.release();
      stopForeground(true);super.onDestroy();
    }
@@ -173,7 +226,7 @@ public class Main extends Activity {
    ScrollView scroll=new ScrollView(this);frame.addView(scroll);
    LinearLayout col=new LinearLayout(this);scroll.addView(col);col.setOrientation(LinearLayout.VERTICAL);col.setPadding(dp(24),dp(46),dp(24),dp(24));
    ImageView icon=new ImageView(this);icon.setImageResource(getApplicationInfo().icon);col.addView(icon,dp(72),dp(72));
-   label(col,"PingMe   ·   23.0.2",26,0xff43e3b0);
+   label(col,"PingMe   ·   23.0.3",26,0xff43e3b0);
    add(col,"Buka PingMe",v->{
      if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},3);
      open(frame);
@@ -189,6 +242,13 @@ public class Main extends Activity {
      try{startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",Uri.parse("package:"+getPackageName())));}
      catch(RuntimeException e){note.setText("Periksa Setelan HP → Akses khusus → Alarm dan pengingat.");}
    });
+   if(Build.VERSION.SDK_INT>=34)add(col,"Izin layar penuh",v->{
+     if(full(this)){note.setText("Layar penuh sudah diizinkan.");return;}
+     try{startActivity(new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT",Uri.parse("package:"+getPackageName())));}
+     catch(RuntimeException e){note.setText("Buka Setelan HP → Akses khusus → Notifikasi layar penuh.");}
+   });
+   add(col,"Info aplikasi",v->startActivity(new Intent("android.settings.APPLICATION_DETAILS_SETTINGS",Uri.parse("package:"+getPackageName()))));
+   info=label(col,"",15,0xffbed0e1);
    add(col,"Setelan dering",v->startActivity(new Intent("android.settings.CHANNEL_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()).putExtra("android.provider.extra.CHANNEL_ID",CH)));
    onNewIntent(getIntent());
  }
@@ -310,7 +370,13 @@ public class Main extends Activity {
      });
    }
  };
- protected void onResume(){super.onResume();visible=true;}
+ TextView info;
+ protected void onResume(){
+   super.onResume();visible=true;
+   if(info!=null)info.setText("Layar penuh "+(full(this)?"aktif":"belum diizinkan")+" · Alarm "+(exact(this)?"aktif":"belum diizinkan")+" · Hemat daya "+(getSystemService(PowerManager.class).isPowerSaveMode()?"aktif":"nonaktif"));
+   if(Demo.running==null&&getSharedPreferences("tone",0).getLong("due",0)>0)
+     note.setText("Tes terputus. Periksa Info aplikasi → Baterai dan izin alarm.");
+ }
  protected void onPause(){visible=false;super.onPause();}
  public void onBackPressed(){if(web!=null&&web.isShown()){if(web.canGoBack())web.goBack();else web.setVisibility(View.GONE);}else super.onBackPressed();}
  protected void onDestroy(){timer.removeCallbacksAndMessages(null);if(tone!=null)tone.release();if(instance==this)instance=null;if(web!=null)web.destroy();super.onDestroy();}
