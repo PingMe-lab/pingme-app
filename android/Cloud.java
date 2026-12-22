@@ -61,11 +61,24 @@ public class Cloud extends FirebaseMessagingService {
    if(!resumeNotification(c,id))return false;
    end(c,id);return true;
  }
- void notice(String label){
+ static final int MISSED=301, MESSAGES=302, CHECK=303;
+ static void reconcile(Context c,boolean messagesRead,boolean callsRead,long inboxAt,long roomsAt){
+   NotificationManager manager=Main.nm(c);
+   for(android.service.notification.StatusBarNotification n:manager.getActiveNotifications()){
+     int id=n.getId();
+     if(id==CHECK){manager.cancel(CHECK);continue;}
+     if(id!=MISSED&&id!=MESSAGES)continue;
+     String kind=n.getNotification().extras.getString("pm_kind","");
+     long synced="message".equals(kind)||id==MISSED?inboxAt:"group".equals(kind)?roomsAt:Math.min(inboxAt,roomsAt);
+     if(synced>=n.getPostTime()&&(id==MISSED?callsRead:messagesRead))manager.cancel(id);
+   }
+ }
+ void notice(String label,String kind){
    NotificationManager nm=Main.nm(this);
    if(!nm.areNotificationsEnabled())return;
    nm.createNotificationChannel(new NotificationChannel("updates","Pesan dan riwayat",NotificationManager.IMPORTANCE_DEFAULT));
-   nm.notify(label.startsWith("Panggilan")?301:302,new Notification.Builder(this,"updates")
+   Bundle detail=new Bundle();detail.putString("pm_kind",kind);
+   nm.notify("missed".equals(kind)?MISSED:"test".equals(kind)?CHECK:MESSAGES,new Notification.Builder(this,"updates").addExtras(detail)
      .setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("PingMe").setContentText(label)
      .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true)
      .setContentIntent(PendingIntent.getActivity(this,33,new Intent(this,Main.class).setAction("open"),Main.FLAGS)).build());
@@ -76,13 +89,13 @@ public class Cloud extends FirebaseMessagingService {
    if(binding.isEmpty()||!binding.equals(data.get("binding")))return;
    String kind=data.get("kind");
    if("message".equals(kind)||"group".equals(kind)||"test".equals(kind)){
-     notice("test".equals(kind)?"Tes notifikasi berhasil":"Pesan baru");return;
+     notice("test".equals(kind)?"Tes notifikasi berhasil":"Pesan baru",kind);return;
    }
    if(id==null||!id.matches("[a-f0-9-]{36}"))return;
    if("missed".equals(data.get("kind"))){
      end(this,id);
      getSharedPreferences("cloud",0).edit().putString("ended",id).apply();
-     notice("Panggilan tak terjawab");return;
+     notice("Panggilan tak terjawab",kind);return;
    }
    long age=System.currentTimeMillis()-message.getSentTime();
    if("ring".equals(kind))begin(this,id,"1".equals(data.get("video")),age,data.get("caller"));

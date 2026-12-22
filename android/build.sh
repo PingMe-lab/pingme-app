@@ -29,6 +29,26 @@ assert s.count(marker)==1
 s=s.replace(marker,marker+"""
          if(getIntent().hasExtra("ring_fixture")&&!fixtureStarted){
            fixtureStarted=true;
+           NotificationManager manager=nm(Main.this);
+           manager.createNotificationChannel(new NotificationChannel("updates","Test",NotificationManager.IMPORTANCE_DEFAULT));
+           for(int id:new int[]{301,302})manager.notify(id,new Notification.Builder(Main.this,"updates").setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("Test").build());
+           timer.postDelayed(()->{
+             Cloud.reconcile(Main.this,false,true,Long.MAX_VALUE,Long.MAX_VALUE);
+             timer.postDelayed(()->{
+               boolean found=false;
+               for(android.service.notification.StatusBarNotification n:manager.getActiveNotifications()){
+                 if(n.getId()==301)throw new AssertionError("Stale missed badge");
+                 if(n.getId()==302)found=true;
+               }
+               if(!found)throw new AssertionError("Unread message lost");
+               Cloud.reconcile(Main.this,true,true,Long.MAX_VALUE,Long.MAX_VALUE);
+               timer.postDelayed(()->{
+                 for(android.service.notification.StatusBarNotification n:manager.getActiveNotifications())
+                   if(n.getId()==302)throw new AssertionError("Stale message badge");
+                 android.util.Log.i("PingMe","PASS Android badge reconciliation");
+               },750);
+             },750);
+           },750);
            boolean video=getIntent().getBooleanExtra("ring_fixture",false);
            timer.postDelayed(()->{
              getSharedPreferences("caller_names",0).edit().putString("123456","Kontak Uji").apply();

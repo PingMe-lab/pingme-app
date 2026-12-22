@@ -247,6 +247,15 @@ public class Main extends Activity {
  static long pendingUntil;
  String bound="",sentToken="";
  long nextBind,nextNames;
+ void syncReadState(String uid){
+   web.evaluateJavascript("(()=>{if(document.hidden||account?.uid!=="+uid+"||!window.pmInboxAt)return null;return [![...state.contacts,...state.groups].some(x=>x.unread>0),!(state.callRecords||[]).some(x=>x.unread),window.pmInboxAt,window.pmRoomsAt||0]})()",value->{
+     if(!visible||!ok()||!uid.equals(bound)||value==null)return;
+     try{
+       JSONArray a=new JSONArray(value);
+       Cloud.reconcile(this,a.getBoolean(0),a.getBoolean(1),a.getLong(2),a.getLong(3));
+     }catch(JSONException|RuntimeException ignored){}
+   });
+ }
  void refreshNames(String uid){
    if(SystemClock.elapsedRealtime()<nextNames)return;
    nextNames=SystemClock.elapsedRealtime()+30000;
@@ -280,6 +289,7 @@ public class Main extends Activity {
        getSharedPreferences("cloud",0).edit().remove("binding").apply();
      }
      refreshNames(raw);
+     if(visible&&web.isShown())syncReadState(raw);
      if(token.isEmpty()||sentToken.equals(token))return;
      String tag=UUID.randomUUID().toString();
      web.evaluateJavascript("(()=>{if(account?.uid!=="+raw+")return;window.pmRegistered='';pushApi({op:'subscribe',sub:{android:"+JSONObject.quote(token)+",binding:'"+tag+"'}}).then(r=>{if(r.ok&&account?.uid==="+raw+")window.pmRegistered='"+tag+"'}).catch(()=>{})})()",null);

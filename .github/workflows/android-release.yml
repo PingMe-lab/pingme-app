@@ -147,6 +147,7 @@ jobs:
             adb shell input keyevent 223
             sleep 11
             adb logcat -d -s AndroidRuntime:E PingMe:I
+            adb logcat -d -s PingMe:I | grep "PASS Android badge reconciliation"
             adb logcat -d -s PingMe:I | grep "PASS incoming native call style video=$mode"
             adb shell uiautomator dump /sdcard/live.xml
             adb pull /sdcard/live.xml /tmp/live.xml
