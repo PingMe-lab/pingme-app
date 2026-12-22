@@ -31,12 +31,12 @@ s=s.replace(marker,marker+"""
            fixtureStarted=true;
            boolean video=getIntent().getBooleanExtra("ring_fixture",false);
            timer.postDelayed(()->{
-             String id=UUID.randomUUID().toString();
+             String testId=UUID.randomUUID().toString();
              if(getSystemService(PowerManager.class).isInteractive())throw new AssertionError("Screen was not locked");
-             if(!Cloud.begin(this,id,video,0)||!Cloud.begin(this,id,video,0))throw new AssertionError("Ring failed");
-             Cloud.end(this,UUID.randomUUID().toString());
+             if(!Cloud.begin(Main.this,testId,video,0)||!Cloud.begin(Main.this,testId,video,0))throw new AssertionError("Ring failed");
+             Cloud.end(Main.this,UUID.randomUUID().toString());
              timer.postDelayed(()->{
-               for(android.service.notification.StatusBarNotification n:nm(this).getActiveNotifications()){
+               for(android.service.notification.StatusBarNotification n:nm(Main.this).getActiveNotifications()){
                  if(n.getId()!=LIVE)continue;
                  Notification msg=n.getNotification();
                  if(msg.fullScreenIntent!=null&&msg.actions.length>=2&&Notification.CallStyle.class.getName().equals(msg.extras.getString(Notification.EXTRA_TEMPLATE)))
