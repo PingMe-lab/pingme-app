@@ -49,8 +49,23 @@ jobs:
           adb install -g android/PingMe-23-test.apk
           adb shell appops set id.pingme.app SCHEDULE_EXACT_ALARM allow
           adb shell appops set id.pingme.app USE_FULL_SCREEN_INTENT allow
-          adb shell am start -W -n id.pingme.app/.Main
-          sleep 3
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n id.pingme.app/.Main
+          sleep 4
+          adb shell uiautomator dump /sdcard/start.xml
+          adb pull /sdcard/start.xml /tmp/start.xml
+          grep -q 'android.webkit.WebView' /tmp/start.xml
+          if grep -q 'Tes dering' /tmp/start.xml; then exit 1; fi
+          echo "PASS launcher opens WebView directly"
+          adb shell am start -W -a id.pingme.app.RING_SETTINGS -n id.pingme.app/.Main
+          sleep 1
+          adb shell input keyevent 4
+          sleep 1
+          adb shell uiautomator dump /sdcard/back.xml
+          adb pull /sdcard/back.xml /tmp/back.xml
+          grep -q 'android.webkit.WebView' /tmp/back.xml
+          echo "PASS settings back returns to WebView"
+          adb shell am start -W -a id.pingme.app.RING_SETTINGS -n id.pingme.app/.Main
+          sleep 2
           adb shell uiautomator dump /sdcard/ui.xml
           adb pull /sdcard/ui.xml /tmp/ui.xml
           python3 - <<'PY'
