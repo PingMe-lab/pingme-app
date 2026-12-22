@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pingme-pwa-v232';
+const CACHE_NAME = 'pingme-pwa-v233';
 const ASSETS_TO_CACHE=['./','./index.html','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json'];
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -19,7 +19,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url || '';
-  if (new URL(url).origin!==self.location.origin || url.includes('/api/') || url.includes('?')) return;
+  if (url.endsWith('.apk') || new URL(url).origin!==self.location.origin || url.includes('/api/') || url.includes('?')) return;
 
   event.respondWith(
     fetch(event.request,event.request.mode==='navigate'?{cache:'no-store'}:undefined)

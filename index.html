@@ -84,6 +84,12 @@
         <div class="text-center"><img src="/pingme-192.png" alt="" class="w-20 h-20 mx-auto mb-4">
           <h1 class="text-3xl font-black tracking-tight">PingMe</h1>
           <p class="text-slate-300 text-sm mt-2">PIN dibuat otomatis setelah email dikonfirmasi.</p></div>
+        <section hidden id="apk-welcome" class="rounded-2xl border border-emerald-700 bg-emerald-950 p-4 space-y-3 text-sm">
+          <h2 class="font-bold text-lg text-emerald-200">Baru di PingMe? Mulai di Android</h2>
+          <p>Unduh dan pasang aplikasi, lalu pilih Daftar di APK agar PIN langsung dibuat di sana.</p>
+          <a class="block rounded-xl p-3 bg-emerald-400 font-bold text-center text-slate-950" download href="/PingMe-23.0.10.apk">Unduh APK resmi · 5,4 MB</a>
+          <p class="text-xs text-emerald-100">Android 9 ke atas · Sudah punya PIN? Pilih Masuk di APK. Untuk tetap di web, gunakan formulir berikut.</p>
+        </section>
         <div id="welcome-form"></div>
         <p class="text-center text-xs text-slate-400">Gunakan satu browser dari awal. Jika memilih Chrome, buka tautan email di Chrome juga.</p>
         <button type="button" class="text-emerald-300 text-xs py-2" onclick="closeWelcome()">Lihat aplikasi tanpa masuk</button>
@@ -128,7 +134,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.2</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.3</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -333,6 +339,22 @@
           <button id="leave-account" hidden onclick="leaveAccount()" class="text-xs text-amber-300">Keluar dari akun</button>
         </div>
 
+        <section hidden id="move-guide" class="rounded-2xl border border-emerald-700 bg-slate-900 p-4 space-y-3">
+          <h2 class="font-bold text-lg text-emerald-300">Panduan pindah akun</h2>
+          <p class="text-sm font-bold text-white">Pertahankan PIN dan chat pribadi tanpa berkas atau kode 43 karakter.</p>
+          <div hidden id="apk-move" class="space-y-2">
+            <a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.10.apk">Pindah ke APK · Unduh 5,4 MB</a>
+            <p class="text-sm">HP yang sama? Pasang dan buka APK. Ikuti langkah di bawah dengan browser ini sebagai perangkat lama. Jangan pilih Daftar lagi.</p>
+          </div>
+          <ol class="list-decimal pl-5 text-sm space-y-2">
+            <li><b>Di APK atau HP baru</b>, masuk dengan akun yang sama. Pilih <b>Pindah dari perangkat aktif</b> dan lihat 8 angka.</li>
+            <li><b>Di perangkat lama</b> yang bisa membaca chat, buka Privasi → <b>Setujui perangkat baru</b>. Masukkan 8 angka, cek PIN dan setujui.</li>
+            <li><b>Kembali ke APK atau HP baru.</b> Tunggu hingga obrolan terbuka. Jika perlu, ketuk <b>Selesaikan perpindahan</b>.</li>
+          </ol>
+          <p class="text-sm font-semibold text-amber-200">Maksimal 10 menit. Jangan kirim angka kepada siapa pun. Jangan keluar atau hapus data lama sebelum chat terbaca di tujuan.</p>
+          <p class="text-xs text-slate-300">Perangkat lama keluar saat selesai. Pesan antre tidak ikut. Jika kunci lama perlu diganti, sebagian riwayat grup dan pesan yang belum diterima bisa tidak terbaca.</p>
+          <button type="button" onclick="approveScreen().catch(()=>showToast('Periksa koneksi dan coba lagi.'))" class="w-full rounded-xl p-3 font-bold text-emerald-200 bg-emerald-950">Setujui perangkat baru</button>
+        </section>
         <button type="button" hidden id="move-panel" onclick="moveScreen()" class="w-full rounded-xl text-left p-4 bg-emerald-950 text-emerald-200 font-bold text-sm">Pindah ke APK atau HP baru · Cadangan</button>
         <button type="button" hidden id="secure-panel" onclick="threadSettings(null)" class="w-full rounded-xl p-4 border border-emerald-800 bg-slate-900 text-emerald-300 font-bold text-sm">Keamanan obrolan dan pemulihan</button>
         <button hidden type="button" id="storage-note" onclick="saveState()" aria-live="polite"></button>
@@ -978,7 +1000,11 @@
         actionButton(box,'Muat ulang permintaan',openHelpInbox);
       }catch(_){showToast('Permintaan belum bisa dimuat.');}
     }
+    function apkBrowser(){
+      return /Android/i.test(navigator.userAgent)&&!/; wv\)|Version\/4\.0.*Chrome/i.test(navigator.userAgent);
+    }
     function openWelcome(){
+      byId('apk-welcome').hidden=!apkBrowser()||!!localStorage.getItem('pingme_verified_mode');
       const panel=byId('account-form').parentElement;
       if(!byId('account-slot')){
         const slot=document.createElement('div');slot.id='account-slot';panel.before(slot);
@@ -1084,31 +1110,43 @@
         const form=byId('account-form');
         const panel=document.createElement('div');panel.className='space-y-3 text-sm';
         form.before(panel);form.hidden=true;
-        shopText(panel,'Di perangkat lama, buka Privasi → Pindah ke APK atau HP baru → Setujui perangkat baru. Masukkan angka ini di sana.');
+        shopText(panel,'Buka Privasi → Setujui perangkat baru di browser atau HP lama. Masukkan angka ini di sana. Setelah disetujui, kembali ke layar ini untuk melanjutkan otomatis.');
         shopText(panel,r.code,'text-3xl font-bold tracking-widest text-emerald-300').id='pair-number';
         shopText(panel,'Berlaku maksimal 10 menit. Jangan kirim angka ini kepada siapa pun. Biarkan halaman ini terbuka.');
         const feedback=shopText(panel,'','text-amber-200');feedback.id='pair-status';
-        let busy=false;
-        primary(panel,'Selesaikan perpindahan',async()=>{
+        let busy=false,stopped=false;
+        const until=Date.now()+600000;
+        const finish=primary(panel,'Selesaikan perpindahan',async()=>{
           if(busy)return;busy=true;
           try{
-            feedback.textContent='Memeriksa persetujuan…';
+            if(!feedback.textContent)feedback.textContent='Memeriksa persetujuan…';
             if(!await P22.collectMove(owner,r)){
-              feedback.textContent='Belum disetujui. Minta persetujuan di perangkat lama lalu ketuk lagi.';return;
+              feedback.textContent='Menunggu persetujuan dari perangkat lama…';return;
             }
+            stopped=true;feedback.textContent='Menyimpan data…';
             localStorage.setItem('pending-move:'+owner.uid,r.id);
             if(!await P22.handoff('finish',{id:r.id,proof:r.proof}))throw Error();
             await client().auth.signOut({scope:'others'}).catch(()=>{});
             location.reload();
           }catch(e){
-            feedback.textContent='Belum selesai. Periksa koneksi dan ruang penyimpanan. Jika waktu habis, buka ulang PingMe.';
+            stopped=true;feedback.textContent='Belum selesai. Periksa koneksi dan ruang penyimpanan. Jika waktu habis, buka ulang PingMe.';
           }finally{busy=false}
-        }).id='pair-finish';
+        });finish.id='pair-finish';
         actionButton(panel,'Batalkan',async()=>{
           if(busy)return;
-          await P22.handoff('cancel',{id:r.id});
-          panel.remove();form.hidden=false;
+          stopped=true;busy=true;
+          try{await P22.handoff('cancel',{id:r.id});panel.remove();form.hidden=false}
+          finally{busy=false}
         }).id='pair-cancel';
+        const auto=()=>{
+          if(!panel.isConnected||stopped||Date.now()>=until){
+            document.removeEventListener('visibilitychange',resume);clearInterval(timer);return;
+          }
+          if(!busy&&!document.hidden)finish.click();
+        };
+        const resume=()=>{if(!document.hidden)auto()};
+        const timer=setInterval(auto,5000);
+        document.addEventListener('visibilitychange',resume);
       }catch{note.textContent='Tidak bisa memulai. Masuk ulang dengan sandi di perangkat baru. Jika ada permintaan sebelumnya, batalkan di perangkat lama atau tunggu 10 menit.'}
     }
     async function approveScreen(){
@@ -4239,7 +4277,7 @@
       const missed=inform&&!c.offer&&c.sent&&c.phase==='waiting';
       stopRing(c);call = null;
       clearTimeout(c.timer);
-      clearTimeout(c.disconnect);
+      clearTimeout(c.disconnect);clearTimeout(c.fastPoll);
       c.pc?.close();
       c.stream?.getTracks().forEach(t => t.stop());
       for (const id of ['call-local-video','call-remote-video','call-remote-audio']) $call(id).srcObject = null;
@@ -4257,6 +4295,15 @@
       c.declined=!!c.offer&&c.phase==='ringing';
       c.cancelled=!c.offer&&!c.answered&&!c.connectedAt;
       finishCall(c,'',true);
+    }
+    function accelerateSignals(c){
+      if(c.fastPoll||call!==c)return;
+      const poll=()=>{
+        if(call!==c||c.phase==='connected'||Date.now()-c.at>45000)return;
+        void pollCloudIncoming();
+        c.fastPoll=setTimeout(poll,c.phase==='waiting'&&!c.ack?700:350);
+      };
+      c.fastPoll=setTimeout(poll,250);
     }
     function beginCall(peer, mode, id, offer) {
       const c = {peer,mode,id,offer,at:Date.now(),phase:offer ? 'ringing' : 'dialing'};
@@ -4287,6 +4334,8 @@
           if(call||!groupValid(group,peer,sig.description.pins))return;
           incoming=newGroup(group,peer,sig.description.pins,sig.id,sig.mode,sig.description);
         }else incoming=beginCall(peer,sig.mode,sig.id,sig.description);
+        // Fetch relay configuration while ringing. No microphone or peer connection before acceptance.
+        incoming.network=callNetwork();
         incoming.at=at;
         clearTimeout(incoming.timer);
         incoming.timer=setTimeout(()=>finishCall(incoming,'Panggilan tak terjawab.',true),Math.max(1000,45000-Math.max(0,Date.now()-at)));
@@ -4313,6 +4362,7 @@
         finishCall(c,sig.action === 'busy' ? 'Kontak sedang sibuk.' : 'Panggilan berakhir.');
       } else if (sig.action === 'answer' && c.phase === 'waiting' && sig.description?.type === 'answer') {
         c.answered=true;c.phase = 'connecting';
+        $call('call-status-text').textContent='Diangkat · menghubungkan suara…';
         try { await applyRemote(c,sig.description); }
         catch (_) { finishCall(c,'Jawaban panggilan tidak valid.',true); }
       }
@@ -4391,17 +4441,18 @@
       $call('call-play').hidden = true;
       openModal('call-modal');
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({audio:true,video});
+        const network=c.network||callNetwork();
+        const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video});
         if (call !== c) { stream.getTracks().forEach(t => t.stop()); return; }
         c.stream = stream;
         if (video) $call('call-local-video').srcObject = stream;
-        const iceServers=await callNetwork();
+        const iceServers=await network;
         if (call!==c) return;
         const pc = c.pc = new RTCPeerConnection({iceServers});
         stream.getTracks().forEach(t => pc.addTrack(t,stream));
         pc.oniceconnectionstatechange=()=>noteConnection(c,pc);
         pc.ontrack = event => {
-          event.track.addEventListener?.('unmute',()=>noteConnection(c,pc),{once:true});
+          event.track.addEventListener?.('unmute',()=>{noteConnection(c,pc);if(call===c&&event.track.kind==='audio')void playRemote()},{once:true});
           if (call !== c) return;
           const remote = $call(video ? 'call-remote-video' : 'call-remote-audio');
           if (!remote.srcObject) remote.srcObject = new MediaStream();
@@ -4423,15 +4474,17 @@
         };
         if (c.offer) await applyRemote(c,c.offer);
         await pc.setLocalDescription(c.offer ? await pc.createAnswer() : await pc.createOffer());
-        // Send one complete description instead of a database row per ICE candidate.
+        // Include early local candidates in the SDP, then trickle later candidates.
         if (pc.iceGatheringState !== 'complete') await new Promise(resolve => {
           const done = () => { clearTimeout(timer); pc.onicegatheringstatechange = null; resolve(); };
-          const timer = setTimeout(done,3500);
+          const timer = setTimeout(done,c.offer?80:180);
           pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') done(); };
         });
         if (call !== c) return;
-        c.phase = c.offer ? 'connecting' : 'waiting';
-        $call('call-status-text').textContent = c.offer ? 'Menghubungkan…' : 'Memanggil…';
+        if(c.phase!=='connected'){
+          c.phase = c.offer ? 'connecting' : 'waiting';
+          $call('call-status-text').textContent = c.offer ? 'Menghubungkan suara…' : 'Memanggil…';
+        }
         const description=pc.localDescription;
         const backlog=[];
         pc.onicecandidate=({candidate})=>{
@@ -4442,6 +4495,7 @@
         };
         if (!await signal(c,c.offer ? 'answer' : 'offer',description)) throw Error();
         c.sent=true;
+        accelerateSignals(c);
         if(!c.offer&&call===c){
           const failed=()=>{if(call===c&&!c.ack&&c.phase==='waiting')$call('call-status-text').textContent='Memanggil… Notifikasi latar belakang belum terkirim.';};
           void pushApi({op:'ring',call:c.id,peer:c.peer,mode:c.mode}).then(r=>{if(!r.submitted)failed()}).catch(failed);
@@ -4538,10 +4592,11 @@
       byId('conference-mic').textContent='Matikan mikrofon';byId('conference-play').hidden=true;
       byId('conference-grid').replaceChildren();openModal('conference');
       try{
+        const network=c.network||callNetwork();
         const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},
           video:video?{width:{ideal:480},height:{ideal:360},frameRate:{ideal:15,max:20},facingMode:'user'}:false});
         if(call!==c){stream.getTracks().forEach(t=>t.stop());return;}
-        c.stream=stream;c.ice=await callNetwork();
+        c.stream=stream;c.ice=await network;
         await syncRooms();
         if(call!==c)return;
         if(!groupValid(state.groups.find(g=>g.id===c.room),c.host,c.pins))throw Error();
@@ -5636,6 +5691,8 @@
       if(account){
         byId('secure-panel').hidden=false;
         byId('move-panel').hidden=false;
+        byId('move-guide').hidden=false;
+        byId('apk-move').hidden=!apkBrowser();
         if(sessionStorage.getItem('move-success')===account.uid){
           sessionStorage.removeItem('move-success');showToast('Cadangan berhasil dipulihkan · PIN '+myNumber());
         }
