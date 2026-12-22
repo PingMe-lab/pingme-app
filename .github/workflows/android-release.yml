@@ -131,3 +131,26 @@ jobs:
           adb pull /sdcard/Download/PingMe-sample.bin /tmp/test.bin
           python3 -c "assert open('/tmp/test.bin','rb').read()==bytes(i%251 for i in range(275123))"
           echo 'PASS Android saved all 275123 bytes'
+      - name: Check real notification channel and lock screen for both call modes
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          for mode in false true; do
+            adb shell am force-stop id.pingme.app
+            adb shell input keyevent 224
+            adb shell wm dismiss-keyguard
+            adb shell input keyevent 82
+            adb shell appops set id.pingme.app USE_FULL_SCREEN_INTENT allow
+            adb logcat -c
+            adb shell am start -W -n id.pingme.app/.Main --ez ring_fixture "$mode"
+            timeout 45 bash -c 'until adb logcat -d -s PingMe:I | grep -q "Visible app content ready"; do sleep 1; done'
+            adb shell input keyevent 223
+            sleep 9
+            adb logcat -d -s AndroidRuntime:E PingMe:I
+            adb logcat -d -s PingMe:I | grep "PASS incoming native call style video=$mode"
+            adb shell uiautomator dump /sdcard/live.xml
+            adb pull /sdcard/live.xml /tmp/live.xml
+            grep -q 'text="Angkat"' /tmp/live.xml
+            grep -q 'text="Tolak"' /tmp/live.xml
+            echo "PASS locked native controls video=$mode"
+          done

@@ -27,9 +27,28 @@ s=open(p).read()
 marker='v.invalidate();saver.attach(v);'
 assert s.count(marker)==1
 s=s.replace(marker,marker+"""
+         if(getIntent().hasExtra("ring_fixture")&&!fixtureStarted){
+           fixtureStarted=true;
+           boolean video=getIntent().getBooleanExtra("ring_fixture",false);
+           timer.postDelayed(()->{
+             String id=UUID.randomUUID().toString();
+             if(getSystemService(PowerManager.class).isInteractive())throw new AssertionError("Screen was not locked");
+             if(!Cloud.begin(this,id,video,0)||!Cloud.begin(this,id,video,0))throw new AssertionError("Ring failed");
+             Cloud.end(this,UUID.randomUUID().toString());
+             timer.postDelayed(()->{
+               for(android.service.notification.StatusBarNotification n:nm(this).getActiveNotifications()){
+                 if(n.getId()!=LIVE)continue;
+                 Notification msg=n.getNotification();
+                 if(msg.fullScreenIntent!=null&&msg.actions.length>=2&&Notification.CallStyle.class.getName().equals(msg.extras.getString(Notification.EXTRA_TEMPLATE)))
+                   android.util.Log.i("PingMe","PASS incoming native call style video="+video);
+               }
+             },900);
+           },5500);
+         }
          if(getIntent().getBooleanExtra("attachment_test",false)){
            v.evaluateJavascript("(()=>{const a=document.createElement('a');a.textContent='Simpan uji';a.download='PingMe-sample.bin';a.style.cssText='position:fixed;inset:30% 0;display:block;background:green;z-index:2147483647';a.href=URL.createObjectURL(new Blob([Uint8Array.from({length:275123},(_,i)=>i%251)]));document.body.append(a)})()",null);
          }""")
+s=s.replace(' Saver saver;', ' boolean fixtureStarted; Saver saver;')
 open(p,'w').write(s)
 PY
 gradle --no-daemon -Pandroid.useAndroidX=true assembleRelease
