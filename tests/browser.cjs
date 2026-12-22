@@ -142,6 +142,24 @@ async function main(){
     await B.locator('#chat-list > div').first().click()
     assert.equal(await B.locator('#chat-messages').getByText('Halo PingMe').count(),1)
     console.log('PASS message and reload')
+    assert.deepEqual(await B.evaluate(()=>{
+      const contact=currentChat(),messages=contact.messages,groups=state.groups;
+      const today=new Date(),y=new Date(today);y.setDate(y.getDate()-1);
+      const old=new Date(2020,0,1,13,40);
+      const result=[document.querySelector('.chat-day')?.innerText,!!messages[0].sentAt];
+      try{
+        contact.messages=[{sentAt:+today,text:'terbaru'},{sentAt:+old,text:'lama'},{sentAt:+y,text:'kemarin'},{sentAt:+y,text:'lagi'}];
+        state.groups=[{id:'g',name:'Grup uji',messages:[{sentAt:+y,text:'grup'}]}];
+        renderChatList();renderMessages();
+        result.push(byId('chat-list').firstElementChild.innerText.includes('terbaru'),...[...document.querySelectorAll('.chat-day')].map(x=>x.textContent));
+        state.groups[0].messages[0].sentAt=+today+1;
+        renderChatList();
+        result.push(byId('chat-list').firstElementChild.innerText.includes('Grup uji'));
+        result.push(chatStamp(+new Date(2025,11,31,23,59),new Date(2026,0,1,0,1)).day);
+        return result;
+      }finally{contact.messages=messages;state.groups=groups;renderChatList();renderMessages();}
+    }),['Hari ini',true,true,'Rabu, 1 Januari 2020','Kemarin','Hari ini',true,'Kemarin'])
+    console.log('PASS chronological group and private chats, date separators, midnight and reload')
     await A.locator('#room-options summary').click()
     await A.locator('[onclick="sendPingAlert()"]').click()
     await B.waitForFunction(()=>window.testVibrations.length===1)

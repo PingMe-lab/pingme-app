@@ -128,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.0.8</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.0.9</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -2098,7 +2098,7 @@
             const hasMedia = /(?:src|href)="data:/i.test(row.extra_html || '');
             contact.messages ??= [];
             contact.messages.push({
-              cloudId: row.id,
+              cloudId: row.id,sentAt:Date.parse(row.created_at)||null,
               sender: sName,
               text: txt,
               remoteMedia: hasMedia,
@@ -2584,6 +2584,89 @@
       }
       showToast('Chat dibersihkan di perangkat ini.');
     }
+    const chatDateFormat=new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    const chatShortDate=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric'});
+    function dayNumber(d){return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000;}
+    function chatStamp(ms,now,compact=false){
+      if(!Number.isFinite(ms)||ms<=0)return '';
+      const d=new Date(ms),age=dayNumber(now)-dayNumber(d);
+      if(!Number.isFinite(age))return '';
+      const clock=String(d.getHours()).padStart(2,'0')+'.'+String(d.getMinutes()).padStart(2,'0');
+      const full=chatDateFormat.format(d);
+      const day=age===0?'Hari ini':age===1?'Kemarin':full;
+      if(compact)return '<time class="text-[10px] font-semibold text-slate-300 text-right" title="'+full+' · '+clock+'">'+(age===0?'':(age===1?day:chatShortDate.format(d))+'<br>')+clock+'</time>';
+      return {day,clock,full};
+    }
+    function latestMessage(item){
+      const all=item.messages||[];
+      let latest=all.at(-1);
+      for(const m of all)if((m.sentAt||0)>(latest?.sentAt||0))latest=m;
+      return latest;
+    }
+    function refreshChatDates(){
+      renderChatList();
+      const box=byId('chat-messages');
+      if(!box||!state.activeChatId)return;
+      const bottom=box.scrollHeight-box.clientHeight-box.scrollTop,top=box.scrollTop;
+      renderMessages();
+      if(bottom>40)box.scrollTop=top;
+    }
+    // Repair only timestamps on messages already present on this device.
+    async function fillChatDates(){
+      const owner=account,me=state.myPin;
+      const valid=()=>account===owner&&state.myPin===me;
+      const received=new Map(),sent=[],groups=new Map();
+      let changed=false;
+      function stamp(m,iso){
+        const at=Date.parse(iso);
+        if(m&&!m.sentAt&&at>0){m.sentAt=at;changed=true;}
+      }
+      for(const c of state.contacts){
+        const keys=new Map();
+        for(const m of c.messages||[]){
+          if(m.sentAt)continue;
+          if(!m.mine&&Number.isSafeInteger(m.cloudId))received.set(m.cloudId,{m,peer:c.pin});
+          if(m.mine&&m.clientKey&&!m.queued)keys.set(m.clientKey,m);
+        }
+        if(keys.size)sent.push({peer:c.pin,keys});
+      }
+      for(const g of state.groups)if(g.shared){
+        const missing=new Map(g.messages.filter(m=>!m.sentAt&&m.postId).map(m=>[m.postId,m]));
+        if(missing.size)groups.set(g.id,missing);
+      }
+      try{
+        const ids=[...received.keys()];
+        while(ids.length&&valid()){
+          const batch=ids.splice(-80);
+          const rows=await inboxRows(me,'select=id,sender_pin,created_at&id=in.('+batch.join(',')+')');
+          if(!valid())return;
+          for(const row of rows){
+            const entry=received.get(row.id);
+            if(entry&&entry.peer===row.sender_pin)stamp(entry.m,row.created_at);
+          }
+        }
+        if(groups.size&&valid()){
+          const revisions=Object.fromEntries(state.groups.filter(g=>g.shared).map(g=>[g.id,groups.has(g.id)?0:g.rev]));
+          const rooms=await chatOp('sync',revisions);
+          if(!valid())return;
+          for(const r of rooms)if(groups.has(r.id))for(const p of r.posts||[])stamp(groups.get(r.id).get(p.id),p.sent);
+        }
+        for(const {peer,keys} of sent){
+          let cursor=0;
+          while(keys.size&&valid()){
+            const {data,error}=await client().rpc('pingme_sent_page',{peer,after_id:cursor}).select('id,client_key,created_at');
+            if(!valid())return;
+            if(error||!data?.length)break;
+            for(const row of data){stamp(keys.get(row.client_key),row.created_at);keys.delete(row.client_key);}
+            const next=data.at(-1).id;
+            if(data.length<40||!Number.isSafeInteger(next)||next<=cursor)break;
+            cursor=next;
+          }
+        }
+      }finally{
+        if(valid()&&changed){saveState();refreshChatDates();}
+      }
+    }
     function renderMessages() {
       const box = document.getElementById('chat-messages');
       const item = state.activeIsGroup
@@ -2591,7 +2674,17 @@
         : state.contacts.find(c => c.pin === state.activeChatId);
       if (!box || !item) return;
 
-      box.innerHTML = (item.messages || []).map((m, idx) => `
+      const now=new Date();
+      let previous;
+      const ordered=(item.messages||[]).map((m,idx)=>({m,idx}));
+      // Keep the original indices for reply, delete, file actions and encrypted media.
+      ordered.sort((a,b)=>(a.m.sentAt||0)-(b.m.sentAt||0));
+      box.innerHTML = ordered.map(({m,idx})=>{
+        const stamp=chatStamp(m.sentAt,now);
+        const day=stamp?.day||'Tanggal tidak tersedia';
+        const divider=day===previous?'':`<div class="chat-day flex items-center gap-3 py-2 text-[11px] font-semibold text-slate-300"><span class="flex-1 border-t border-slate-700"></span><span>${day}</span><span class="flex-1 border-t border-slate-700"></span></div>`;
+        previous=day;
+        return `${divider}
         <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
           ${groupAvatar(m,idx)}
           <div onclick="selectMsgAction(${idx})" class="max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
@@ -2607,10 +2700,10 @@
             ${m.numberOrder?'<button type="button" class="block text-emerald-300 font-bold underline py-2">Buka pesanan PIN →</button>':''}
             ${m.adOrder?'<button type="button" class="block text-emerald-300 font-bold underline py-2">Buka konfirmasi pesanan →</button>':''}
             ${m.encrypted&&!m.queued&&(!m.mine||['[D]','[R]'].includes(m.status))?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<div>${escapeText(m.text)}${m.edited?' <small>· diedit</small>':''}</div>
-            <div class="text-[9px] opacity-75 text-right mt-1">${escapeText(m.time || '')} ${m.mine ? escapeText(m.status || '[D]') : ''}</div>
+            <div class="text-[9px] opacity-75 text-right mt-1">${escapeText(stamp?.clock || m.time || '')} ${m.mine ? escapeText(m.status || '[D]') : ''}</div>
           </div>
         </div>
-      `).join('');
+      `;}).join('');
       box.scrollTop = box.scrollHeight;
     }
 
@@ -2639,7 +2732,7 @@
       }
       const product=(!forwarded&&!isPing&&productDraft?.peer===item.pin)?productDraft:null;
       if(product)clearProduct();
-      const msgObj = { product,clientKey:account?crypto.randomUUID():null,sender: state.myName, text, replyText: state.replyTo || '', time: nowStr, mine: true, status: '⏳' };
+      const msgObj = { sentAt:Date.now(),product,clientKey:account?crypto.randomUUID():null,sender: state.myName, text, replyText: state.replyTo || '', time: nowStr, mine: true, status: '⏳' };
       const queueable=!!account&&!isPing&&!state.activeIsGroup;
       if(queueable){msgObj.queued=true;msgObj.status='Menunggu jaringan';}
       item.messages.push(msgObj);
@@ -2928,8 +3021,8 @@
             if(!Number.isSafeInteger(row.id)||row.id<=cursor)throw Error();
             cursor=row.id;
             const old=known.get(row.client_key);
-            if(old){if(!old.queued&&['Gagal dikirim','Mengirim…'].includes(old.status))confirmed.push(old);continue;}
-            const m={mine:true,clientKey:row.client_key,text:row.body,status:'[D]',time:new Date(row.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})};
+            if(old){old.sentAt||=Date.parse(row.created_at)||null;if(!old.queued&&['Gagal dikirim','Mengirim…'].includes(old.status))confirmed.push(old);continue;}
+            const m={sentAt:Date.parse(row.created_at)||null,mine:true,clientKey:row.client_key,text:row.body,status:'[D]',time:new Date(row.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})};
             if(row.body.startsWith('P22.')){
               await secureReceive(m,row.body,d.me,null,row.client_key,d.id);
               if(m.unreadable){locked++;continue;}
@@ -2964,7 +3057,7 @@
       const label=title || (type==='image'?'🖼️ Foto':(type==='video'?'🎬 Video · ':'📄 ')+file.name);
       document.getElementById('attach-drawer').classList.add('hidden');
       if(draft&&account)draft.key??=crypto.randomUUID();
-      const msg={clientKey:account?(draft?.key||crypto.randomUUID()):null,sender:state.myName,text:label,mediaType:type,fileName:file.name,time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),mine:true,status:'Mengirim…'};
+      const msg={sentAt:Date.now(),clientKey:account?(draft?.key||crypto.randomUUID()):null,sender:state.myName,text:label,mediaType:type,fileName:file.name,time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),mine:true,status:'Mengirim…'};
       item.messages.push(msg);
       renderMessages();
       fileNote('Mengirim '+file.name+'…');
@@ -3365,9 +3458,9 @@
       }
     }
     function eraseBubble(m){
-      const {postId,cloudId,mine,sender,time}=m;
+      const {postId,cloudId,mine,sender,time,sentAt}=m;
       for(const k of Object.keys(m))delete m[k];
-      Object.assign(m,{postId,cloudId,mine,sender,time,text:'[Pesan dihapus]',status:' '});
+      Object.assign(m,{postId,cloudId,mine,sender,time,sentAt,text:'[Pesan dihapus]',status:' '});
     }
     async function mutateMessage(item,m,op,text){
       if(item.shared)await changeGroup(item,op,{id:m.postId,text});
@@ -4538,7 +4631,7 @@
             g.lastPushPost=Math.max(g.lastPushPost||0,Number(p.id));
             if(g.hiddenPosts?.[p.id])continue;
             const ix=g.messages.findIndex(m=>m.postId===p.id);
-            const msg={postId:p.id,text:p.body,author:p.author,sender:nameOf(g,p.author),mine:p.author===state.myPin,replyText:p.quote,edited:p.edited,
+            const msg={sentAt:Date.parse(p.sent)||null,postId:p.id,text:p.body,author:p.author,sender:nameOf(g,p.author),mine:p.author===state.myPin,replyText:p.quote,edited:p.edited,
               time:new Date(p.sent).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),status:'[D]'};
             if(p.body.startsWith('P22.{')){
               await secureReceive(msg,p.body,p.author,g.id,p.id);
@@ -4799,7 +4892,7 @@
       const clientKey=crypto.randomUUID(),text='🤖 '+rule.reply;
       if((await P22.status(contact)).locked)return;
       if(await cloudSendRow(contact.pin,text,false,'{"bot":true}',clientKey)){
-        contact.messages.push({mine:true,text,clientKey,status:'[D]',time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})});
+        contact.messages.push({sentAt:Date.now(),mine:true,text,clientKey,status:'[D]',time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})});
         saveState();renderChatList();if(currentChat()===contact)renderMessages();
       }else showToast('Balasan bot gagal dikirim.');
     }
@@ -5080,9 +5173,12 @@
         return;
       }
 
+      const now=new Date();
+      for(const item of items)item.latest=latestMessage(item);
+      items.sort((a,b)=>(b.latest?.sentAt||0)-(a.latest?.sentAt||0)||Number(!!b.latest)-Number(!!a.latest)||Number(!!b.unread)-Number(!!a.unread));
       list.innerHTML = items.map(item => {
         const id = item.isGroup ? item.id : item.pin;
-        const lastMsg = item.messages && item.messages.length ? (item.messages[item.messages.length - 1].text || '📎 Media') : (item.isGroup ? 'Grup PIN aktif' : 'PIN: ' + labelPin(item));
+        const lastMsg = item.latest ? (item.latest.text || '📎 Media') : (item.isGroup ? 'Grup PIN aktif' : 'PIN: ' + labelPin(item));
         const badge = item.unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px]">${item.unread}</span>` : '';
         return `
           <div onclick="openChatRoom('${id}', ${item.isGroup})" class="px-4 py-3 hover:bg-slate-800/60 flex items-center justify-between cursor-pointer transition">
@@ -5096,7 +5192,7 @@
               </div>
             </div>
             <div class="flex flex-col items-end space-y-1 ml-2 shrink-0">
-              ${badge}
+              <div class="flex items-center gap-1.5">${badge}${chatStamp(item.latest?.sentAt,now,true)||escapeText(item.latest?.time||'')}</div>
               <span class="text-[9px] font-mono text-slate-500">${item.isGroup ? 'GRUP' : escapeText(labelPin(item))}</span>
             </div>
           </div>
@@ -5233,6 +5329,7 @@
         if(moved)sessionStorage.removeItem('restore-after-transfer');
         void prepareNewAccount(moved).catch(()=>showToast('Cek koneksi lalu buka Keamanan obrolan di Privasi.'));
         void saveState();
+        void fillChatDates().catch(()=>{});
         void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},15000);
         window.addEventListener('focus',()=>{if(helpRole)void checkHelp()});
         const refresh=()=>refreshGroups();
@@ -5285,6 +5382,13 @@
         void requestNotifPerm(false);
       }
       pollCloudIncoming();
+      let shownDay=dayNumber(new Date());
+      const updateDay=()=>{
+        const today=dayNumber(new Date());
+        if(!document.hidden&&today!==shownDay){shownDay=today;refreshChatDates();}
+      };
+      document.addEventListener('visibilitychange',updateDay);
+      setInterval(updateDay,30000);
       setInterval(pollCloudIncoming, 2200);
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(() => {});
     });
