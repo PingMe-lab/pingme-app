@@ -169,6 +169,14 @@ async function main(){
     console.log('PASS email picker, QR before registration and PIN after sign-in')
     assert.notEqual(a.pin,b.pin)
     const A=a.p,B=b.p
+    await A.evaluate(()=>{
+      byId('chan-name').value='Jadwal uji'
+      byId('chan-desc').value='Draf pengumuman'
+      byId('chan-name').form.requestSubmit()
+    })
+    assert.match(await A.locator('#channel-list').textContent(),/Jadwal uji.*Draf lokal/)
+    assert.doesNotMatch(await B.locator('#channel-list').textContent(),/Jadwal uji|128 Pengikut/)
+    console.log('PASS channel drafts are local, no fake followers')
     const store=(p,op,data={})=>p.evaluate(({op,data})=>shop(op,data),{op,data})
     const db=sql=>require('node:child_process').execFileSync('docker',['exec','supabase_db_pingme-test','psql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c',sql])
     assert.match(a.pin,/^[0-9]{6}$/)
@@ -541,6 +549,7 @@ async function main(){
       assert.equal(size,buffer.length)
       const anon=await fetch(api+'/storage/v1/object/authenticated/pingme-files/'+sent.filePath,{headers:{apikey:process.env.LOCAL_ANON,Authorization:'Bearer '+process.env.LOCAL_ANON}})
       assert(!anon.ok)
+      if(key==='image')await B.waitForFunction(path=>[...document.querySelectorAll('[data-chat-thumb]')].some(n=>currentChat().messages[n.dataset.chatThumb].filePath===path&&n.querySelector('img')?.naturalWidth),sent.filePath)
       if(key==='video'||key==='image'){
         await B.locator('[data-filename="'+name+'"]').last().click()
         await B.waitForFunction(k=>k==='image'?[...document.querySelectorAll('#chat-messages img')].some(x=>x.naturalWidth):document.querySelector('#chat-messages video')?.readyState>=1,key)
@@ -842,6 +851,8 @@ async function main(){
     assert.equal(await buyer.locator('#chat-input').inputValue(),'')
     await A.waitForFunction(path=>currentChat().messages.some(m=>m.filePath===path&&m.cryptoFile&&m.encrypted&&m.text==='📷 Foto terenkripsi bersama teks 🌷'),uploaded)
     assert.equal(await buyer.evaluate(path=>currentChat().messages.filter(m=>m.filePath===path).length,uploaded),1)
+    await A.waitForFunction(path=>[...document.querySelectorAll('[data-chat-thumb]')].some(n=>currentChat().messages[n.dataset.chatThumb].filePath===path&&n.querySelector('img')?.naturalWidth),uploaded)
+    console.log('PASS automatic encrypted chat thumbnail without opening file')
     console.log('PASS encrypted photo with caption, prefill, retry without second upload and receiver text')
     const group22=await A.evaluate(async pin=>{
       const id=await chatOp('create',{text:'Grup aman',members:[pin,state.myPin]})
