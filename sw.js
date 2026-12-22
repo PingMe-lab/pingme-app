@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pingme-pwa-v233';
-const ASSETS_TO_CACHE=['./','./index.html','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json'];
+const CACHE_NAME = 'pingme-pwa-v234';
+const ASSETS_TO_CACHE=['./','./index.html','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json','./pingme.mp3'];
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS_TO_CACHE.map(path=>new Request(new URL(path,self.location.href),{cache:"reload"}))))
