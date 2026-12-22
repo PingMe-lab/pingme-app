@@ -36,9 +36,9 @@ jobs:
             cp "$(find "$HOME" -name pm.ini | head -1)" "$ANDROID_AVD_HOME/pm.ini"
           fi
           emulator -list-avds
-          emulator -avd pm -no-window -no-boot-anim -no-audio -gpu swiftshader_indirect -no-snapshot -no-metrics >/tmp/emu.log 2>&1 &
+          emulator -avd pm -skin 720x1280 -no-window -no-boot-anim -no-audio -gpu swiftshader_indirect -no-snapshot -no-metrics >/tmp/emu.log 2>&1 &
           timeout 60 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
-          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
           sleep 6
           adb shell input keyevent 82
           adb install -g android/PingMe-23-test.apk

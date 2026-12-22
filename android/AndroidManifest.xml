@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="id.pingme.app" android:versionCode="23001" android:versionName="23.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="id.pingme.app" android:versionCode="23002" android:versionName="23.0.1">
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <uses-permission android:name="android.permission.VIBRATE"/>

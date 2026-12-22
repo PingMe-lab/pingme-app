@@ -27,11 +27,10 @@ public class Main extends Activity {
    String title=demo?"PingMe · Simulasi panggilan":video?"PingMe · Panggilan video":"PingMe · Panggilan suara";
    PendingIntent yes=button(c,id,"yes"),no=button(c,id,"no");
    Notification.Builder b=new Notification.Builder(c,CH).setSmallIcon(android.R.drawable.sym_action_call)
-    .setCategory(Notification.CATEGORY_CALL).setContentTitle(title).setTimeoutAfter(35000)
+    .setPriority(Notification.PRIORITY_MAX).setCategory(Notification.CATEGORY_CALL).setContentTitle(title).setTimeoutAfter(35000)
     .setContentText(demo?"Tes lokal tanpa akun":"Panggilan masuk").setVisibility(Notification.VISIBILITY_PRIVATE)
     .setContentIntent(PendingIntent.getActivity(c,0,new Intent(c,Main.class),FLAGS));
-   if(Build.VERSION.SDK_INT>=31)b.setStyle(Notification.CallStyle.forIncomingCall(new Person.Builder().setName(title).setImportant(true).build(),no,yes).setIsVideo(video));
-   else b.addAction(0,"Tolak",no).addAction(0,"Angkat",yes);
+   b.addAction(android.R.drawable.ic_menu_close_clear_cancel,"Tolak",no).addAction(android.R.drawable.sym_action_call,"Angkat",yes);
    if(!demo)b.addAction(0,"Sibuk",button(c,id,"busy"));
    try{
      Notification call=b.build();
@@ -117,7 +116,7 @@ public class Main extends Activity {
    ScrollView scroll=new ScrollView(this);frame.addView(scroll);
    LinearLayout col=new LinearLayout(this);scroll.addView(col);col.setOrientation(LinearLayout.VERTICAL);col.setPadding(dp(24),dp(46),dp(24),dp(24));
    ImageView icon=new ImageView(this);icon.setImageResource(getApplicationInfo().icon);col.addView(icon,dp(72),dp(72));
-   label(col,"PingMe   ·   23.0",26,0xff43e3b0);
+   label(col,"PingMe   ·   23.0.1",26,0xff43e3b0);
    add(col,"Buka PingMe",v->{
      if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},3);
      open(frame);
