@@ -1115,7 +1115,7 @@
       }).catch(()=>{});
     }
     function linkBackup(input,field,note){
-      field.hidden=true;field.required=false;
+      field.hidden=true;field.required=false;field.autocomplete='off';
       input.onchange=async()=>{
         const f=input.files[0];field.value='';field.hidden=true;field.required=false;
         if(!f)return;
@@ -1707,6 +1707,7 @@
         if(file?.name.toLowerCase().endsWith('.pingme'))return note.textContent='Buka Privasi → Pindah perangkat untuk berkas .pingme.';
 
         if(!file||file.size>6000)return note.textContent='Pilih berkas cadangan .p22.';
+        if(!field.hidden&&!/^[A-Za-z0-9_-]{43}$/.test(clean()))return note.textContent='Kode harus 43 karakter. Gunakan kode asli cadangan lama.';
         btn.disabled=true;
         try{
           const raw=(await file.text()).trim();

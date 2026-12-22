@@ -933,7 +933,7 @@ async function main(){
     await buyer.locator('#key-file').setInputFiles({name:'backup.p22',mimeType:'application/octet-stream',buffer:Buffer.from(k2.backup)})
     await buyer.locator('#key-code').fill('1234567890')
     await buyer.locator('#restore-key').click()
-    assert.match(await buyer.locator('#guide-body form p').textContent(),/43 karakter/)
+    await buyer.locator('#guide-body form p').filter({hasText:'43 karakter'}).waitFor()
     await buyer.locator('#key-code').fill(k2.code)
     await buyer.locator('#restore-key').click()
     await buyer.waitForFunction(()=>byId('guide-title').textContent==='HP ini sudah siap')
@@ -1050,6 +1050,20 @@ async function main(){
     const next=await device(browser,'alice@example.com',false,null,{file:archive.file,old:A})
     assert(await next.p.evaluate(async()=>state.vault.some(x=>x.title==='transfer-test')&&await P22.fp((await P22.load()).bundle)===await P22.fp(await P22.api('key'))))
     console.log('PASS invalid file preserves old session, valid archive moves identity and vault')
+    await A.evaluate(async pass=>{
+      const r=await client().auth.signInWithPassword({email:'alice@example.com',password:pass})
+      if(r.error)throw r.error
+      localStorage.setItem('pingme_verified_mode','1')
+      sessionStorage.setItem('pm-fresh-transfer',JSON.stringify({uid:r.data.user.id,at:Date.now()}))
+    },password)
+    await A.reload()
+    const back=A.locator('#transfer-skip[data-local=yes]')
+    await back.waitFor()
+    A.once('dialog',d=>d.accept())
+    await back.click()
+    await A.waitForFunction(()=>typeof account!=='undefined'&&account&&byId('secure-panel').hidden===false)
+    assert(await A.evaluate(async()=>await P22.localMatch(account.uid)))
+    console.log('PASS return to previous device with original local key, no file or code')
   }finally{server.close();await browser.close()}
 }
 main().catch(e=>{console.error(e.name,e.message.split('\n')[0].slice(0,100),e.stack.split('\n').filter(l=>l.includes('supabase.cjs')).slice(-2));process.exitCode=1})
