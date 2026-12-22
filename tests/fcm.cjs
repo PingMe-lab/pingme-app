@@ -2,7 +2,7 @@ const assert=require('node:assert/strict')
 const crypto=require('node:crypto')
 const vm=require('node:vm')
 const fs=require('node:fs')
-const project='sample-test'
+const project='pingme-3e1db'
 const env={PINGME_WEBPUSH:JSON.stringify({seal:crypto.randomBytes(32).toString('base64url')})}
 const binding=crypto.randomUUID(),android='T'.repeat(130),call=crypto.randomUUID()
 let sealed,posted,deny=false
@@ -13,8 +13,9 @@ async function fetch(url,opt){
    if(op==='subscribe')sealed=data.sealed
    return {ok:true,json:async()=>sealed}
  }
- if(url==='https://oauth2.googleapis.com/token')return {ok:true,json:async()=>({access_token:'mock'})}
- assert.equal(url,'https://fcm.googleapis.com/v1/projects/sample-test/messages:send')
+ if(url.startsWith('https://iamcredentials.googleapis.com/'))return {ok:true,json:async()=>({accessToken:'temp'})}
+ if(url==='https://sts.googleapis.com/v1/token')return {ok:true,json:async()=>({access_token:'mock'})}
+ assert.equal(url,'https://fcm.googleapis.com/v1/projects/pingme-3e1db/messages:send')
  posted=JSON.parse(opt.body).message
  return {ok:true}
 }
@@ -29,7 +30,12 @@ async function invoke(body,auth=true){
  const sub={op:'subscribe',sub:{android,binding}},ring={op:'ring',call,peer:'PM-123456789ABC',mode:'video'}
  assert.equal((await invoke(sub)).code,503)
  assert.equal((await invoke(null)).code,503)
- env.PINGME_FCM=JSON.stringify({project,sender:'123456',app:'1:123456:android:123abc',key:'AIza'+'a'.repeat(35),client_email:'example@sample-test.iam.gserviceaccount.com',private_key:crypto.generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'})})
+ env.PINGME_ANDROID_API_KEY='AIza'+'a'.repeat(35)
+ const claims={sub:'owner:pme51203-4834:project:pingme-app:environment:production',project_id:'prj_tXtR46pzssbZOgYo50SkV1X2p4YP',owner_id:'team_TQre1itljgkTTcttMpQOEp4f',iss:'https://oidc.vercel.com/pme51203-4834',aud:'https://vercel.com/pme51203-4834'}
+ const mock=x=>'mock.'+Buffer.from(JSON.stringify(x)).toString('base64url')+'.mock'
+ env.VERCEL_OIDC_TOKEN=mock({...claims,sub:'preview'})
+ assert.equal((await invoke(null)).code,503)
+ env.VERCEL_OIDC_TOKEN=mock(claims)
  assert.deepEqual(Object.keys((await invoke(null)).value).sort(),['app','key','project','sender'])
  assert.equal((await invoke(sub,false)).code,401)
  assert.equal((await invoke({op:'subscribe',sub:{android:'?',binding}})).code,400)

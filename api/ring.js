@@ -3,37 +3,62 @@ const api = 'https://mrpplokhcoyphapawtmd.supabase.co'
 const apikey = 'sb_publishable_xSpb9htVWreV0TgSLtYXcg_EhJ1VIdd'
 const push=require('web-push')
 const crypto=require('node:crypto')
-function androidConfig(){
+const fcmProject='pingme-3e1db'
+const sender='554844474436'
+const app='1:554844474436:android:6cabb0361c549431a34011'
+function identity(){
   try{
-    const {app,sender,project,key,client_email,private_key}=JSON.parse(process.env.PINGME_FCM)
-    if(!/^[a-z][a-z0-9-]{4,38}$/.test(project)||!/^\d{5,20}$/.test(sender)||
-       !String(app).startsWith('1:'+sender+':android:')||!/^AIza[\w-]{35}$/.test(key)||
-       !client_email.endsWith('@'+project+'.iam.gserviceaccount.com')||!private_key)return null
-    return {app,sender,project,key}
+    const jwt=process.env.VERCEL_OIDC_TOKEN
+    const claims=JSON.parse(Buffer.from(jwt.split('.')[1],'base64url'))
+    if(claims.sub!=='owner:pme51203-4834:project:pingme-app:environment:production'||
+       claims.project_id!=='prj_tXtR46pzssbZOgYo50SkV1X2p4YP'||claims.owner_id!=='team_TQre1itljgkTTcttMpQOEp4f'||
+       claims.iss!=='https://oidc.vercel.com/pme51203-4834'||claims.aud!=='https://vercel.com/pme51203-4834')return null
+    return jwt
   }catch{return null}
 }
-let cached
+function androidConfig(){
+  const key=process.env.PINGME_ANDROID_API_KEY
+  if(!identity()||!/^AIza[\w-]{35}$/.test(key))return null
+  return {app,sender,project:fcmProject,key}
+}
+let cached,pending
+async function requestToken(){
+  const jwt=identity()
+  if(!jwt)throw Error('identity')
+  async function post(url,body,auth){
+    const headers={'Content-Type':'application/json'}
+    if(auth)headers.Authorization='Bearer '+auth
+    const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(3200)})
+    if(!r.ok)throw Error('authorization')
+    return r.json()
+  }
+  const s=await post('https://sts.googleapis.com/v1/token',{
+    grantType:'urn:ietf:params:oauth:grant-type:token-exchange',
+    audience:'//iam.googleapis.com/projects/'+sender+'/locations/global/workloadIdentityPools/pingme-vercel/providers/production',
+    scope:'https://www.googleapis.com/auth/cloud-platform',
+    requestedTokenType:'urn:ietf:params:oauth:token-type:access_token',
+    subjectTokenType:'urn:ietf:params:oauth:token-type:jwt',subjectToken:jwt
+  })
+  if(!s.access_token)throw Error('exchange')
+  const u=await post('https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/pingme-send@'+fcmProject+'.iam.gserviceaccount.com:generateAccessToken',
+    {scope:['https://www.googleapis.com/auth/firebase.messaging'],lifetime:'900s'},s.access_token)
+  if(!u.accessToken)throw Error('sender')
+  cached={value:u.accessToken,exp:Date.now()+780000}
+  return cached.value
+}
+function senderToken(){
+  if(cached&&cached.exp>Date.now())return cached.value
+  return pending||=requestToken().finally(()=>{pending=null})
+}
 async function androidSend(dest,op,id,mode){
   const config=androidConfig()
   if(!config||!['ring','missed','test','message','group'].includes(op))return false
-  const {client_email,private_key}=JSON.parse(process.env.PINGME_FCM)
-  const now=Math.floor(Date.now()/1000)
-  if(!cached||cached.exp<now+90||cached.email!==client_email){
-    const aud='https://oauth2.googleapis.com/token'
-    const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
-    const input=encode({alg:'RS256',typ:'JWT'})+'.'+encode({iss:client_email,scope:'https://www.googleapis.com/auth/firebase.messaging',aud,iat:now,exp:now+3500})
-    const assertion=input+'.'+crypto.sign('RSA-SHA256',Buffer.from(input),private_key).toString('base64url')
-    const r=await fetch(aud,{method:'POST',redirect:'error',signal:AbortSignal.timeout(3500),body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion})})
-    if(!r.ok)throw Error()
-    const token=await r.json()
-    if(!token.access_token)throw Error()
-    cached={email:client_email,value:token.access_token,exp:now+Number(token.expires_in||300)}
-  }
+  const token=await senderToken()
   const data={kind:op,binding:dest.binding}
   if(op==='ring'||op==='missed'){data.id=id;data.video=mode==='video'?'1':'0'}
   const message={token:dest.android,data,android:{restricted_package_name:'id.pingme.app',priority:'HIGH',ttl:op==='ring'?'30s':'60s'}}
   const r=await fetch('https://fcm.googleapis.com/v1/projects/'+config.project+'/messages:send',{method:'POST',redirect:'error',signal:AbortSignal.timeout(4000),
-    headers:{Authorization:'Bearer '+cached.value,'Content-Type':'application/json'},body:JSON.stringify({message})})
+    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({message})})
   if(!r.ok)throw Object.assign(Error(),{statusCode:r.status})
   return true
 }
@@ -69,7 +94,7 @@ module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store')
   if(req.method==='GET'&&req.query?.android==='1'){
     const config=androidConfig()
-    return config?res.json(config):res.status(503).json({configured:false})
+    return config?res.json(config):res.status(503).json({configured:false,identity:!!identity()})
   }
   if(req.method==='GET'&&req.query?.health==='1'){
     try{
