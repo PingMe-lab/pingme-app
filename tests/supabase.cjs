@@ -1100,7 +1100,21 @@ async function main(){
     await targetPage.locator('#pair-finish').click()
     await targetPage.waitForFunction(()=>typeof account!=='undefined'&&account&&state.vault.some(x=>x.title==='transfer-test'),null,{timeout:12000})
     assert(await targetPage.evaluate(async()=>await P22.localMatch(account.uid)&&P22.modern((await P22.load()).backup)))
-    const sent=await buyer.evaluate(async pin=>P22.seal({pin},{id:'paired',text:'after move'},true),k1.pin)
+    // The password reset test has invalidated Bob's prior session. Reauthenticate on his original browser.
+    const peerPage=await buyer.context().newPage()
+    await buyer.close()
+    await reset.close()
+    await peerPage.goto(site)
+    await peerPage.evaluate(async pass=>{
+      const login=await client().auth.signInWithPassword({email:'bob@example.com',password:pass})
+      if(login.error)throw login.error
+      const activation=await client().rpc('pingme_activate',{take_over:true})
+      if(!activation.data)throw Error('peer login failed')
+      localStorage.setItem('pingme_verified_mode','1')
+    },fresh)
+    await peerPage.reload()
+    await peerPage.waitForFunction(()=>typeof account!=='undefined'&&account&&byId('secure-panel').hidden===false)
+    const sent=await peerPage.evaluate(async pin=>P22.seal({pin},{id:'paired',text:'after move'},true),k1.pin)
     assert(await targetPage.evaluate(async x=>(await P22.read(x.sent,x.pin,null,'paired')).text==='after move',{sent,pin:newDevice.pin}))
     assert.equal(await A.evaluate(async()=>!!(await client().rpc('pingme_current')).data),false)
     console.log('PASS legacy device migration, original contacts send without QR, old session revoked')
