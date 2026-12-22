@@ -32,6 +32,13 @@ async function prepareFile(renew=false){
   const d=await prepare(renew)
   return {backup:await portable(d.backup,d.code),previous:d.previous}
 }
+async function restoreFile(file,code){
+  if(modern(file))return restore(file,'')
+  const raw=await openBackup(file,code,state.myPin)
+  const current=await api('key')
+  if(current)for(const field of ['ex','sig'])validate(current[field]===enc(Uint8Array.of(4,...dec(raw[field].x),...dec(raw[field].y))),'Cadangan tidak sesuai dengan kunci terdaftar.')
+  return restore(await portable(file,code),'')
+}
 async function localMatch(uid){
   const saved=await dbHistory('device22:'+uid)
   if(saved?.uid!==uid||!saved.ex||!saved.sig||!saved.bundle)return false
@@ -184,7 +191,7 @@ async function reveal(blob,path,info){
   const type=/^(image\/(png|jpeg|webp|gif|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|application\/pdf)$/i.test(info.type)?info.type:'application/octet-stream'
   return new Blob([clear],{type})
 }
-window.P22={modern,prepareFile,localMatch,inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
+window.P22={restoreFile,modern,prepareFile,localMatch,inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
 
 // Portable history is separate from the login session. Use the original recovery
 // code when a protected key exists. Never write the code into the file.

@@ -1134,7 +1134,7 @@
         form.elements.password.required=true;
         note.textContent='Masukkan lagi sandi akun untuk mengonfirmasi perpindahan.';
       }
-      if(form.dataset.freshUntil&&(skip||Date.now()>=Number(form.dataset.freshUntil))){requirePassword();form.elements.password.focus();return;}
+      if(form.dataset.freshUntil&&((skip&&byId('transfer-skip').dataset.local!=='yes')||Date.now()>=Number(form.dataset.freshUntil))){requirePassword();form.elements.password.focus();return;}
       if(!form.reportValidity())return;
       const file=byId('transfer-file').files[0],code=field.value.replace(/\s/g,'');
       const history=/[.]pingme$/i.test(file?.name||'');
@@ -1162,7 +1162,7 @@
         const user=(await api.auth.getUser()).data.user;
         if (!user || user.id!==owner.uid || otherOwner(user.id) || user.email.toLowerCase()!==form.elements.email.value.trim().toLowerCase()) throw Error();
         if(form.dataset.freshUntil){
-          if(skip||Date.now()>=Number(form.dataset.freshUntil)){requirePassword();return;}
+          if((skip&&!local)||Date.now()>=Number(form.dataset.freshUntil)){requirePassword();return;}
         }else{
           const result=await api.auth.signInWithPassword({email:user.email,password:form.elements.password.value});
           if (result.error || result.data.user.id!==user.id) throw Error();
@@ -1177,7 +1177,7 @@
           await resumeAccount();
           if(account.uid!==owner.uid||account.pin!==owner.pin)throw Error();
           if(history)await restoreTransfer(fileText,code,true);
-          else await P22.restore(fileText,code);
+          else await P22.restoreFile(fileText,code);
         }
         if(skip||!history||!info.hasKey)sessionStorage.setItem('restore-after-transfer',user.id);
         if(!skip)sessionStorage.setItem('move-success',user.id);
@@ -1538,7 +1538,7 @@
       };
     }
     function showCode(item){
-      const box=guidePage('Konfirmasi cadangan','Periksa folder Unduhan. Jangan kirim berkas ini kepada siapa pun.','Langkah 2 dari 2 · PIN '+myNumber());
+      const box=guidePage('Konfirmasi cadangan','Periksa folder Unduhan. Jangan kirim berkas ini kepada siapa pun. Pemulihan memerlukan akun yang sama dan internet.','Langkah 2 dari 2 · PIN '+myNumber());
       const d=draftKeys;
       const label=document.createElement('label');
       label.className='flex items-start gap-3 text-sm leading-relaxed cursor-pointer';
@@ -1604,7 +1604,7 @@
       combineData(raw.data);
       if(!confirmed&&!confirm('Gabungkan '+raw.data.contacts.length+' kontak, riwayat dan catatan dari '+new Date(raw.created).toLocaleString('id-ID')+'? Profil serta nada dari cadangan akan digunakan.'))return false;
       if(!(await client().rpc('pingme_current')).data)throw Error();
-      if(raw.backup)await P22.restore(raw.backup,code);
+      if(raw.backup)await P22.restoreFile(raw.backup,code);
       await syncRooms();
       const previous=window.state;
       const next=combineData(raw.data);
@@ -1711,7 +1711,8 @@
         try{
           const raw=(await file.text()).trim();
           if(!P22.modern(raw)&&!/^[A-Za-z0-9_-]{43}$/.test(clean()))return note.textContent='Kode harus 43 karakter. Gunakan kode asli cadangan lama.';
-          await P22.restore(raw,clean());
+          await P22.restoreFile(raw,clean());
+          if(!P22.modern(raw))showToast('Berhasil. Unduh ulang .p22 format baru dan simpan.');
           clearDraft();completeSetup();form.reset();void restoreUnread().catch(()=>{});
           await threadSettings(item);
         }catch(err){
@@ -1820,6 +1821,10 @@
             link.href=backupUrl=URL.createObjectURL(new Blob([device.backup],{type:'application/octet-stream'}));
             link.textContent=P22.modern(device.backup)?'Unduh ulang .p22 · Tanpa kode':'Unduh ulang .p22 lama · Tetap perlu kode asli';
             link.className='block text-center text-sm text-emerald-300 p-2 underline';box.append(link);
+          }
+          if(!P22.modern(device.backup)){
+            shopText(box,'Masih memakai format lama. Untuk membuat .p22 baru tanpa mengganti kunci, gunakan berkas lama beserta kode aslinya satu kali. Tanpa kode, tetap gunakan perangkat ini.');
+            actionButton(box,'Perbarui format dengan kode lama',()=>guideRestore(null,false));
           }
           qrOptions(box);
           actionButton(box,'Coba buka pesan terkunci',async()=>{await restoreUnread();showToast('Pemeriksaan selesai.')});
@@ -4990,10 +4995,7 @@
     let channelEpoch=0;
     function channelButton(parent,label,run,accent=false){
       const b=actionButton(parent,label,async()=>{
-        if(b.disabled)return;
-        b.disabled=true;
         try{await run(b);}catch(err){showToast(err.message==='Limit'?'Batas kanal atau siaran harian tercapai.':'Belum berhasil. Periksa koneksi dan coba lagi.');}
-        finally{b.disabled=false;}
       });
       b.className='rounded-xl px-3 py-2 font-bold text-xs '+(accent?'bg-emerald-400 text-slate-950':'bg-slate-800 text-slate-200');
       return b;
