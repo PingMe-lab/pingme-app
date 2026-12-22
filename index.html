@@ -28,7 +28,7 @@
   <script defer src="/supabase.js"></script>
   <script defer src="/qrcode.js"></script>
   <script defer src="/jsQR.js"></script>
-  <script defer src="/secure.js?v=2306"></script>
+  <script defer src="/secure.js?v=2305"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
@@ -128,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.0.6</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.0.5</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -364,7 +364,6 @@
             </details>
           </div>
         </div>
-        <button hidden id="verify-changed" type="button" class="shrink-0 text-sm font-bold bg-amber-950 text-amber-200 p-3" onclick="threadSettings()">Kunci berubah · Verifikasi jarak jauh</button>
         <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
 
         <div id="product-draft" hidden class="shrink-0 bg-slate-800 p-2 text-xs"><button type="button" class="float-right p-2" onclick="clearProduct()">✕</button><div id="product-card"></div></div>
@@ -1506,7 +1505,7 @@
         if(d.uid!==account?.uid)return;
         try{await P22.restore(d.backup,d.code,d.previous);}
         catch(_){return showToast('Belum terdaftar. Cek internet dan coba lagi dengan cadangan yang sama.');}
-        if(d.previous)showToast('Kunci baru aktif. Bagikan kartu verifikasi publik ke kontak lama.');
+        if(d.previous)showToast('Kunci baru aktif. Tunjukkan QR keamanan kepada kontak lama.');
         clearDraft();completeSetup();await threadSettings(item);
       });
       done.disabled=true;done.id='register-key';
@@ -1633,7 +1632,7 @@
       try{
         if(!await P22.renewable()||!valid()||!byId('guide-body').contains(box))return;
         const b=primary(box,'Buat kunci baru di perangkat ini',async()=>{
-          if(!valid()||!confirm('Ganti kunci PIN '+myNumber()+'? Kunci baru tidak dapat membuka pesan yang dienkripsi dengan kunci lama. Kontak lama perlu memverifikasi kartu publik atau QR baru. Kunci berubah setelah Anda menyimpan berkas dan kode baru.'))return;
+          if(!valid()||!confirm('Ganti kunci PIN '+myNumber()+'? Kunci baru tidak dapat membuka pesan yang dienkripsi dengan kunci lama. Kontak lama perlu memindai ulang QR keamanan. Kunci berubah setelah Anda menyimpan berkas dan kode baru.'))return;
           try{
             const draft=await P22.prepare(true);
             if(!valid())return;
@@ -1679,57 +1678,6 @@
       };
       if(required)void offerRenewal(box);
       if(!required)actionButton(box,'Kembali',()=>threadSettings(item));
-    }
-    function publicCard(box,device){
-      const uid=account.uid,number=myNumber(),epoch=guideEpoch;
-      const wrap=document.createElement('div');wrap.className='space-y-2';box.append(wrap);
-      shopText(wrap,'Berikan kartu publik ini lewat akun lain yang dikenal kontak Anda. Cukup satu kali untuk satu grup. Jangan bagikan kode pemulihan atau berkas cadangan.');
-      const card=document.createElement('textarea');
-      card.readOnly=true;card.id='my-public-card';card.rows=2;
-      card.setAttribute('aria-label','Kartu verifikasi publik');
-      card.className='w-full bg-slate-950 rounded-xl p-2 text-xs break-all font-mono';
-      wrap.append(card);
-      const copy=primary(wrap,'Salin kartu verifikasi',async()=>{
-        if(epoch!==guideEpoch||account?.uid!==uid||!card.value)return;
-        try{await navigator.clipboard.writeText(card.value);}
-        catch{
-          card.focus();card.select();
-          if(!document.execCommand('copy'))return showToast('Pilih semua teks kartu lalu salin.');
-        }
-        showToast('Kartu publik disalin · PIN '+number);
-      });copy.id='copy-public-card';copy.disabled=true;
-      void P22.fp(device.bundle).then(hash=>{
-        if(epoch!==guideEpoch||account?.uid!==uid)return;
-        card.value='P22QR:'+number+':'+hash;copy.disabled=false;
-      }).catch(()=>{wrap.remove()});
-    }
-    async function afterVerification(){
-      if(currentChat())void securityBar(currentChat());
-      void flushQueue(true);
-      await restoreUnread();
-    }
-    function contactCard(item,peer){
-      const box=guidePage('Verifikasi jarak jauh','Minta kartu verifikasi langsung dari kontak melalui nomor atau akun lain yang sudah Anda kenal. Di PingMe, pemilik dapat menyalinnya dari Privasi → Keamanan obrolan dan pemulihan. Abaikan kartu terusan dari orang lain.',item.shared?nameOf(item,peer):item.name);
-      const input=document.createElement('textarea');
-      input.id='contact-card';input.rows=3;input.placeholder='Tempel kartu P22QR di sini';
-      input.setAttribute('aria-label','Kartu publik kontak');input.autocomplete='off';input.spellcheck=false;
-      input.className='w-full rounded-xl bg-slate-950 p-3 text-sm';box.append(input);
-      const note=shopText(box,'Jangan masukkan kode pemulihan.','text-sm text-amber-200');
-      note.setAttribute('role','status');
-      primary(box,'Periksa identitas kontak',async()=>{
-        const raw=input.value.trim();
-        if(!/^P22QR:[0-9]{6}:[A-Za-z0-9_-]{43}$/.test(raw)){
-          input.value='';note.textContent='Gunakan kartu lengkap yang diawali P22QR. Jangan gunakan sandi atau kode pemulihan.';return;
-        }
-        const epoch=guideEpoch;
-        try{
-          const pin=await P22.verify(raw,peer);
-          if(epoch===guideEpoch)finishGuide();
-          showToast('Kontak terverifikasi · PIN '+pin);
-          void afterVerification().catch(()=>showToast('Periksa pesan terkunci lagi di Privasi.'));
-        }catch{note.textContent='Belum disetujui. Periksa PIN, kartu terbaru, dan koneksi. Kunci kontak belum diperbarui.';}
-      }).id='verify-card';
-      qrOptions(box);
     }
     function qrOptions(box,unverified){
       const more=document.createElement('details');
@@ -1828,7 +1776,6 @@
             link.textContent='Unduh ulang .p22 · Tetap perlu kode asli';
             link.className='block text-center text-sm text-emerald-300 p-2 underline';box.append(link);
           }
-          publicCard(box,device);
           qrOptions(box);
           actionButton(box,'Coba buka pesan terkunci',async()=>{await restoreUnread();showToast('Pemeriksaan selesai.')});
           return;
@@ -1870,7 +1817,6 @@
         }).id='lock-chat';
       }catch(_){
         if(!relevant())return;
-        if(item&&_.code==='CONTACT_KEY_CHANGED'&&_.peer!==state.myPin)return contactCard(item,_.peer);
         const box=guidePage('Belum bisa memeriksa keamanan','Periksa koneksi. Jika kunci berubah, jangan kirim informasi pribadi.');
         primary(box,'Coba lagi',()=>threadSettings(item));
       }
@@ -1885,7 +1831,6 @@
       }catch(_){showToast('Kode QR belum tersedia. Coba lagi.');}
     }
     async function securityBar(item){
-      const notice=byId('verify-changed');notice.hidden=true;
       const btn=byId('secure-thread');btn.hidden=!account||!!(item.id&&!item.shared);
       if(btn.hidden)return;
       btn.textContent='Memeriksa keamanan…';
@@ -1893,19 +1838,8 @@
         const r=await P22.status(item);
         if(currentChat()!==item)return;
         btn.textContent=r.locked?'🔒 Pesan baru terenkripsi':!item.shared&&r.keys[state.myPin]?'Belum terenkripsi · Menunggu teman':'Lindungi obrolan';
-        if(r.locked){
-          await P22.load();
-          for(const pin of r.members)if(await P22.changed(pin,r.keys[pin])){
-            if(currentChat()===item)notice.hidden=false;
-            break;
-          }
-        }
-      }catch(err){
-        if(currentChat()===item){
-          btn.textContent='Ketuk untuk memeriksa keamanan';
-          if(err.code==='CONTACT_KEY_CHANGED')notice.hidden=false;
-        }
-      }
+        if(r.locked)await P22.load();
+      }catch(_){if(currentChat()===item)btn.textContent='Ketuk untuk memeriksa keamanan';}
     }
     async function secureReceive(m,wire,from,room,id,sentTo){
       try{
@@ -1918,9 +1852,7 @@
           Object.assign(meta,info,{cryptoFile:p.file.info});
         }
         Object.assign(m,meta);delete m.unreadable;
-      }catch(err){
-        const opened=currentChat();
-        if(err.code==='CONTACT_KEY_CHANGED'&&opened&&(room?opened.id===room:opened.pin===from))byId('verify-changed').hidden=false;
+      }catch(_){
         m.text='Pesan terkunci atau tidak dapat diverifikasi. Periksa kunci di Privasi.';
         m.unreadable={wire,from,room,id};delete m.encrypted;
       }
@@ -1949,7 +1881,7 @@
     async function dmSend(item,m,text,ping,extra,queue=false,signal,route){
       let wire;
       try{wire=await dmWire(item,m,text);}
-      catch(err){if(err.code==='CONTACT_KEY_CHANGED'&&currentChat()===item)byId('verify-changed').hidden=false;m.securityError=true;return null;}
+      catch(_){m.securityError=true;return null;}
       if(route&&!sameDestination(route))return false;
       delete m.securityError;
       return cloudSendRow(item.pin,wire||text,ping,wire?'':extra,m.clientKey,queue,signal);
@@ -2291,7 +2223,7 @@
       if(String(raw).startsWith('P22QR:')){
         stopQrCameraScan();
         if(!account){showAccountLogin();return true;}
-        P22.verify(String(raw)).then(pin=>{closeModal('add-pin-modal');showToast('QR keamanan cocok · PIN '+pin);void afterVerification().catch(()=>{});})
+        P22.verify(String(raw)).then(pin=>{closeModal('add-pin-modal');showToast('QR keamanan cocok · PIN '+pin);})
           .catch(()=>scanStatus('Kunci tidak cocok atau belum bisa diperiksa. Jangan lanjutkan.'));
         return true;
       }
