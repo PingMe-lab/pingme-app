@@ -1147,7 +1147,7 @@
       welcome.querySelector('h1').textContent='Pindah ke perangkat ini';
       welcome.querySelectorAll('p,button').forEach(el=>{if(!byId('welcome-form').contains(el))el.hidden=true;});
       const status=byId('account-status');
-      status.textContent='Pindah ke sini · PIN '+owner.number+'. Akun lama tetap aktif selama Anda menyiapkan cadangan.';
+      status.textContent='PIN '+owner.number+' · Perangkat lama tetap aktif sampai perpindahan selesai.';
       const box=document.createElement('div');
       box.className='space-y-3 text-sm';
       box.innerHTML='<p>Di perangkat lama, buka Privasi → Pindah ke APK atau HP baru. Unduh cadangan lengkap (.pingme). Masuk dengan akun yang sama dan pilih berkas di sini. Kode hanya untuk format lama. Berkas .p22 hanya membawa kunci chat.</p>'+
@@ -1708,7 +1708,12 @@
         else{
           const needsCode=!!await P22.api('key')&&!P22.modern((await P22.load()).backup);
           code.hidden=!needsCode;code.required=needsCode;
-          note.textContent=needsCode?'Kunci lama membutuhkan kode asli satu kali. Jika tidak ada, pertahankan aplikasi atau browser lama.':'Simpan satu berkas .pingme. Pemulihan memerlukan akun yang sama dan internet.';
+          if(needsCode){
+            form.hidden=true;
+            const manual=actionButton(box,'Cara lain · Cadangan dengan kode lama',()=>{form.hidden=false;manual.hidden=true});
+            manual.id='manual-backup';
+          }
+          note.textContent=needsCode?'Untuk pindah langsung, pilih Setujui perangkat baru di atas. Kode lama hanya untuk membuat berkas cadangan.':'Simpan satu berkas .pingme. Pemulihan memerlukan akun yang sama dan internet.';
         }
         button.disabled=false;
       }catch{note.textContent='Periksa koneksi lalu buka kembali menu ini.';return;}
@@ -1763,7 +1768,7 @@
       primary(box,'Lanjut ke Obrolan',()=>{finishGuide();if(currentChat())closeChatRoom();else switchTab('chats')}).id='skip-restore';
       if(required){
         actionButton(box,'Periksa ulang kunci di sini',()=>threadSettings(item));
-        shopText(box,'Jika chat masih terbaca di perangkat lama, gunakan perangkat itu. Jangan hapus data atau keluar. Jika diminta pindah saat masuk kembali di sana, pilih Gunakan kunci yang sudah ada bila tersedia.');
+        shopText(box,'Jangan hapus data perangkat lama. Jika di sana muncul pilihan Gunakan kunci yang sudah ada, pilih itu dahulu. Setelah chat bisa dibaca di sana, masuk ulang di perangkat baru lalu pilih Pindah dari perangkat aktif.');
       }
       shopText(box,'Pilih .p22 milik PIN '+myNumber()+'. Cadangan baru cukup satu berkas. Hanya berkas lama memerlukan kode asli.','text-sm text-slate-300');
       const form=document.createElement('form');
