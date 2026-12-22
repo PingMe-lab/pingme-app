@@ -13,6 +13,7 @@ async function device(browser,pin) {
     const req = route.request()
     const u = new URL(req.url())
     if (u.href === 'https://pingme.test/') return route.fulfill({contentType:'text/html',body:html})
+    if(u.pathname==='/pingme.mp3')return route.fulfill({contentType:'audio/mpeg',body:fs.readFileSync('android/res/raw/pingme.mp3')})
     if(u.pathname==='/secure.js')return route.fulfill({contentType:'text/javascript',body:bundle22})
     if(u.pathname.endsWith('/jsQR.js')) return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('node_modules/jsqr/dist/jsQR.js')})
     if(u.pathname.endsWith('/qrcode.js')) return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('node_modules/qrcodejs/qrcode.js')})
@@ -159,6 +160,23 @@ async function main(){
         return result;
       }finally{contact.messages=messages;state.groups=groups;renderChatList();renderMessages();}
     }),['Hari ini',true,true,'Rabu, 1 Januari 2020','Kemarin','Hari ini',true,'Kemarin'])
+    await B.evaluate(async()=>{
+      if(state.tones.msg!=='pingme'||!byId('security-faq').textContent.includes("Q'DD"))throw Error('sound or credit')
+      const audio=await pingSample(unlockedTone)
+      if(!audio||audio.duration<0.4||audio.duration>2)throw Error('sample decoding')
+      const buttons=[...document.querySelectorAll('#room-head .call-action')]
+      if(buttons.length!==2||buttons.some(b=>!b.querySelector('svg')||getComputedStyle(b).backgroundColor!=='rgb(52, 238, 153)'))throw Error('call actions')
+      const contact=currentChat(),messages=contact.messages
+      try{
+        contact.messages=Array.from({length:260},(_,i)=>({text:'entry_'+i,sentAt:Date.now()+i}))
+        renderedRoom=null;renderMessages()
+        const count=()=>byId('chat-messages').querySelectorAll('[onclick^="selectMsgAction"]').length
+        if(count()!==100)throw Error('first page')
+        olderMessages();olderMessages()
+        if(count()!==260||!byId('chat-messages').textContent.includes('entry_0'))throw Error('older messages')
+      }finally{contact.messages=messages;renderedRoom=null;renderMessages()}
+    })
+    console.log('PASS green call controls, credit, decoded sound and 260 messages paged')
     console.log('PASS chronological group and private chats, date separators, midnight and reload')
     await A.locator('#room-options summary').click()
     await A.locator('[onclick="sendPingAlert()"]').click()
