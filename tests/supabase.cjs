@@ -40,7 +40,7 @@ async function confirm(email,recovery=false){
   }
   throw Error('Local confirmation email missing')
 }
-async function device(browser,email,signup,scanned){
+async function device(browser,email,signup,scanned,archive){
   const ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}})
   await ctx.route('**/*',async route=>{
     const url=new URL(route.request().url())
@@ -116,11 +116,24 @@ async function device(browser,email,signup,scanned){
   if (!signup) {
     await p.locator('#transfer-account').waitFor()
     assert.equal(await p.evaluate(async()=> (await client().from('pingme_inbox').select('id')).data.length),0)
-    await form.locator('[name=password]').fill('invalid-password-123')
-    await p.locator('#transfer-account').click()
-    await p.waitForFunction(()=>document.querySelector('#account-status').textContent.includes('belum dapat dipindahkan'))
+    const transfer=archive?'#transfer-account':'#transfer-skip'
+    if(archive){
+      await p.locator('#transfer-file').setInputFiles({name:'copy.pingme',mimeType:'application/octet-stream',buffer:Buffer.from(archive.file)})
+      await p.locator('#transfer-code').fill('a'.repeat(43))
+      await form.locator('[name=password]').fill(password)
+      await p.locator(transfer).click()
+      await p.waitForFunction(()=>byId('transfer-note').textContent.includes('tidak cocok'))
+      assert(await archive.old.evaluate(async()=> (await client().rpc('pingme_current')).data))
+      await p.locator('#transfer-code').fill(archive.code)
+    }else{
+      await form.locator('[name=password]').fill('invalid-password-123')
+      p.once('dialog',d=>d.accept())
+      await p.locator(transfer).click()
+      await p.waitForFunction(()=>document.querySelector('#account-status').textContent.includes('belum dapat dipindahkan'))
+    }
     await form.locator('[name=password]').fill(password)
-    await p.locator('#transfer-account').click()
+    p.once('dialog',d=>d.accept())
+    await p.locator(transfer).click()
   }
   await p.waitForFunction(()=>/^[0-9]{6}$/.test(document.querySelector('#header-pin')?.textContent))
   assert(await p.evaluate(()=>!otherOwner(account.uid)&&otherOwner('someone-else')&&localStorage.getItem(bindingKey)===account.uid))
@@ -991,6 +1004,13 @@ async function main(){
     await change.getByText('Simpan sandi baru').click()
     await reset.getByText(/Sandi berhasil diubah/).waitFor()
     console.log('PASS admin recovery, access checks, duplicate suppression, local mail and new password')
+    const archive=await A.evaluate(async code=>{
+      state.vault.push({title:'transfer-test',secret:'local'})
+      return P22.archive(portableData(),code)
+    },code)
+    const next=await device(browser,'alice@example.com',false,null,{file:archive.file,code,old:A})
+    assert(await next.p.evaluate(async()=>state.vault.some(x=>x.title==='transfer-test')&&await P22.fp((await P22.load()).bundle)===await P22.fp(await P22.api('key'))))
+    console.log('PASS invalid code preserves old session, valid archive moves identity and vault')
   }finally{server.close();await browser.close()}
 }
 main().catch(e=>{console.error(e.name,e.message.split('\n')[0].slice(0,100),e.stack.split('\n').filter(l=>l.includes('supabase.cjs')).slice(-2));process.exitCode=1})

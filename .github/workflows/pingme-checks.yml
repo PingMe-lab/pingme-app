@@ -4,7 +4,7 @@ concurrency:
   cancel-in-progress: true
 on:
   push:
-    branches: [fix/persist-device-pin]
+    branches: [fix/persist-device-pin, fix/apk-transfer-2305]
     paths: ['index.html', 'tests/**', 'supabase/migrations/**', '.github/workflows/pingme-checks.yml']
 permissions:
   contents: read

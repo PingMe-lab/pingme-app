@@ -35,10 +35,16 @@ async function prepare(renew=false){
   const backup=await new CompactEncrypt(pack(raw)).setProtectedHeader({alg:'dir',enc:'A256GCM',typ:'pingme-backup'}).encrypt(secret)
   return {backup,code:enc(secret),previous}
 }
-async function restore(backup,code,previous=null){
+async function openBackup(backup,code,pin){
   validate(backup.length<6000&&code.length===43)
-  const raw=unpack((await compactDecrypt(backup,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})).plaintext)
-  validate(raw.pin===state.myPin,'Cadangan ini milik akun lain.')
+  const opened=await compactDecrypt(backup,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})
+  validate(opened.protectedHeader.typ==='pingme-backup')
+  const raw=unpack(opened.plaintext)
+  validate(raw.pin===pin,'Cadangan ini milik akun lain.')
+  return raw
+}
+async function restore(backup,code,previous=null){
+  const raw=await openBackup(backup,code,state.myPin)
   const bundle={},value={uid:account.uid,backup}
   for(const [field,name,uses] of [['ex','ECDH',['deriveBits']],['sig','ECDSA',['sign']]]){
     const jwk=raw[field]
@@ -147,7 +153,7 @@ async function reveal(blob,path,info){
   const type=/^(image\/(png|jpeg|webp|gif|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|application\/pdf)$/i.test(info.type)?info.type:'application/octet-stream'
   return new Blob([clear],{type})
 }
-window.P22={renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
+window.P22={inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
 
 // Portable history is separate from the login session. Use the original recovery
 // code when a protected key exists. Never write the code into the file.
@@ -168,10 +174,20 @@ async function archive(data,code){
   return {file,code:registered?null:code}
 }
 async function unarchive(file,code){
+  return openArchive(file,code,account.uid,state.myPin)
+}
+// Local validation only. Registration and actual restore still require an active session.
+async function inspectTransfer(file,code,uid,pin,history){
+  const archive=history?await openArchive(file,code,uid,pin):null
+  const backup=history?archive.backup:file
+  if(!history||backup)await openBackup(backup,code,pin)
+  return {contacts:archive?.data?.contacts?.length,hasKey:!!backup}
+}
+async function openArchive(file,code,uid,pin){
   validate(file.length<=46*1024*1024&&code.length===43)
   const {plaintext,protectedHeader}=await compactDecrypt(file,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})
   validate(protectedHeader.typ==='pingme-transfer-v1')
   const raw=unpack(plaintext)
-  validate(raw.uid===account.uid&&raw.pin===state.myPin&&raw.created>0)
+  validate(raw.uid===uid&&raw.pin===pin&&raw.created>0,'Cadangan ini milik akun lain.')
   return raw
 }
