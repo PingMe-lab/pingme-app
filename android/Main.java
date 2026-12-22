@@ -51,14 +51,14 @@ public class Main extends Activity {
  }
  public static class Demo extends Service {
    static Demo running;
-   Ringtone tone;
+   AudioTrack tone;
    PendingIntent alarm;
    boolean started;
    void clean(){
      running=null;
      h.removeCallbacksAndMessages(null);
      if(alarm!=null){getSystemService(AlarmManager.class).cancel(alarm);alarm=null;}
-     if(tone!=null){tone.stop();tone=null;}
+     if(tone!=null){tone.release();tone=null;}
    }
    boolean audible(){
      AudioManager audio=getSystemService(AudioManager.class);
@@ -89,10 +89,19 @@ public class Main extends Activity {
        NotificationChannel test=new NotificationChannel("localTest","Simulasi lokal",NotificationManager.IMPORTANCE_HIGH);
        test.setSound(null,null);nm(this).createNotificationChannel(test);
        if(nm(this).getNotificationChannel("localTest").getImportance()==0){status(this,"Izinkan notifikasi Simulasi lokal.");stopSelf();return START_NOT_STICKY;}
-       tone=RingtoneManager.getRingtone(this,nm(this).getNotificationChannel(CH).getSound());
-       if(tone==null){status(this,"Pilih nada lain di Setelan dering.");stopSelf();return START_NOT_STICKY;}
-       tone.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
-       tone.setLooping(true);
+       int rate=24000;
+       short[] pcm=new short[rate*3];
+       int[] notes={659,784,988,784,880,1175};
+       for(int j=0;j<notes.length;j++)for(int k=0;k<4800;k++){
+         double t=k/(double)rate, phase=2*Math.PI*notes[j]*t;
+         double env=Math.min(1,t*80)*Math.min(1,(0.2-t)*22);
+         pcm[j*5600+k]=(short)(env*(14000*Math.sin(phase)+3000*Math.sin(2*phase)));
+       }
+       tone=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder()
+         .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+         .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+         .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.length*2).build();
+       if(tone.write(pcm,0,pcm.length)!=pcm.length||tone.setLoopPoints(0,pcm.length,-1)!=AudioTrack.SUCCESS)throw new IllegalStateException();
        running=this;
        if(exact(this))try{
          alarm=PendingIntent.getBroadcast(this,23,new Intent(this,Wake.class).putExtra("deadline",end),FLAGS);
@@ -117,9 +126,9 @@ public class Main extends Activity {
      String report="Mulai pada detik "+(15-left/1000)+" · layar "+(asleep?"mati":"menyala");
      status(this,report);
      h.postDelayed(()->{
-       boolean playing=tone!=null&&tone.isPlaying();
+       boolean playing=tone!=null&&tone.getPlayState()==AudioTrack.PLAYSTATE_PLAYING&&tone.getPlaybackHeadPosition()>0;
        android.util.Log.i("PingMe","Playback="+playing+" screenOff="+asleep+" delayMs="+(-left));
-       if(!playing){status(this,"Pemutar gagal. Pilih nada lain di Setelan dering.");stopSelf();}
+       if(!playing){status(this,"Pemutar gagal. Periksa pengaturan suara HP.");stopSelf();}
      },700);
      h.postDelayed(()->{status(this,report+" · Tes selesai.");stopSelf();},25000+left);
    }
@@ -171,7 +180,7 @@ public class Main extends Activity {
    });
    label(col,"Pindah dari Chrome? Cadangkan data dan kode pemulihan sebelum memindahkan akun.",16,0xffbed0e1);
    label(col,"Dering panggilan",21,Color.WHITE);
-   label(col,"Tes lokal tanpa akun. Panggilan dari orang lain masih memerlukan PingMe berjalan.",16,0xffbed0e1);
+   label(col,"Tes lokal memakai melodi PingMe. Panggilan dari orang lain masih memerlukan PingMe berjalan.",16,0xffbed0e1);
    add(col,"Tes dering · 15 detik",v->test());
    note=label(col,getSharedPreferences("tone",0).getString("result","Aktifkan suara dan izinkan notifikasi."),16,0xff51e0bf);
    add(col,"Hentikan tes",v->{stopService(new Intent(this,Demo.class));status(this,"Tes dihentikan.");});
