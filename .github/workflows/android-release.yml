@@ -60,6 +60,7 @@ jobs:
           adb shell input keyevent 223
           sleep 17
           adb logcat -d -s AndroidRuntime:E PingMe:I
+          adb logcat -d -s PingMe:I | grep "Playback=true screenOff=true"
           adb shell dumpsys notification | grep -E 'NotificationRecord.*pkg=id.pingme.app .*id=210 '
           sleep 25
           if adb shell dumpsys notification | grep -E 'NotificationRecord.*pkg=id.pingme.app .*id=210 '; then exit 1; fi
