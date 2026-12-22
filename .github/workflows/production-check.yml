@@ -1,0 +1,22 @@
+name: Verify public PingMe 23.3 Android download
+on:
+  push:
+    branches: [fix/apk-transfer-2305]
+    paths: ['.github/workflows/production-check.yml']
+permissions: {}
+jobs:
+  public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify public page, download headers and exact signed APK
+        run: |
+          set -eu
+          url=https://pingme-app.vercel.app
+          curl -fsS "$url/" -o page
+          grep -q 'href="/PingMe-23.0.10.apk"' page
+          curl -fsS -D headers "$url/PingMe-23.0.10.apk" -o app.apk
+          grep -i '^content-disposition: attachment' headers
+          grep -i '^content-type: application/vnd.android.package-archive' headers
+          echo "cfd39f9edea1adcdaf63d7a9db9717fd050dcbfd1e7b0dca95191dabc8f926aa  app.apk" | sha256sum -c -
+          echo 'PASS production Android download'
