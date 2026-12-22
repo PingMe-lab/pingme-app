@@ -265,7 +265,7 @@ public class Main extends Activity {
    ScrollView scroll=new ScrollView(this);ringPanel=scroll;scroll.setVisibility(View.GONE);frame.addView(scroll);
    LinearLayout col=new LinearLayout(this);scroll.addView(col);col.setOrientation(LinearLayout.VERTICAL);col.setPadding(dp(24),dp(46),dp(24),dp(24));
    ImageView icon=new ImageView(this);icon.setImageResource(getApplicationInfo().icon);col.addView(icon,dp(72),dp(72));
-   label(col,"PingMe   ·   23.0.5",26,0xff43e3b0);
+   label(col,"PingMe   ·   23.0.6",26,0xff43e3b0);
    add(col,"Kembali ke PingMe",v->open(frame));
    label(col,"Dering panggilan",21,Color.WHITE);
    label(col,"Tes lokal 15 detik memakai alarm sistem jika diizinkan. Izin ini hanya untuk tes.",16,0xffbed0e1);
@@ -285,7 +285,8 @@ public class Main extends Activity {
    add(col,"Info aplikasi",v->startActivity(new Intent("android.settings.APPLICATION_DETAILS_SETTINGS",Uri.parse("package:"+getPackageName()))));
    info=label(col,"",15,0xffbed0e1);
    add(col,"Setelan dering",v->startActivity(new Intent("android.settings.CHANNEL_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()).putExtra("android.provider.extra.CHANNEL_ID",CH)));
-   handleLaunch(getIntent());
+   saver=new Saver(this);
+   frame.post(()->{if(!isFinishing()&&!isDestroyed())handleLaunch(getIntent());});
    if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED
        && !getSharedPreferences("tone",0).getBoolean("notificationAsked",false)){
      getSharedPreferences("tone",0).edit().putBoolean("notificationAsked",true).apply();
@@ -315,6 +316,7 @@ public class Main extends Activity {
  }
  void showRingPanel(){
    if(web!=null)web.setVisibility(View.GONE);
+   if(loading!=null)loading.setVisibility(View.GONE);
    ringPanel.setVisibility(View.VISIBLE);
    ringPanel.scrollTo(0,0);
    refreshInfo();
@@ -351,10 +353,61 @@ public class Main extends Activity {
      }catch(Exception e){Toast.makeText(this,"Gagal menyimpan. Jangan lanjutkan aktivasi.",Toast.LENGTH_LONG).show();}
    });
  }
+ Saver saver;
+ LinearLayout loading;
+ TextView loadMessage;
+ Button retry;
+ boolean failedLoad,renderGone;
+ int generation;
+ final Runnable timeout=()->{
+   if(!ready&&!renderGone)loadProblem("PingMe belum terbuka. Periksa internet dan coba lagi.");
+ };
+ void loadProblem(String message){
+   timer.removeCallbacks(timeout);
+   loadMessage.setText(message);
+   retry.setVisibility(View.VISIBLE);
+   if(!ringPanel.isShown())loading.setVisibility(View.VISIBLE);
+ }
+ void loadingPage(){
+   generation++;ready=false;failedLoad=false;saver.detach();
+   if(!ringPanel.isShown())loading.setVisibility(View.VISIBLE);
+   retry.setVisibility(View.GONE);
+   loadMessage.setText("Membuka PingMe…");
+   timer.removeCallbacks(timeout);timer.postDelayed(timeout,16000);
+ }
+ void startPage(){
+   loadingPage();
+   web.loadUrl(URL+"?v=23.0.6");
+ }
+ void pageCheck(WebView v,int page){
+   if(page!=generation||failedLoad||v!=web||isDestroyed())return;
+   String check="(()=>{const a=document.getElementById('app-shell');if(!a||!a.clientHeight||a.hidden||a.inert)return false;return ['welcome-card','header-pin','account-status','change-secret','recovery-note'].some(id=>{const x=document.getElementById(id);return x&&x.getClientRects().length>0&&x.textContent.trim().length>0})})()";
+   v.evaluateJavascript(check,result->{
+     if(page!=generation||failedLoad||v!=web||isDestroyed())return;
+     if(!"true".equals(result)){
+       timer.postDelayed(()->pageCheck(v,page),600);return;
+     }
+     v.postVisualStateCallback(page,new WebView.VisualStateCallback(){
+       public void onComplete(long id){
+         if(id!=generation||v!=web||failedLoad||isDestroyed())return;
+         ready=true;timer.removeCallbacks(timeout);loading.setVisibility(View.GONE);
+         v.invalidate();saver.attach(v);
+         android.util.Log.i("PingMe","Visible app content ready");
+       }
+     });
+   });
+ }
  void open(FrameLayout f){
    ringPanel.setVisibility(View.GONE);
-   if(web!=null){web.setVisibility(View.VISIBLE);return;}
+   if(renderGone){recreate();return;}
+   if(web!=null){web.setVisibility(View.VISIBLE);if(!ready)loading.setVisibility(View.VISIBLE);return;}
    web=new WebView(this);web.setBackgroundColor(0xff091423);f.addView(web,-1,-1);
+   loading=new LinearLayout(this);loading.setOrientation(LinearLayout.VERTICAL);loading.setGravity(Gravity.CENTER);
+   loading.setBackgroundColor(0xff091423);loading.setPadding(dp(28),0,dp(28),0);loading.setClickable(true);
+   loadMessage=label(loading,"Membuka PingMe…",18,0xff51e0bf);
+   add(loading,"Coba lagi",x->{if(renderGone)recreate();else{web.stopLoading();web.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);startPage();}});
+   retry=(Button)loading.getChildAt(1);retry.setVisibility(View.GONE);
+   f.addView(loading,-1,-1);
    WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);
    w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setMediaPlaybackRequiresUserGesture(false);
    web.setWebViewClient(new WebViewClient(){
@@ -364,9 +417,22 @@ public class Main extends Activity {
          return true;
        }
        if("blob".equals(r.getUrl().getScheme())&&r.hasGesture())saveBackup(r.getUrl().toString());return !trusted(r.getUrl());}
-     public void onPageStarted(WebView v,String url,Bitmap b){ready=false;}
-     public void onPageFinished(WebView v,String url){ready=trusted(Uri.parse(url));
-       if(ready)v.evaluateJavascript("(()=>{const anchor=document.getElementById('move-panel');if(anchor&&!document.getElementById('ring-settings')){const link=document.createElement('a');link.id='ring-settings';link.href='pingme-settings://ring';link.className='block rounded-xl bg-slate-800 p-4 text-emerald-300 text-sm font-bold';link.textContent='Setelan dan tes dering Android';anchor.before(link)}const row=document.querySelector('#incoming-call-banner button')?.parentElement;if(!row||document.getElementById('native-busy'))return;const b=document.createElement('button');b.id='native-busy';b.textContent='Sibuk';b.onclick=()=>{if(!call||call.phase!=='ringing')return;if(call.room)return rejectOrEndCall();signal(call,'busy');call.declined=true;finishCall(call,'')};row.append(b)})()",null);}
+     public void onPageStarted(WebView v,String url,Bitmap b){loadingPage();}
+     public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError e){
+       if(req.isForMainFrame()){failedLoad=true;loadProblem("Halaman PingMe tidak dapat dimuat ("+e.getErrorCode()+"). Periksa koneksi.");}
+     }
+     public void onReceivedHttpError(WebView v,WebResourceRequest req,WebResourceResponse e){
+       if(req.isForMainFrame()){failedLoad=true;loadProblem("Server PingMe belum siap ("+e.getStatusCode()+").");}
+     }
+     public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
+       if(v!=web)return true;
+       renderGone=true;ready=false;failedLoad=true;generation++;saver.detach();
+       container.removeView(v);web=null;v.destroy();loadProblem("Tampilan Android berhenti. Muat ulang PingMe.");return true;
+     }
+     public void onPageFinished(WebView v,String url){
+       if(failedLoad||v!=web||!trusted(Uri.parse(url))||!url.equals(v.getUrl()))return;
+       pageCheck(v,generation);
+       v.evaluateJavascript("(()=>{const anchor=document.getElementById('move-panel');if(anchor&&!document.getElementById('ring-settings')){const link=document.createElement('a');link.id='ring-settings';link.href='pingme-settings://ring';link.className='block rounded-xl bg-slate-800 p-4 text-emerald-300 text-sm font-bold';link.textContent='Setelan dan tes dering Android';anchor.before(link)}const row=document.querySelector('#incoming-call-banner button')?.parentElement;if(!row||document.getElementById('native-busy'))return;const b=document.createElement('button');b.id='native-busy';b.textContent='Sibuk';b.onclick=()=>{if(!call||call.phase!=='ringing')return;if(call.room)return rejectOrEndCall();signal(call,'busy');call.declined=true;finishCall(call,'')};row.append(b)})()",null);}
    });
    web.setWebChromeClient(new WebChromeClient(){
      public void onPermissionRequest(PermissionRequest r){
@@ -386,9 +452,10 @@ public class Main extends Activity {
      }
    });
    web.setDownloadListener((url,ua,disposition,mime,length)->saveBackup(url));
-   web.loadUrl(URL+"?v=23.0.5");timer.post(tick);
+   web.post(()->{if(web!=null&&!isDestroyed())startPage();});timer.post(tick);
  }
  protected void onActivityResult(int r,int code,Intent i){
+   if(r==6){saver.result(code==RESULT_OK&&i!=null?i.getData():null);return;}
    if(r==5&&backup!=null){
      String blob=backup;backup=null;
      if(code==RESULT_OK&&i!=null)writeBackup(i.getData(),blob);
@@ -402,7 +469,7 @@ public class Main extends Activity {
  }
  void answer(String id,String act){
    if(!ok()||!id.matches("[a-f0-9-]{36}"))return;
-   web.setVisibility(View.VISIBLE);
+   open(container);
    String action=act.equals("yes")?"acceptIncomingCall()":act.equals("busy")?"(call.room?rejectOrEndCall():(signal(call,'busy'),call.declined=true,finishCall(call,'')))":"rejectOrEndCall()";
    web.evaluateJavascript("if(call?.id==='"+id+"'&&call.phase==='ringing'){"+action+"}",null);
  }
@@ -452,5 +519,5 @@ public class Main extends Activity {
    else if(web!=null&&web.canGoBack())web.goBack();
    else moveTaskToBack(true);
  }
- protected void onDestroy(){timer.removeCallbacksAndMessages(null);if(tone!=null)tone.release();if(instance==this)instance=null;if(web!=null)web.destroy();super.onDestroy();}
+ protected void onDestroy(){generation++;ready=false;if(saver!=null)saver.destroy();timer.removeCallbacksAndMessages(null);if(tone!=null)tone.release();if(instance==this)instance=null;if(web!=null)web.destroy();super.onDestroy();}
 }

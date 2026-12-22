@@ -50,7 +50,12 @@ jobs:
           adb shell appops set id.pingme.app SCHEDULE_EXACT_ALARM allow
           adb shell appops set id.pingme.app USE_FULL_SCREEN_INTENT allow
           adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n id.pingme.app/.Main
-          sleep 4
+          timeout 55 bash -c 'until adb logcat -d -s PingMe:I | grep -q "Visible app content ready"; do sleep 2; done' || {
+            adb shell uiautomator dump /sdcard/error.xml
+            adb shell cat /sdcard/error.xml | head -c 2500
+            adb logcat -d -s AndroidRuntime:E chromium:E | tail -15
+            exit 1
+          }
           adb shell uiautomator dump /sdcard/start.xml
           adb pull /sdcard/start.xml /tmp/start.xml
           grep -q 'android.webkit.WebView' /tmp/start.xml
@@ -93,3 +98,36 @@ jobs:
           sleep 25
           if adb shell dumpsys notification | grep -E 'NotificationRecord.*pkg=id.pingme.app .*id=210 '; then exit 1; fi
           echo 'PASS locked screen and timeout'
+
+      - name: Verify binary save through Android document picker on separate test package
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb shell input keyevent 224
+          adb shell wm dismiss-keyguard
+          adb shell input keyevent 82
+          adb install -r -g android/sample-test.apk
+          adb logcat -c
+          adb shell am start -W -n id.pingme.app/.Main --ez attachment_test true
+          timeout 45 bash -c 'until adb logcat -d -s PingMe:I | grep -q "Visible app content ready"; do sleep 2; done'
+          sleep 2
+          adb shell input tap 360 640
+          sleep 3
+          adb shell uiautomator dump /sdcard/save.xml
+          adb pull /sdcard/save.xml /tmp/save.xml
+          python3 - <<'PY'
+          import re,subprocess,xml.etree.ElementTree as E
+          for n in E.parse('/tmp/save.xml').iter('node'):
+              if n.get('text','').lower()=='save' or n.get('resource-id','').endswith(':id/button1'):
+                  a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+                  subprocess.check_call(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)])
+                  break
+          else:
+              print([n.get('text','')[:64] for n in E.parse('/tmp/save.xml').iter('node')][:25])
+              subprocess.run(['adb','logcat','-d','-s','AndroidRuntime:E','chromium:E'])
+              raise Exception('missing save dialog')
+          PY
+          sleep 4
+          adb pull /sdcard/Download/PingMe-sample.bin /tmp/test.bin
+          python3 -c "assert open('/tmp/test.bin','rb').read()==bytes(i%251 for i in range(275123))"
+          echo 'PASS Android saved all 275123 bytes'
