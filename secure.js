@@ -10,6 +10,35 @@ const keyId=()=> 'device22:'+account.uid
 const fp=async key=>enc(new Uint8Array(await crypto.subtle.digest('SHA-256',pack([key.ex,key.sig]))))
 const target=(peer,room)=>room||[state.myPin,peer].sort().join(':')
 const validate=(ok,msg='Kunci atau tanda tangan tidak cocok.')=>{if(!ok)throw Error(msg)}
+// The file holds a random wrapping key. Only its authenticated JWE ciphertext goes to the account.
+const modern=s=>typeof s==='string'&&s.startsWith('PM23|')
+async function portable(body,code){
+  const secret=rand(32)
+  const sealed=await new CompactEncrypt(dec(code)).setProtectedHeader({alg:'dir',enc:'A256GCM',typ:'pingme-recovery-v2'}).encrypt(secret)
+  const id=await rpcValue('pingme_portable','put',{sealed})
+  validate(typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id))
+  return ['PM23',id,enc(secret),body].join('|')
+}
+async function unpackFile(file,code){
+  if(!modern(file))return {body:file,code}
+  const [,id,key,body,extra]=file.split('|')
+  validate(!extra&&body&&/^[a-f0-9-]{36}$/.test(id)&&/^[a-zA-Z0-9_-]{43}$/.test(key))
+  const sealed=await rpcValue('pingme_portable','get',{id})
+  const opened=await compactDecrypt(sealed,dec(key),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})
+  validate(opened.protectedHeader.typ==='pingme-recovery-v2'&&opened.plaintext.length===32)
+  return {body,code:enc(opened.plaintext)}
+}
+async function prepareFile(renew=false){
+  const d=await prepare(renew)
+  return {backup:await portable(d.backup,d.code),previous:d.previous}
+}
+async function localMatch(uid){
+  const saved=await dbHistory('device22:'+uid)
+  if(saved?.uid!==uid||!saved.ex||!saved.sig||!saved.bundle)return false
+  const current=await rpcValue('pingme_portable','public_key')
+  return !!current&&await fp(current)===await fp(saved.bundle)
+}
+
 let active
 async function load(){
   if(active?.uid===account.uid)return active
@@ -36,8 +65,10 @@ async function prepare(renew=false){
   return {backup,code:enc(secret),previous}
 }
 async function openBackup(backup,code,pin){
-  validate(backup.length<6000&&code.length===43)
-  const opened=await compactDecrypt(backup,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})
+  const f=await unpackFile(backup,code)
+  backup=f.body;code=f.code
+  validate(backup.length<6000&&code?.length===43)
+  const opened=await compactDecrypt(f.body,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})
   validate(opened.protectedHeader.typ==='pingme-backup')
   const raw=unpack(opened.plaintext)
   validate(raw.pin===pin,'Cadangan ini milik akun lain.')
@@ -153,7 +184,7 @@ async function reveal(blob,path,info){
   const type=/^(image\/(png|jpeg|webp|gif|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|application\/pdf)$/i.test(info.type)?info.type:'application/octet-stream'
   return new Blob([clear],{type})
 }
-window.P22={inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
+window.P22={modern,prepareFile,localMatch,inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
 
 // Portable history is separate from the login session. Use the original recovery
 // code when a protected key exists. Never write the code into the file.
@@ -164,14 +195,16 @@ async function archive(data,code){
     const key=await load()
     validate(await fp(registered)===await fp(key.bundle))
     backup=key.backup
-    validate(code.length===43)
-    const check=await compactDecrypt(backup,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})
+    const f=await unpackFile(backup,code)
+    code=f.code
+    validate(code?.length===43)
+    const check=await compactDecrypt(f.body,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})
     validate(check.protectedHeader.typ==='pingme-backup'&&unpack(check.plaintext).pin===state.myPin)
   }else code=enc(rand(32))
   const bytes=pack({data,uid:account.uid,pin:state.myPin,backup,created:Date.now()})
   validate(bytes.length<=32*1024*1024,'Data melebihi 32 MB.')
   const file=await new CompactEncrypt(bytes).setProtectedHeader({alg:'dir',enc:'A256GCM',typ:'pingme-transfer-v1'}).encrypt(dec(code))
-  return {file,code:registered?null:code}
+  return {file:await portable(file,code)}
 }
 async function unarchive(file,code){
   return openArchive(file,code,account.uid,state.myPin)
@@ -180,14 +213,21 @@ async function unarchive(file,code){
 async function inspectTransfer(file,code,uid,pin,history){
   const archive=history?await openArchive(file,code,uid,pin):null
   const backup=history?archive.backup:file
-  if(!history||backup)await openBackup(backup,code,pin)
+  if(!history||backup){
+    const raw=await openBackup(backup,code,pin)
+    const current=await rpcValue('pingme_portable','public_key')
+    if(current)for(const field of ['ex','sig'])validate(current[field]===enc(Uint8Array.of(4,...dec(raw[field].x),...dec(raw[field].y))),'Cadangan tidak sesuai dengan kunci terdaftar.')
+  }
   return {contacts:archive?.data?.contacts?.length,hasKey:!!backup}
 }
 async function openArchive(file,code,uid,pin){
-  validate(file.length<=46*1024*1024&&code.length===43)
+  const original=file,f=await unpackFile(file,code)
+  file=f.body;code=f.code
+  validate(file.length<=46*1024*1024&&code?.length===43)
   const {plaintext,protectedHeader}=await compactDecrypt(file,dec(code),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})
   validate(protectedHeader.typ==='pingme-transfer-v1')
   const raw=unpack(plaintext)
   validate(raw.uid===uid&&raw.pin===pin&&raw.created>0,'Cadangan ini milik akun lain.')
+  if(raw.backup&&!modern(raw.backup)&&modern(original))raw.backup=original.split('|').slice(0,3).join('|')+'|'+raw.backup
   return raw
 }
