@@ -40,7 +40,7 @@ async function confirm(email,recovery=false){
   }
   throw Error('Local confirmation email missing')
 }
-async function device(browser,email,signup,scanned,archive){
+async function device(browser,email,signup,scanned,archive,pair=false){
   const ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}})
   await ctx.route('**/*',async route=>{
     const url=new URL(route.request().url())
@@ -116,6 +116,7 @@ async function device(browser,email,signup,scanned,archive){
   if (!signup) {
     await p.locator('#transfer-account').waitFor()
     assert.equal(await p.evaluate(async()=> (await client().from('pingme_inbox').select('id')).data.length),0)
+    if(pair)return p
     const transfer=archive?'#transfer-account':'#transfer-skip'
     if(archive){
       await p.locator('#transfer-file').setInputFiles({name:'copy.pingme',mimeType:'application/octet-stream',buffer:Buffer.from(archive.file.slice(0,-10))})
@@ -898,6 +899,7 @@ async function main(){
     console.log('PASS stale encrypted group roster refused after removal')
     await buyer.evaluate(()=>{state.vault.push({title:'Catatan transfer',secret:'contoh rahasia'});saveState();closeChatRoom();switchTab('privasi')})
     await buyer.locator('#move-panel').click()
+    await buyer.locator('#manual-backup').click()
     await buyer.locator('#move-code').fill(k2.code)
     await buyer.locator('#move-submit').click()
     const saving=buyer.waitForEvent('download')
@@ -1045,6 +1047,7 @@ async function main(){
     console.log('PASS admin recovery, access checks, duplicate suppression, local mail and new password')
     const archive=await A.evaluate(async()=>{
       state.vault.push({title:'transfer-test',secret:'local'})
+      await saveState()
       return P22.archive(portableData(),'')
     })
     const next=await device(browser,'alice@example.com',false,null,{file:archive.file,old:A})
@@ -1064,6 +1067,70 @@ async function main(){
     await A.waitForFunction(()=>typeof account!=='undefined'&&account&&byId('secure-panel').hidden===false)
     assert(await A.evaluate(async()=>await P22.localMatch(account.uid)))
     console.log('PASS return to previous device with original local key, no file or code')
+    const targetPage=await device(browser,'alice@example.com',false,null,null,true)
+    const startPair=async()=>{
+      await targetPage.locator('#pair-start').click()
+      await targetPage.locator('#pair-number').waitFor({timeout:7000})
+      return targetPage.locator('#pair-number').textContent()
+    }
+    await startPair()
+    await targetPage.locator('#pair-cancel').click()
+    await targetPage.locator('#pair-start').waitFor()
+    assert.equal(await A.evaluate(()=>P22.handoff('pending')),null)
+    assert(await A.evaluate(async()=>await P22.localMatch(account.uid)))
+    console.log('PASS cancelled pairing preserves source')
+    const digits=await startPair()
+    await A.evaluate(async()=>{
+      if(!state.vault.some(x=>x.title==='transfer-test'))throw Error('missing source fixture')
+      const key=await P22.load()
+      if(P22.modern(key.backup))key.backup=key.backup.split('|')[3]
+      await approveScreen()
+    })
+    const consent=async code=>{
+      await A.locator('#source-code').fill(code)
+      A.once('dialog',d=>d.accept())
+      await A.locator('#source-approve').click()
+    }
+    await consent(digits==='00000000'?'11111111':'00000000')
+    await A.waitForFunction(()=>byId('source-status')?.textContent.includes('tidak cocok'),null,{timeout:5000})
+    assert.equal(await A.evaluate(async()=>(await P22.handoff('pending')).approved),false)
+    await consent(digits)
+    await A.waitForFunction(()=>byId('source-status')?.textContent.includes('Disetujui'),null,{timeout:8000})
+    console.log('PASS wrong digits rejected and active device approves')
+    await targetPage.locator('#pair-finish').click()
+    await targetPage.waitForFunction(()=>typeof account!=='undefined'&&account&&state.vault.some(x=>x.title==='transfer-test'),null,{timeout:12000})
+    assert(await targetPage.evaluate(async()=>await P22.localMatch(account.uid)&&P22.modern((await P22.load()).backup)))
+    // The password reset test has invalidated Bob's prior session. Reauthenticate on his original browser.
+    const peerPage=await buyer.context().newPage()
+    await buyer.close()
+    await reset.close()
+    await peerPage.goto(site)
+    await peerPage.evaluate(async pass=>{
+      const login=await client().auth.signInWithPassword({email:'bob@example.com',password:pass})
+      if(login.error)throw login.error
+      const activation=await client().rpc('pingme_activate',{take_over:true})
+      if(!activation.data)throw Error('peer login failed')
+      localStorage.setItem('pingme_verified_mode','1')
+    },fresh)
+    await peerPage.reload()
+    await peerPage.waitForFunction(()=>typeof account!=='undefined'&&account&&byId('secure-panel').hidden===false)
+    const sent=await peerPage.evaluate(async pin=>P22.seal({pin},{id:'paired',text:'after move'},true),k1.pin)
+    assert(await targetPage.evaluate(async x=>(await P22.read(x.sent,x.pin,null,'paired')).text==='after move',{sent,pin:newDevice.pin}))
+    assert.equal(await A.evaluate(async()=>!!(await client().rpc('pingme_current')).data),false)
+    console.log('PASS legacy device migration, original contacts send without QR, old session revoked')
+    const secondTarget=await device(browser,'alice@example.com',false,null,null,true)
+    const beforeMove=await targetPage.evaluate(async()=>P22.fp((await P22.load()).bundle))
+    await secondTarget.locator('#pair-start').click()
+    const code2=await secondTarget.locator('#pair-number').textContent({timeout:8000})
+    await targetPage.evaluate(()=>approveScreen())
+    await targetPage.locator('#source-code').fill(code2)
+    targetPage.once('dialog',d=>d.accept())
+    await targetPage.locator('#source-approve').click()
+    await targetPage.waitForFunction(()=>byId('source-status')?.textContent.includes('Disetujui'),null,{timeout:8000})
+    await secondTarget.locator('#pair-finish').click()
+    await secondTarget.waitForFunction(()=>typeof account!=='undefined'&&account&&state.vault.some(x=>x.title==='transfer-test'),null,{timeout:12000})
+    assert.equal(await secondTarget.evaluate(async()=>P22.fp((await P22.load()).bundle)),beforeMove)
+    console.log('PASS modern pairing preserves original keys without a backup file')
   }finally{server.close();await browser.close()}
 }
 main().catch(e=>{console.error(e.name,e.message.split('\n')[0].slice(0,100),e.stack.split('\n').filter(l=>l.includes('supabase.cjs')).slice(-2));process.exitCode=1})

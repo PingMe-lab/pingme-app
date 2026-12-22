@@ -28,7 +28,7 @@
   <script defer src="/supabase.js"></script>
   <script defer src="/qrcode.js"></script>
   <script defer src="/jsQR.js"></script>
-  <script defer src="/secure.js?v=231"></script>
+  <script defer src="/secure.js?v=232"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
@@ -128,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.1</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.2</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -1074,18 +1074,89 @@
         if (event === 'SIGNED_OUT' || (session && session.user.id !== user.id)) location.reload();
       });
     }
+    async function requestMove(box,owner){
+      const note=byId('transfer-note');
+      try{
+        if(otherOwner(owner.uid)||await P22.localMatch(owner.uid)){
+          note.textContent='Kunci sudah tersedia. Gunakan kunci yang sudah ada di perangkat ini.';return;
+        }
+        const r=await P22.beginMove(owner);
+        const form=byId('account-form');
+        const panel=document.createElement('div');panel.className='space-y-3 text-sm';
+        form.before(panel);form.hidden=true;
+        shopText(panel,'Di perangkat lama, buka Privasi → Pindah ke APK atau HP baru → Setujui perangkat baru. Masukkan angka ini di sana.');
+        shopText(panel,r.code,'text-3xl font-bold tracking-widest text-emerald-300').id='pair-number';
+        shopText(panel,'Berlaku maksimal 10 menit. Jangan kirim angka ini kepada siapa pun. Biarkan halaman ini terbuka.');
+        const feedback=shopText(panel,'','text-amber-200');feedback.id='pair-status';
+        let busy=false;
+        primary(panel,'Selesaikan perpindahan',async()=>{
+          if(busy)return;busy=true;
+          try{
+            feedback.textContent='Memeriksa persetujuan…';
+            if(!await P22.collectMove(owner,r)){
+              feedback.textContent='Belum disetujui. Minta persetujuan di perangkat lama lalu ketuk lagi.';return;
+            }
+            localStorage.setItem('pending-move:'+owner.uid,r.id);
+            if(!await P22.handoff('finish',{id:r.id,proof:r.proof}))throw Error();
+            await client().auth.signOut({scope:'others'}).catch(()=>{});
+            location.reload();
+          }catch(e){
+            feedback.textContent='Belum selesai. Periksa koneksi dan ruang penyimpanan. Jika waktu habis, buka ulang PingMe.';
+          }finally{busy=false}
+        }).id='pair-finish';
+        actionButton(panel,'Batalkan',async()=>{
+          if(busy)return;
+          await P22.handoff('cancel',{id:r.id});
+          panel.remove();form.hidden=false;
+        }).id='pair-cancel';
+      }catch{note.textContent='Tidak bisa memulai. Masuk ulang dengan sandi di perangkat baru. Jika ada permintaan sebelumnya, batalkan di perangkat lama atau tunggu 10 menit.'}
+    }
+    async function approveScreen(){
+      const box=settingScreen('Setujui perangkat baru');
+      const r=await P22.handoff('pending');
+      if(!r){
+        shopText(box,'Belum ada permintaan. Masuk di HP baru lalu pilih Pindah dari perangkat aktif.');
+        actionButton(box,'Periksa lagi',approveScreen);return;
+      }
+      const note=shopText(box,'','text-emerald-200 text-sm');note.id='source-status';
+      if(!r.approved){
+        let local;
+        try{local=await P22.load()}catch{}
+        if(!local||!await P22.localMatch(account.uid))note.textContent='Kunci tidak ditemukan di sini. Gunakan perangkat yang masih bisa membaca chat.';
+        else{
+          shopText(box,'Hanya untuk perangkat Anda sendiri. Masukkan 8 angka dari layar perangkat baru. Jangan gunakan angka dari pesan atau telepon.');
+          const input=document.createElement('input');
+          input.id='source-code';input.inputMode='numeric';input.autocomplete='off';input.maxLength=8;
+          input.placeholder='8 angka dari perangkat baru';input.className='w-full rounded-xl p-3 bg-slate-950';box.append(input);
+          const warning=P22.modern(local.backup)?'Kunci chat akan ikut pindah.':'Kunci lama akan mengesahkan kunci baru. Pesan yang belum diterima dan sebagian riwayat grup lama mungkin tidak terbaca. Cadangan kunci lama tidak berlaku untuk pesan baru.';
+          shopText(box,warning,'text-sm text-amber-200');
+          primary(box,'Setujui perpindahan',async()=>{
+            if(!/^\d{8}$/.test(input.value)){note.textContent='Masukkan 8 angka.';return}
+            if(!confirm('Pindahkan PIN '+myNumber()+', profil, kontak, chat pribadi dan brankas ke perangkat Anda? '+warning+' Perangkat ini keluar saat perpindahan selesai.'))return;
+            try{
+              await P22.approveMove(r,input.value,portableData());
+              await approveScreen();
+            }catch(e){note.textContent=e.message?.startsWith('Angka')||e.message?.startsWith('Riwayat')?e.message:'Persetujuan gagal. Periksa jaringan dan masa berlaku.'}
+          }).id='source-approve';
+        }
+      }else note.textContent='Disetujui. Ketuk Selesaikan perpindahan di perangkat baru. Jangan keluar dulu.';
+      actionButton(box,'Batalkan permintaan',async()=>{await P22.handoff('cancel',{id:r.id});await approveScreen()}).id='source-cancel';
+    }
     function showTransfer(form,owner){
       const welcome=byId('welcome-card');
       welcome.querySelector('h1').textContent='Pindah ke perangkat ini';
       welcome.querySelectorAll('p,button').forEach(el=>{if(!byId('welcome-form').contains(el))el.hidden=true;});
       const status=byId('account-status');
-      status.textContent='Pindah ke sini · PIN '+owner.number+'. Akun lama tetap aktif selama Anda menyiapkan cadangan.';
+      status.textContent='PIN '+owner.number+' · Perangkat lama tetap aktif sampai perpindahan selesai.';
       const box=document.createElement('div');
       box.className='space-y-3 text-sm';
       box.innerHTML='<p>Di perangkat lama, buka Privasi → Pindah ke APK atau HP baru. Unduh cadangan lengkap (.pingme). Masuk dengan akun yang sama dan pilih berkas di sini. Kode hanya untuk format lama. Berkas .p22 hanya membawa kunci chat.</p>'+
         '<label class="block">Pilih satu berkas cadangan<input type="file" id="transfer-file" class="block mt-2 w-full text-xs"></label>'+
         '<input type="password" id="transfer-code" aria-label="Kode cadangan" autocomplete="off" spellcheck="false" placeholder="Tempel kode cadangan" class="w-full rounded-xl p-3 bg-slate-950">'+
         '<p id="transfer-note" role="status" class="text-amber-200"></p>';
+      const start=primary(box,'Pindah dari perangkat aktif',()=>requestMove(box,owner));
+      start.id='pair-start';box.prepend(start);
+      start.after(Object.assign(document.createElement('p'),{textContent:'Tanpa berkas. Jika perangkat lama tidak tersedia, gunakan cadangan di bawah.'}));
       form.prepend(box);
       // UI hint only. The server validates session age and password authentication.
       try{
@@ -1620,6 +1691,8 @@
       const box=settingScreen(importing?'Pulihkan di perangkat ini':'Pindah HP atau laptop');
       shopText(box,'PIN '+myNumber()+' · Gunakan akun yang sama di kedua perangkat.','text-emerald-300 text-sm');
       if(!importing){
+        primary(box,'Setujui perangkat baru',approveScreen).id='pair-source';
+        shopText(box,'Untuk pindah tanpa berkas, masuk di perangkat baru dan pilih Pindah dari perangkat aktif. Untuk cara lain, gunakan cadangan di bawah.');
         shopText(box,'1. Buat dan unduh cadangan .pingme di sini. Jangan bagikan berkas.\n2. Masuk di APK atau HP baru dengan email yang sama. Pilih berkas .pingme. Kode hanya diperlukan untuk format lama.\n3. Ketuk Periksa cadangan dan pindah. Konfirmasi untuk mengeluarkan perangkat lama.');
         actionButton(box,'Pulihkan data di perangkat ini',()=>moveScreen(true)).id='import-device';
         shopText(box,'Cadangan berisi profil, kontak, riwayat pribadi, catatan, bot, kanal, nada dan kunci jika aktif. Grup dan lampiran dimuat dari server sesuai izin. Pesan yang menunggu pengiriman tidak ikut.');
@@ -1635,7 +1708,12 @@
         else{
           const needsCode=!!await P22.api('key')&&!P22.modern((await P22.load()).backup);
           code.hidden=!needsCode;code.required=needsCode;
-          note.textContent=needsCode?'Kunci lama membutuhkan kode asli satu kali. Jika tidak ada, pertahankan aplikasi atau browser lama.':'Simpan satu berkas .pingme. Pemulihan memerlukan akun yang sama dan internet.';
+          if(needsCode){
+            form.hidden=true;
+            const manual=actionButton(box,'Cara lain · Cadangan dengan kode lama',()=>{form.hidden=false;manual.hidden=true});
+            manual.id='manual-backup';
+          }
+          note.textContent=needsCode?'Untuk pindah langsung, pilih Setujui perangkat baru di atas. Kode lama hanya untuk membuat berkas cadangan.':'Simpan satu berkas .pingme. Pemulihan memerlukan akun yang sama dan internet.';
         }
         button.disabled=false;
       }catch{note.textContent='Periksa koneksi lalu buka kembali menu ini.';return;}
@@ -1690,7 +1768,7 @@
       primary(box,'Lanjut ke Obrolan',()=>{finishGuide();if(currentChat())closeChatRoom();else switchTab('chats')}).id='skip-restore';
       if(required){
         actionButton(box,'Periksa ulang kunci di sini',()=>threadSettings(item));
-        shopText(box,'Jika chat masih terbaca di perangkat lama, gunakan perangkat itu. Jangan hapus data atau keluar. Jika diminta pindah saat masuk kembali di sana, pilih Gunakan kunci yang sudah ada bila tersedia.');
+        shopText(box,'Jangan hapus data perangkat lama. Jika di sana muncul pilihan Gunakan kunci yang sudah ada, pilih itu dahulu. Setelah chat bisa dibaca di sana, masuk ulang di perangkat baru lalu pilih Pindah dari perangkat aktif.');
       }
       shopText(box,'Pilih .p22 milik PIN '+myNumber()+'. Cadangan baru cukup satu berkas. Hanya berkas lama memerlukan kode asli.','text-sm text-slate-300');
       const form=document.createElement('form');
@@ -5475,6 +5553,9 @@
         shell.inert = true;
         try {
           await resumeAccount();
+          if(localStorage.getItem('pending-move:'+account.uid)){
+            try{await P22.installMove()}catch{throw Error('HistoryUnavailable')}
+          }
           byId('forgot-panel').hidden=true;byId('resend-email').hidden=true;
           document.getElementById('account-form').hidden = true;
           document.getElementById('leave-account').hidden = false;

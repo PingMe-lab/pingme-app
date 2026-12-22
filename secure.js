@@ -62,8 +62,11 @@ async function prepare(renew=false){
   const previous=await api('key')
   if(renew)validate(previous&&await renewable())
   else validate(!previous,'Kunci sudah terdaftar. Gunakan cadangan asli.')
+  return makeKeys(state.myPin,previous)
+}
+async function makeKeys(pin,previous){
   const secret=rand(32)
-  const raw={pin:state.myPin}
+  const raw={pin}
   for(const [field,name,uses] of [['ex','ECDH',['deriveBits']],['sig','ECDSA',['sign','verify']]]){
     const pair=await crypto.subtle.generateKey(alg(name),true,uses)
     raw[field]=await crypto.subtle.exportKey('jwk',pair.privateKey)
@@ -83,29 +86,41 @@ async function openBackup(backup,code,pin){
 }
 async function restore(backup,code,previous=null){
   const raw=await openBackup(backup,code,state.myPin)
-  const bundle={},value={uid:account.uid,backup}
-  for(const [field,name,uses] of [['ex','ECDH',['deriveBits']],['sig','ECDSA',['sign']]]){
-    const jwk=raw[field]
-    value[field]=await crypto.subtle.importKey('jwk',jwk,alg(name),false,uses)
-    bundle[field]=enc(Uint8Array.of(4,...dec(jwk.x),...dec(jwk.y)))
-  }
+  const value=await importDevice(raw,account.uid,backup),bundle=value.bundle
   const old=await api('key')
   if(previous&&old&&await fp(old)!==await fp(bundle)){
     validate(await fp(old)===await fp(previous))
     validate(await rpcValue('pingme_renew_key','replace',{bundle,previous})===true)
   }else validate(!old||await fp(old)===await fp(bundle),'Cadangan tidak sesuai dengan kunci terdaftar.')
-  value.bundle=bundle
   await dbHistory(keyId(),value)
   await api('register',{bundle})
   await dbHistory('trusted22:'+account.uid+':'+state.myPin,{hash:await fp(bundle),verified:true})
   active=value
   return fp(bundle)
 }
+async function importDevice(raw,uid,backup){
+  const bundle={},value={uid,backup}
+  for(const [field,name,uses] of [['ex','ECDH',['deriveBits']],['sig','ECDSA',['sign']]]){
+    const jwk=raw[field]
+    value[field]=await crypto.subtle.importKey('jwk',jwk,alg(name),false,uses)
+    bundle[field]=enc(Uint8Array.of(4,...dec(jwk.x),...dec(jwk.y)))
+  }
+  return {...value,bundle}
+}
 async function check(pin,key,manual=false){
   validate(key&&key.ex&&key.sig,'Ada anggota yang belum membuat kunci.')
   const hash=await fp(key),id='trusted22:'+account.uid+':'+pin
   const previous=await dbHistory(id)
-  validate(!previous||previous.hash===hash,'Kunci kontak berubah. Pengiriman dihentikan.')
+  if(previous&&previous.hash!==hash){
+    let trusted=previous.hash
+    for(const link of await handoff('chain',{pin})){
+      if(await fp(link.prev)!==trusted)continue
+      await verifyMove(pin,link,true)
+      trusted=await fp(link.candidate)
+    }
+    validate(trusted===hash,'Kunci kontak berubah. Pengiriman dihentikan.')
+    await dbHistory(id,{hash,verified:!!previous.verified})
+  }
   if(!previous||manual)await dbHistory(id,{hash,verified:manual})
   return manual||previous?.verified
 }
@@ -191,7 +206,7 @@ async function reveal(blob,path,info){
   const type=/^(image\/(png|jpeg|webp|gif|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|application\/pdf)$/i.test(info.type)?info.type:'application/octet-stream'
   return new Blob([clear],{type})
 }
-window.P22={restoreFile,modern,prepareFile,localMatch,inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
+window.P22={beginMove,approveMove,collectMove,installMove,handoff,restoreFile,modern,prepareFile,localMatch,inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
 
 // Portable history is separate from the login session. Use the original recovery
 // code when a protected key exists. Never write the code into the file.
@@ -237,4 +252,85 @@ async function openArchive(file,code,uid,pin){
   validate(raw.uid===uid&&raw.pin===pin&&raw.created>0,'Cadangan ini milik akun lain.')
   if(raw.backup&&!modern(raw.backup)&&modern(original))raw.backup=original.split('|').slice(0,3).join('|')+'|'+raw.backup
   return raw
+}
+
+// Sign the change of identity and the digest of the encrypted snapshot, never the history itself in public.
+function handoff(op,data={}){return rpcValue('pingme_handoff',op,data)}
+const digest=async bytes=>enc(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)))
+async function matchCode(pin,r){
+  const bytes=dec(await digest(pack(['move',pin,r.id,await fp(r.candidate)])))
+  return String(new DataView(bytes.buffer,bytes.byteOffset).getUint32(0)%100000000).padStart(8,'0')
+}
+async function claim(pin,r,rotate,hash){
+  return {pin,id:r.id,from:await fp(r.prev),to:await fp(r.candidate),rotate,hash}
+}
+async function verifyMove(pin,r,rotate,parcel){
+  const pub=await crypto.subtle.importKey('raw',dec(r.prev.sig),alg('ECDSA'),false,['verify'])
+  const signed=await compactVerify(r.proof,pub,{algorithms:['ES256']})
+  const actual=unpack(signed.payload)
+  validate(signed.protectedHeader.typ==='pingme-move-v1'&&typeof actual.hash==='string')
+  const expected=await claim(pin,r,rotate,parcel?await digest(utf.encode(parcel)):actual.hash)
+  validate(JSON.stringify(expected)===JSON.stringify(actual))
+}
+async function beginMove(owner){
+  const {uid,pin}=owner,id=crypto.randomUUID()
+  const d=await makeKeys(pin),secret=rand(32)
+  const sealed=await new CompactEncrypt(dec(d.code)).setProtectedHeader({alg:'dir',enc:'A256GCM',typ:'pingme-recovery-v2'}).encrypt(secret)
+  const backup=['PM23',id,enc(secret),d.backup].join('|')
+  const key=await importDevice(await openBackup(d.backup,d.code,pin),uid,backup)
+  const candidate=key.bundle
+  const prev=await handoff('start',{id,candidate,sealed})
+  return {id,key,candidate,prev,code:await matchCode(pin,{id,candidate})}
+}
+async function approveMove(r,code,data){
+  const device=await load(),pin=state.myPin
+  validate(await fp(device.bundle)===await fp(r.prev),'Gunakan perangkat yang masih dapat membaca chat.')
+  validate(code===await matchCode(pin,r),'Angka tidak cocok. Periksa layar perangkat baru.')
+  const rotate=!modern(device.backup)
+  const trusts=[]
+  for(const p of new Set([...state.contacts.map(x=>x.pin),...state.groups.flatMap(x=>x.members||[])])){
+    if(p===pin||!verifiedPin.test(p))continue
+    const trust=await dbHistory('trusted22:'+account.uid+':'+p)
+    if(trust)trusts.push([p,trust])
+  }
+  const bytes=pack({data,trusts,backup:rotate?null:device.backup})
+  validate(bytes.length<9000000,'Riwayat terlalu besar untuk pindah langsung. Perangkat lama tetap aktif.')
+  const pub=await crypto.subtle.importKey('raw',dec(r.candidate.ex),alg('ECDH'),true,[])
+  const parcel=await new CompactEncrypt(bytes).setProtectedHeader({alg:'ECDH-ES+A256KW',enc:'A256GCM',typ:'pingme-move-data'}).encrypt(pub)
+  const proof=await new CompactSign(pack(await claim(pin,r,rotate,await digest(utf.encode(parcel))))).setProtectedHeader({alg:'ES256',typ:'pingme-move-v1'}).sign(device.sig)
+  validate(await handoff('approve',{id:r.id,parcel,proof,rotate})===true)
+}
+async function collectMove(owner,r){
+  const {uid,pin}=owner
+  const reply=await handoff('collect',{id:r.id})
+  validate(reply,'Permintaan berakhir. Mulai lagi.')
+  if(!reply.proof)return false
+  const {proof,parcel,rotate}=reply
+  await verifyMove(pin,{...r,proof},rotate,parcel)
+  const opened=await compactDecrypt(parcel,r.key.ex,{keyManagementAlgorithms:['ECDH-ES+A256KW'],contentEncryptionAlgorithms:['A256GCM']})
+  validate(opened.protectedHeader.typ==='pingme-move-data')
+  const {data,trusts,backup}=unpack(opened.plaintext)
+  const key=rotate?r.key:await importDevice(await openBackup(backup,'',pin),uid,backup)
+  validate(await fp(key.bundle)===await fp(rotate?r.candidate:r.prev))
+  combineData(data)
+  r.proof=proof
+  await dbHistory('incoming:'+uid,{id:r.id,key,data,trusts})
+  return true
+}
+async function installMove(){
+  const uid=account.uid,slot='incoming:'+uid
+  const pending=await dbHistory(slot)
+  if(!pending||!await handoff('receipt',{id:pending.id}))return
+  const {key,data,trusts}=pending
+  validate(key.uid===uid&&await fp(key.bundle)===await fp(await api('key')))
+  await dbHistory(keyId(),key)
+  for(const [p,t] of trusts)if(verifiedPin.test(p)&&p!==state.myPin)await dbHistory('trusted22:'+uid+':'+p,t)
+  await dbHistory('trusted22:'+uid+':'+state.myPin,{hash:await fp(key.bundle),verified:true})
+  active=key
+  window.state=combineData(data)
+  delete state.needsBackup
+  validate(await saveState(),'Penyimpanan penuh')
+  await dbHistory(slot,null)
+  localStorage.removeItem('pending-move:'+uid)
+  sessionStorage.setItem('move-success',uid)
 }
