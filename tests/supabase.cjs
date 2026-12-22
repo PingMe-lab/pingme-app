@@ -453,9 +453,39 @@ async function main(){
     await A.locator('#record-panel').getByText('Batal').click()
     await A.locator('#record-panel').waitFor({state:'hidden'})
     console.log('PASS visible voice timer and cancellation')
+    const approveFile=async p=>{
+      await p.locator('#send-reviewed').waitFor({timeout:6500})
+      assert((await p.locator('#recipient-review').textContent()).includes(await p.evaluate(()=>currentChat().contactPin)))
+      await p.locator('#send-reviewed').click()
+    }
+    const trial={name:'sample.apk',mimeType:'application/octet-stream',buffer:Buffer.from('test bytes only')}
+    const pickTrial=async()=>{
+      const picking=A.waitForEvent('filechooser')
+      await A.evaluate(()=>chooseAttachment('file'))
+      return picking
+    }
+    const stale=await pickTrial()
+    const priorCount=await A.evaluate(()=>{
+      const c=currentChat();roomVersion++;return c.messages.length
+    })
+    await stale.setFiles(trial)
+    assert.equal(await A.locator('#recipient-review').count(),0)
+    const abortUpload=await pickTrial()
+    await abortUpload.setFiles(trial)
+    await A.locator('#recipient-review').getByText('Batal').click()
+    await A.waitForFunction(()=>!reviewing)
+    const altered=await pickTrial()
+    await altered.setFiles(trial)
+    await A.locator('#send-reviewed').waitFor()
+    await A.evaluate(()=>roomVersion++)
+    await approveFile(A)
+    await A.waitForFunction(()=>!reviewing)
+    assert.equal(await A.evaluate(()=>currentChat().messages.length),priorCount)
+    console.log('PASS file picker stale chat, cancellation and changed destination before approval')
     await A.locator('#btn-voice-note').click()
     await A.waitForFunction(()=>document.querySelector('#record-clock').innerText.includes('00:01'))
     await A.locator('#record-panel').getByText(/Kirim/).click()
+    await approveFile(A)
     await B.waitForFunction(()=>currentChat().messages.some(m=>m.mediaType==='audio'&&m.filePath))
     console.log('PASS private voice note received')
     const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
@@ -482,7 +512,9 @@ async function main(){
         assert.equal(await A.evaluate(()=>currentChat().messages.length),before)
         await A.locator('#confirm-photo').click()
       }
-      await A.waitForFunction(()=>state.contacts[0].messages.at(-1).status!=='Mengirim…')
+      if(key!=='image'||await A.evaluate(()=>currentChat().lastAttachment?.testImage))await approveFile(A)
+      await A.waitForFunction(n=>currentChat().messages.length>n&&currentChat().messages.at(-1).status!=='Mengirim…'&&!reviewing,before)
+      if(key==='image')await A.evaluate(()=>currentChat().lastAttachment.testImage=true)
       const sent=await A.evaluate(()=>state.contacts[0].messages.at(-1))
       assert(sent.filePath,'No upload for '+key+' '+await A.locator('#file-note').textContent())
       await B.waitForFunction(path=>state.contacts[0].messages.some(m=>m.filePath===path),sent.filePath)
@@ -537,6 +569,7 @@ async function main(){
     assert(clip.size>0&&clip.size<10485760&&clip.released&&clip.count===countBefore)
     await A.locator('#clip-caption').fill('Tes video kamera')
     await A.locator('#send-clip').click()
+    await approveFile(A)
     await B.waitForFunction(name=>currentChat().messages.some(m=>m.fileName===name&&m.text.includes('Tes video kamera')),clip.name)
     await B.locator('[data-filename="'+clip.name+'"]').click()
     await B.waitForFunction(()=>[...document.querySelectorAll('#chat-messages video')].some(v=>v.videoWidth>0))
@@ -759,7 +792,8 @@ async function main(){
     await A.evaluate(()=>mutateMessage(currentChat(),currentChat().messages.at(-1),'edit','Revisi 22'))
     await buyer.waitForFunction(()=>currentChat().messages.some(m=>m.encrypted&&m.text==='Revisi 22'))
     console.log('PASS private JWE, QR, recovery key validation, encrypted edit and no plaintext fallback')
-    await A.evaluate(()=>sendAttachment(new File(['Isi dokumen 22'],'uji22.txt',{type:'text/plain'}),'file','Dokumen 22'))
+    await A.evaluate(async()=>{await refreshPin(currentChat());void sendAttachment(new File(['Isi dokumen 22'],'uji22.txt',{type:'text/plain'}),'file','Dokumen 22')})
+    await approveFile(A)
     await buyer.waitForFunction(()=>currentChat().messages.some(m=>m.encrypted&&m.cryptoFile&&m.text==='Dokumen 22'))
     assert(await buyer.evaluate(async()=>{
       const m=currentChat().messages.find(m=>m.text==='Dokumen 22')
@@ -767,8 +801,21 @@ async function main(){
       return !((await data.text()).includes('Isi dokumen 22'))&&(await (await P22.reveal(data,m.filePath,m.cryptoFile)).text())==='Isi dokumen 22'
     }))
     console.log('PASS private encrypted file storage and recovery')
+    const savedKey=await A.evaluate(()=>{const c=currentChat(),i=c.messages.findIndex(m=>m.mine&&m.text==='Dokumen 22');return c.messages.splice(i,1)[0].clientKey})
+    assert(await buyer.evaluate(async ({peer,key})=>{
+      const r=await client().rpc('pingme_sent_page',{peer,after_id:0})
+      return !r.error&&!r.data.some(x=>x.client_key===key)
+    },{peer:k1.pin,key:savedKey}))
+    for(let i=0;i<2;i++){
+      A.once('dialog',d=>d.accept())
+      await A.evaluate(()=>reconcileSent())
+      assert(await A.evaluate(key=>{const rows=currentChat().messages.filter(m=>m.clientKey===key);return rows.length===1&&rows[0].mine&&!!rows[0].cryptoFile&&rows[0].text==='Dokumen 22'},savedKey))
+    }
+    console.log('PASS encrypted sent history repair, repeat sync and sender isolation')
     await buyer.locator('#chat-input').fill('Keterangan awal')
-    await buyer.locator('#pick-image').setInputFiles({name:'keterangan.png',mimeType:'image/png',buffer:png})
+    const cp=buyer.waitForEvent('filechooser')
+    await buyer.evaluate(()=>chooseAttachment('image'))
+    await (await cp).setFiles({name:'keterangan.png',mimeType:'image/png',buffer:png})
     assert.equal(await buyer.locator('#caption').inputValue(),'Keterangan awal')
     await buyer.locator('#caption').fill('Foto terenkripsi bersama teks 🌷')
     await buyer.evaluate(()=>{window.originalDm=dmSend;dmSend=async()=>false})
