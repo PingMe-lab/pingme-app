@@ -9,12 +9,10 @@ jar="$sdk/platforms/android-35/android.jar"
 if [[ ! -f "$jar" || ! -f "$sdk/build-tools/35.0.0/aapt2" ]]; then
   "$sdk/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
 fi
-aapt2 compile --dir res -o res.zip
-aapt2 link -I "$jar" --manifest AndroidManifest.xml --min-sdk-version 28 --target-sdk-version 35 -o raw.apk res.zip
-javac -encoding UTF-8 -source 8 -target 8 -classpath "$jar" -d classes Main.java
-d8 --lib "$jar" --min-api 28 --output dex classes/id/pingme/app/*.class
-zip -qj raw.apk dex/classes.dex
-zipalign -f 4 raw.apk ready.apk
+mkdir -p src
+cp Main.java Cloud.java NativeApp.java src/
+gradle --no-daemon -Pandroid.useAndroidX=true assembleRelease
+zipalign -f -P 16 4 build/outputs/apk/release/*unsigned.apk ready.apk
 cp "$sdk/build-tools/35.0.0/lib/apksigner.jar" .
 export PASS=$(openssl rand -hex 20)
 keytool -genkeypair -alias trial -keystore "$RUNNER_TEMP/trial.p12" -storepass:env PASS -keyalg RSA -keysize 3072 -validity 365 -dname "CN=PingMe Test"

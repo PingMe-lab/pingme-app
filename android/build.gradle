@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' version '8.8.2' }
+android {
+ namespace 'id.pingme.app'
+ compileSdk 35
+ defaultConfig { applicationId 'id.pingme.app'; minSdk 28; targetSdk 35; versionCode 23005; versionName '23.0.4' }
+ sourceSets.main {
+   manifest.srcFile 'AndroidManifest.xml'
+   java.srcDirs = ['src']
+   res.srcDirs = ['res']
+ }
+}
+dependencies { implementation 'com.google.firebase:firebase-messaging:24.1.2' }

@@ -13,6 +13,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: "8.10.2"}
       - run: bash android/build.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -42,6 +46,7 @@ jobs:
           sleep 6
           adb shell input keyevent 82
           adb install -g android/PingMe-23-test.apk
+          adb shell appops set id.pingme.app SCHEDULE_EXACT_ALARM allow
           adb shell appops set id.pingme.app USE_FULL_SCREEN_INTENT allow
           adb shell am start -W -n id.pingme.app/.Main
           sleep 3
