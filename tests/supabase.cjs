@@ -120,18 +120,19 @@ async function device(browser,email,signup,scanned,archive){
     if(archive){
       await p.locator('#transfer-file').setInputFiles({name:'copy.pingme',mimeType:'application/octet-stream',buffer:Buffer.from(archive.file)})
       await p.locator('#transfer-code').fill('a'.repeat(43))
-      await form.locator('[name=password]').fill(password)
+      assert(await form.locator('[name=password]').isHidden())
       await p.locator(transfer).click()
       await p.waitForFunction(()=>byId('transfer-note').textContent.includes('tidak cocok'))
       assert(await archive.old.evaluate(async()=> (await client().rpc('pingme_current')).data))
       await p.locator('#transfer-code').fill(archive.code)
     }else{
+      await p.locator(transfer).click()
       await form.locator('[name=password]').fill('invalid-password-123')
       p.once('dialog',d=>d.accept())
       await p.locator(transfer).click()
       await p.waitForFunction(()=>document.querySelector('#account-status').textContent.includes('belum dapat dipindahkan'))
     }
-    await form.locator('[name=password]').fill(password)
+    if(!archive)await form.locator('[name=password]').fill(password)
     p.once('dialog',d=>d.accept())
     await p.locator(transfer).click()
   }

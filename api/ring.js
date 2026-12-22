@@ -50,12 +50,22 @@ function senderToken(){
   if(cached&&cached.exp>Date.now())return cached.value
   return pending||=requestToken().finally(()=>{pending=null})
 }
-async function androidSend(dest,op,id,mode){
+async function androidSend(dest,op,id,mode,authorization){
   const config=await androidConfig()
   if(!config||!['ring','missed','test','message','group'].includes(op))return false
   const token=await senderToken()
   const data={kind:op,binding:dest.binding}
   if(op==='ring'||op==='missed'){data.id=id;data.video=mode==='video'?'1':'0'}
+  // Caller identity comes only from the authenticated owner's RLS-scoped profile.
+  if(op==='ring'){
+    try{
+      const own=await fetch(api+'/rest/v1/pingme_accounts?select=contact_pin&limit=2',{headers:{apikey,authorization},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(1500)})
+      if(own.ok){
+        const rows=await own.json()
+        if(Array.isArray(rows)&&rows.length===1&&typeof rows[0]?.contact_pin==='string'&&/^[0-9]{6}$/.test(rows[0].contact_pin))data.caller=rows[0].contact_pin
+      }
+    }catch{} // A profile lookup failure must not suppress the incoming call.
+  }
   const message={token:dest.android,data,android:{restricted_package_name:'id.pingme.app',priority:'HIGH',ttl:op==='ring'?'30s':'60s'}}
   const r=await fetch('https://fcm.googleapis.com/v1/projects/'+config.project+'/messages:send',{method:'POST',redirect:'error',signal:AbortSignal.timeout(4000),
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({message})})
@@ -148,7 +158,7 @@ module.exports=async(req,res)=>{
       while(queue.length){
         try{
           const dest=unseal(queue.pop(),key)
-          if(dest.android){if(await androidSend(dest,op,call,mode))sent++;continue}
+          if(dest.android){if(await androidSend(dest,op,call,mode,authorization))sent++;continue}
           if(!allowed(dest))continue
           await push.sendNotification(dest,payload,{
             TTL:ttl,urgency:'high',timeout:5500,

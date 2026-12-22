@@ -128,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.0.5</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.0.8</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -889,6 +889,9 @@
           status.textContent='Akun berbeda. Masuk dengan email pemilik PIN di browser ini.';return;
         }
         localStorage.removeItem('pingme_pending_email');
+        try{
+          if(e.submitter?.value==='signin')sessionStorage.setItem('pm-fresh-transfer',JSON.stringify({uid:result.data.session.user.id,at:Date.now()}));
+        }catch{}
         localStorage.setItem('pingme_verified_mode','1');
         location.reload();
       } catch (err) {
@@ -1070,11 +1073,21 @@
       status.textContent='Pindah ke sini · PIN '+owner.number+'. Akun lama tetap aktif selama Anda menyiapkan cadangan.';
       const box=document.createElement('div');
       box.className='space-y-3 text-sm';
-      box.innerHTML='<p>Di perangkat lama, buka Privasi → Pindah ke APK atau HP baru. Simpan satu berkas .pingme untuk membawa riwayat. Berkas .p22 hanya membawa kunci chat.</p>'+
+      box.innerHTML='<p>Di perangkat lama, buka Privasi → Pindah ke APK atau HP baru. Pilih cadangan lengkap (.pingme) dan salin kode yang muncul saat membuatnya. Di sini pilih berkas itu dan tempel kodenya. Berkas .p22 hanya membawa kunci chat.</p>'+
         '<label class="block">Pilih satu berkas cadangan<input type="file" id="transfer-file" class="block mt-2 w-full text-xs"></label>'+
         '<input type="password" id="transfer-code" aria-label="Kode cadangan" autocomplete="off" spellcheck="false" placeholder="Tempel kode cadangan" class="w-full rounded-xl p-3 bg-slate-950">'+
         '<p id="transfer-note" role="status" class="text-amber-200"></p>';
       form.prepend(box);
+      // UI hint only. The server validates session age and password authentication.
+      try{
+        const recent=JSON.parse(sessionStorage.getItem('pm-fresh-transfer'));
+        sessionStorage.removeItem('pm-fresh-transfer');
+        if(recent?.uid===owner.uid&&Date.now()>=recent.at&&Date.now()-recent.at<90000){
+          form.dataset.freshUntil=String(recent.at+90000);
+          form.elements.password.parentElement.hidden=true;
+          form.elements.password.required=false;
+        }
+      }catch{}
       form.elements.password.placeholder='Ketik ulang sandi akun PingMe';
       form.elements.password.autocomplete='current-password';
       const button=primary(form,'Periksa cadangan dan pindah',()=>transferAccount(button,owner));
@@ -1092,7 +1105,15 @@
     }
     async function transferAccount(button,owner,skip=false) {
       const form=byId('account-form'),note=byId('transfer-note'),field=byId('transfer-code');
-      if(button.dataset.busy||!form.reportValidity())return;
+      if(button.dataset.busy)return;
+      function requirePassword(){
+        delete form.dataset.freshUntil;
+        form.elements.password.parentElement.hidden=false;
+        form.elements.password.required=true;
+        note.textContent='Masukkan lagi sandi akun untuk mengonfirmasi perpindahan.';
+      }
+      if(form.dataset.freshUntil&&(skip||Date.now()>=Number(form.dataset.freshUntil))){requirePassword();form.elements.password.focus();return;}
+      if(!form.reportValidity())return;
       const file=byId('transfer-file').files[0],code=field.value.replace(/\s/g,'');
       const history=/[.]pingme$/i.test(file?.name||'');
       if(!skip){
@@ -1117,8 +1138,12 @@
         const api=client();
         const user=(await api.auth.getUser()).data.user;
         if (!user || user.id!==owner.uid || otherOwner(user.id) || user.email.toLowerCase()!==form.elements.email.value.trim().toLowerCase()) throw Error();
-        const result=await api.auth.signInWithPassword({email:user.email,password:form.elements.password.value});
-        if (result.error || result.data.user.id!==user.id) throw Error();
+        if(form.dataset.freshUntil){
+          if(skip||Date.now()>=Number(form.dataset.freshUntil)){requirePassword();return;}
+        }else{
+          const result=await api.auth.signInWithPassword({email:user.email,password:form.elements.password.value});
+          if (result.error || result.data.user.id!==user.id) throw Error();
+        }
         const activation=await api.rpc('pingme_activate',{take_over:true});
         if (!activation.data || activation.error) throw Error();
         activated=true;
@@ -1139,6 +1164,7 @@
           alert('Akun sudah pindah, tetapi pemulihan belum lengkap. Simpan berkas dan kode. Buka Privasi untuk mencoba lagi.'+(err.message==='Cadangan tidak sesuai dengan kunci terdaftar.'?' Kunci sudah berubah. Pilih cadangan terbaru.':''));
           location.reload();return;
         }
+        if(stage==='auth')requirePassword();
         if(stage==='auth')byId('account-status').textContent='Akun belum dapat dipindahkan. Periksa kata sandi dan koneksi.';
         note.textContent=stage==='auth'?'Coba lagi.':(err.message==='Cadangan ini milik akun lain.'?err.message:'Berkas atau kode tidak cocok. Periksa pasangan berkas dan kode.')+' Perangkat lama masih aktif.';
       } finally {
