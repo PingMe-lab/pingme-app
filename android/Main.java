@@ -309,7 +309,7 @@ public class Main extends Activity {
  }
  protected void onNewIntent(Intent i){
    super.onNewIntent(i);
-   if(!pendingId.isEmpty()&&SystemClock.elapsedRealtime()<pendingUntil)open(container);
+   if("open".equals(i.getAction())||(!pendingId.isEmpty()&&SystemClock.elapsedRealtime()<pendingUntil))open(container);
    if(i.hasExtra("demo")){
      String action=i.getStringExtra("demo");
      status(this,"yes".equals(action)?"Tes diangkat":"no".equals(action)?"Tes ditolak":"Tes dibatalkan");
@@ -394,16 +394,17 @@ public class Main extends Activity {
      if(!ok()||awaiting)return;
      bind();
      if(!pendingId.isEmpty()){
+       final String requested=pendingId;
        if(SystemClock.elapsedRealtime()>=pendingUntil)pendingId="";
        else if(pendingId.matches("[a-f0-9-]{36}"))web.evaluateJavascript("(()=>{if(typeof account==='undefined'||!account||typeof pollCloudIncoming!=='function')return false;if(call?.id==='"+pendingId+"'&&call.phase==='ringing')return true;void pollCloudIncoming();return false})()",v->{
-         if("true".equals(v)&&!pendingId.isEmpty()&&SystemClock.elapsedRealtime()<pendingUntil){answer(pendingId,pendingAct);pendingId="";}
+         if("true".equals(v)&&requested.equals(pendingId)&&SystemClock.elapsedRealtime()<pendingUntil){answer(pendingId,pendingAct);pendingId="";}
        });
      }
      awaiting=true;web.evaluateJavascript("(()=>{if(typeof call==='undefined'||!call)return [];let c=call;return [c.id,c.phase,c.mode,c.ack===true,!!c.room]})()",s->{
        try{
          awaiting=false;if(!ok())return;
          JSONArray a=new JSONArray(s);String id=a.optString(0),phase=a.optString(1);
-         if(!last.isEmpty()&&(!"ringing".equals(phase)||!last.equals(id))){nm(Main.this).cancel(LIVE);last="";}
+         if(!last.isEmpty()&&(!"ringing".equals(phase)||!last.equals(id))){if(last.equals(Cloud.current))Cloud.current="";nm(Main.this).cancel(LIVE);last="";}
          if(phase.equals("ringing")&&id.matches("[a-f0-9-]{36}")&&!id.equals(last)&&(!visible||!web.isShown())){
            if(Cloud.live(id)||ring(Main.this,id,"video".equals(a.optString(2)))){
              last=id;

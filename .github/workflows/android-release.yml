@@ -17,6 +17,7 @@ jobs:
         with: {distribution: temurin, java-version: "17"}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: "8.10.2"}
+      - run: node tests/fcm.cjs && node tests/alerts.cjs
       - run: bash android/build.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -66,6 +67,7 @@ jobs:
           adb shell input keyevent 223
           sleep 17
           adb logcat -d -s AndroidRuntime:E PingMe:I
+          adb logcat -d -s PingMe:I | grep "System timer armed"
           adb logcat -d -s PingMe:I | grep "Playback=true screenOff=true"
           adb shell dumpsys notification | grep -E 'NotificationRecord.*pkg=id.pingme.app .*id=210 '
           adb logcat -d -s PingMe:I | grep "Incoming controls shown"
