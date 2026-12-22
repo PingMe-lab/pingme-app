@@ -145,12 +145,19 @@ jobs:
             adb shell am start -W -n id.pingme.app/.Main --ez ring_fixture "$mode"
             timeout 45 bash -c 'until adb logcat -d -s PingMe:I | grep -q "Visible app content ready"; do sleep 1; done'
             adb shell input keyevent 223
-            sleep 9
+            sleep 11
             adb logcat -d -s AndroidRuntime:E PingMe:I
             adb logcat -d -s PingMe:I | grep "PASS incoming native call style video=$mode"
             adb shell uiautomator dump /sdcard/live.xml
             adb pull /sdcard/live.xml /tmp/live.xml
             grep -q 'text="Angkat"' /tmp/live.xml
             grep -q 'text="Tolak"' /tmp/live.xml
-            echo "PASS locked native controls video=$mode"
+            if [ "$mode" = true ]; then
+              grep -q 'PIN 654321' /tmp/live.xml
+              grep -q 'Panggilan video' /tmp/live.xml
+            else
+              grep -q 'Kontak Uji · 123456' /tmp/live.xml
+              grep -q 'Panggilan suara' /tmp/live.xml
+            fi
+            echo "PASS display woke with caller identity and locked native controls video=$mode"
           done

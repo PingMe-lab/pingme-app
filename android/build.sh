@@ -31,18 +31,19 @@ s=s.replace(marker,marker+"""
            fixtureStarted=true;
            boolean video=getIntent().getBooleanExtra("ring_fixture",false);
            timer.postDelayed(()->{
+             getSharedPreferences("caller_names",0).edit().putString("123456","Kontak Uji").apply();
              String testId=UUID.randomUUID().toString();
              if(getSystemService(PowerManager.class).isInteractive())throw new AssertionError("Screen was not locked");
-             if(!Cloud.begin(Main.this,testId,video,0)||!Cloud.begin(Main.this,testId,video,0))throw new AssertionError("Ring failed");
+             if(!Cloud.begin(Main.this,testId,video,0,video?"654321":"123456")||!Cloud.begin(Main.this,testId,video,0,video?"654321":"123456"))throw new AssertionError("Ring failed");
              Cloud.end(Main.this,UUID.randomUUID().toString());
              timer.postDelayed(()->{
                for(android.service.notification.StatusBarNotification n:nm(Main.this).getActiveNotifications()){
                  if(n.getId()!=LIVE)continue;
                  Notification msg=n.getNotification();
-                 if(msg.fullScreenIntent!=null&&msg.actions.length>=2&&Notification.CallStyle.class.getName().equals(msg.extras.getString(Notification.EXTRA_TEMPLATE)))
+                 if(getSystemService(PowerManager.class).isInteractive()&&msg.fullScreenIntent!=null&&msg.actions.length>=2&&Notification.CallStyle.class.getName().equals(msg.extras.getString(Notification.EXTRA_TEMPLATE)))
                    android.util.Log.i("PingMe","PASS incoming native call style video="+video);
                }
-             },900);
+             },2300);
            },5500);
          }
          if(getIntent().getBooleanExtra("attachment_test",false)){

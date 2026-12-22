@@ -8,15 +8,24 @@ import java.util.*;
 public class Cloud extends FirebaseMessagingService {
  static volatile String registration="",current="";
  static volatile long expires;
+ static volatile String caller="";
+ static volatile boolean isVideo;
+ static String identity(Context c,String pin){
+   if(pin==null||!pin.matches("[0-9]{6}"))return "";
+   String name=c.getSharedPreferences("caller_names",0).getString(pin,"").replaceAll("[\\p{Cntrl}\\p{Cf}]","").trim();
+   if(name.length()>36)name=name.substring(0,36)+"…";
+   return name.isEmpty()?"PIN "+pin:name+" · "+pin;
+ }
  static void token(String t){registration=t;}
  public void onNewToken(String t){token(t);}
  static boolean live(String id){return !current.isEmpty()&&current.equals(id)&&SystemClock.elapsedRealtime()<expires;}
  // FCM and the WebView can report the same call in either order.
- static synchronized boolean begin(Context c,String id,boolean video,long age){
+ static synchronized boolean begin(Context c,String id,boolean video,long age,String pin){
    if(id==null||!id.matches("[a-f0-9-]{36}")||age< -10000||age>=35000)return false;
    if(live(id))return true;
    if(id.equals(c.getSharedPreferences("cloud",0).getString("ended","")))return false;
    if(live(current))return false;
+   caller=identity(c,pin);isVideo=video;
    current=id;expires=SystemClock.elapsedRealtime()+35000-Math.max(0,age);
    if(!Main.ring(c,id,video)){current="";return false;}
    scheduleEnd(c.getApplicationContext(),id);
@@ -43,6 +52,7 @@ public class Cloud extends FirebaseMessagingService {
      if(n.getId()!=Main.LIVE||extras==null||!id.equals(extras.getString("pm_call")))continue;
      long until=extras.getLong("pm_until"),left=until-SystemClock.elapsedRealtime();
      if(left<=0||left>35000)return false;
+     caller=extras.getString("pm_label","");isVideo=extras.getBoolean("pm_video");
      current=id;expires=until;scheduleEnd(c.getApplicationContext(),id);return true;
    }
    return false;
@@ -75,6 +85,6 @@ public class Cloud extends FirebaseMessagingService {
      notice("Panggilan tak terjawab");return;
    }
    long age=System.currentTimeMillis()-message.getSentTime();
-   if("ring".equals(kind))begin(this,id,"1".equals(data.get("video")),age);
+   if("ring".equals(kind))begin(this,id,"1".equals(data.get("video")),age,data.get("caller"));
  }
 }

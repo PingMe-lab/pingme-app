@@ -39,14 +39,18 @@ public class Main extends Activity {
      if(!"demo".equals(id))Cloud.resumeNotification(this,id);
      if(!active()){finish();return;}
      setShowWhenLocked(true);setTurnScreenOn(true);
-     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_SECURE);
+     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_SECURE
+       |WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED|WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+     if(!getSystemService(PowerManager.class).isInteractive())getWindow().getDecorView().post(()->{
+       if(active()&&!isFinishing()){setShowWhenLocked(true);setTurnScreenOn(true);}
+     });
      LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);
      col.setGravity(Gravity.CENTER);col.setBackgroundColor(0xff081524);
      int d=(int)(getResources().getDisplayMetrics().density*24);
      col.setPadding(d,d,d,d);
      ImageView icon=new ImageView(this);icon.setImageResource(getApplicationInfo().icon);col.addView(icon,d*3,d*3);
-     TextView t=new TextView(this);t.setText("PingMe");t.setTextSize(30);t.setTextColor(Color.WHITE);t.setPadding(0,d,0,d/2);col.addView(t);
-     TextView title=new TextView(this);title.setText(id.equals("demo")?"Simulasi panggilan":"Panggilan masuk");
+     TextView t=new TextView(this);t.setText("demo".equals(id)||Cloud.caller.isEmpty()?"PingMe":Cloud.caller);t.setGravity(Gravity.CENTER);t.setMaxLines(3);t.setTextSize(25);t.setTextColor(Color.WHITE);t.setPadding(0,d,0,d/2);col.addView(t);
+     TextView title=new TextView(this);title.setText(id.equals("demo")?"Simulasi panggilan":Cloud.isVideo?"PingMe · Panggilan video":"PingMe · Panggilan suara");
      title.setTextSize(20);title.setTextColor(0xffa9c6dd);title.setPadding(0,0,0,d*2);col.addView(title);
      LinearLayout row=new LinearLayout(this);col.addView(row,-1,d*3);
      for(String act:new String[]{"no","yes"}){
@@ -75,20 +79,27 @@ public class Main extends Activity {
    boolean demo=id.equals("demo");
    String title=demo?"PingMe · Simulasi panggilan":video?"PingMe · Panggilan video":"PingMe · Panggilan suara";
    PendingIntent yes=button(c,id,"yes"),no=button(c,id,"no");
+   Bundle screenOptions=null;
+   if(Build.VERSION.SDK_INT>=35&&full(c)){
+     ActivityOptions options=ActivityOptions.makeBasic();
+     options.setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+     screenOptions=options.toBundle();
+   }
+   String label=demo||Cloud.caller.isEmpty()?title:Cloud.caller;
    PendingIntent screen=PendingIntent.getActivity(c,0,new Intent(c,Incoming.class).putExtra("id",id)
-     .setData(Uri.parse("pingme-test://screen/"+id)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),FLAGS);
+     .setData(Uri.parse("pingme-test://screen/"+id)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_NO_USER_ACTION),FLAGS,screenOptions);
    Notification.Builder b=new Notification.Builder(c,demo?"localTest":CH).setSmallIcon(android.R.drawable.sym_action_call)
-    .setPriority(Notification.PRIORITY_MAX).setCategory(Notification.CATEGORY_CALL).setContentTitle(title).setTimeoutAfter(35000)
-    .setContentText(demo?"Tes lokal tanpa akun":"Panggilan masuk").setVisibility(Notification.VISIBILITY_PUBLIC)
+    .setPriority(Notification.PRIORITY_MAX).setCategory(Notification.CATEGORY_CALL).setContentTitle(label).setTimeoutAfter(35000)
+    .setContentText(demo?"Tes lokal tanpa akun":title).setVisibility(Notification.VISIBILITY_PRIVATE)
     .setContentIntent(screen);
    if(full(c))b.setFullScreenIntent(screen,true);
    if(!demo){
-     Bundle meta=new Bundle();meta.putString("pm_call",id);meta.putLong("pm_until",Cloud.expires);
+     Bundle meta=new Bundle();meta.putString("pm_call",id);meta.putLong("pm_until",Cloud.expires);meta.putString("pm_label",Cloud.caller);meta.putBoolean("pm_video",video);
      b.addExtras(meta).setOngoing(true).setTimeoutAfter(Math.max(1,Cloud.expires-SystemClock.elapsedRealtime()));
    }
    if(!demo&&Build.VERSION.SDK_INT>=31){
      try{
-       Person caller=new Person.Builder().setName(title).setImportant(true).build();
+       Person caller=new Person.Builder().setName(label).setImportant(true).build();
        b.setStyle(Notification.CallStyle.forIncomingCall(caller,no,yes).setIsVideo(video));
        b.addAction(0,"Sibuk",button(c,id,"busy"));
        Notification incoming=b.build();incoming.flags|=Notification.FLAG_INSISTENT;
@@ -235,7 +246,23 @@ public class Main extends Activity {
  static String pendingId="",pendingAct="";
  static long pendingUntil;
  String bound="",sentToken="";
- long nextBind;
+ long nextBind,nextNames;
+ void refreshNames(String uid){
+   if(SystemClock.elapsedRealtime()<nextNames)return;
+   nextNames=SystemClock.elapsedRealtime()+30000;
+   web.evaluateJavascript("(()=>{if(account?.uid!=="+uid+")return null;return state.contacts.filter(c=>/^[0-9]{6}$/.test(c.contactPin)).slice(0,3000).map(c=>[c.contactPin,String(c.name||'').slice(0,50)])})()",value->{
+     if(!ok()||!uid.equals(bound)||value==null)return;
+     try{
+       JSONArray contacts=new JSONArray(value);
+       SharedPreferences.Editor editor=getSharedPreferences("caller_names",0).edit().clear();
+       for(int i=0;i<contacts.length();i++){
+         JSONArray pair=contacts.getJSONArray(i);
+         if(pair.getString(0).matches("[0-9]{6}"))editor.putString(pair.getString(0),pair.getString(1));
+       }
+       editor.apply();
+     }catch(JSONException ignored){}
+   });
+ }
  FrameLayout container;
  ScrollView ringPanel;
  void bind(){
@@ -244,14 +271,15 @@ public class Main extends Activity {
    web.evaluateJavascript("typeof account!=='undefined'&&account?.uid||''",raw->{
      if(!ok()||raw==null)return;
      if(!raw.matches("\"[a-f0-9-]{36}\"")){
-       if(!bound.isEmpty()){bound="";sentToken="";getSharedPreferences("cloud",0).edit().remove("binding").apply();}
+       if(!bound.isEmpty()){getSharedPreferences("caller_names",0).edit().clear().apply();bound="";sentToken="";getSharedPreferences("cloud",0).edit().remove("binding").apply();}
        return;
      }
      String token=Cloud.registration;
      if(!bound.equals(raw)){
-       bound=raw;sentToken="";
+       bound=raw;sentToken="";nextNames=0;getSharedPreferences("caller_names",0).edit().clear().apply();
        getSharedPreferences("cloud",0).edit().remove("binding").apply();
      }
+     refreshNames(raw);
      if(token.isEmpty()||sentToken.equals(token))return;
      String tag=UUID.randomUUID().toString();
      web.evaluateJavascript("(()=>{if(account?.uid!=="+raw+")return;window.pmRegistered='';pushApi({op:'subscribe',sub:{android:"+JSONObject.quote(token)+",binding:'"+tag+"'}}).then(r=>{if(r.ok&&account?.uid==="+raw+")window.pmRegistered='"+tag+"'}).catch(()=>{})})()",null);
@@ -286,9 +314,10 @@ public class Main extends Activity {
    ScrollView scroll=new ScrollView(this);ringPanel=scroll;scroll.setVisibility(View.GONE);frame.addView(scroll);
    LinearLayout col=new LinearLayout(this);scroll.addView(col);col.setOrientation(LinearLayout.VERTICAL);col.setPadding(dp(24),dp(46),dp(24),dp(24));
    ImageView icon=new ImageView(this);icon.setImageResource(getApplicationInfo().icon);col.addView(icon,dp(72),dp(72));
-   label(col,"PingMe   ·   23.0.7",26,0xff43e3b0);
+   label(col,"PingMe   ·   23.0.8",26,0xff43e3b0);
    add(col,"Kembali ke PingMe",v->open(frame));
    label(col,"Dering panggilan",21,Color.WHITE);
+   label(col,"Jika hanya terdengar dering, cek Izin layar penuh dan aktifkan notifikasi layar kunci di Setelan dering.",15,0xffbed0e1);
    label(col,"Tes lokal 15 detik memakai alarm sistem jika diizinkan. Izin ini hanya untuk tes.",16,0xffbed0e1);
    add(col,"Tes dering · 15 detik",v->test());
    note=label(col,getSharedPreferences("tone",0).getString("result","Aktifkan suara dan izinkan notifikasi."),16,0xff51e0bf);
@@ -398,7 +427,7 @@ public class Main extends Activity {
  }
  void startPage(){
    loadingPage();
-   web.loadUrl(URL+"?v=23.0.7");
+   web.loadUrl(URL+"?v=23.0.8");
  }
  void pageCheck(WebView v,int page){
    if(page!=generation||failedLoad||v!=web||isDestroyed())return;
@@ -413,6 +442,9 @@ public class Main extends Activity {
          if(id!=generation||v!=web||failedLoad||isDestroyed())return;
          ready=true;timer.removeCallbacks(timeout);loading.setVisibility(View.GONE);
          v.invalidate();saver.attach(v);
+         if(!full(Main.this)||nm(Main.this).getNotificationChannel(CH).getImportance()<NotificationManager.IMPORTANCE_HIGH){
+           v.evaluateJavascript("(()=>{const el=document.getElementById('finish-protection');if(!el||document.getElementById('call-access'))return;const link=document.createElement('a');link.id='call-access';link.href='pingme-settings://ring';link.className='text-amber-200 bg-amber-950 p-3 text-sm';link.textContent='Panggilan layar terkunci · Periksa izin layar penuh dan setelan dering';el.before(link)})()",null);
+         }
          android.util.Log.i("PingMe","Visible app content ready");
        }
      });
@@ -507,13 +539,13 @@ public class Main extends Activity {
          if("true".equals(v)&&requested.equals(pendingId)&&SystemClock.elapsedRealtime()<pendingUntil){answer(pendingId,pendingAct);pendingId="";}
        });
      }
-     awaiting=true;web.evaluateJavascript("(()=>{if(typeof call==='undefined'||!call)return [];let c=call;return [c.id,c.phase,c.mode,c.ack===true,!!c.room]})()",s->{
+     awaiting=true;web.evaluateJavascript("(()=>{if(typeof call==='undefined'||!call)return [];let c=call;return [c.id,c.phase,c.mode,c.ack===true,!!c.room,state.contacts.find(x=>x.pin===c.peer)?.contactPin||'']})()",s->{
        try{
          awaiting=false;if(!ok())return;
          JSONArray a=new JSONArray(s);String id=a.optString(0),phase=a.optString(1);
          if(!last.isEmpty()&&(!"ringing".equals(phase)||!last.equals(id))){Cloud.end(Main.this,last);last="";}
          if(phase.equals("ringing")&&id.matches("[a-f0-9-]{36}")&&!id.equals(last)&&(!visible||!web.isShown()||!getSystemService(PowerManager.class).isInteractive()||getSystemService(KeyguardManager.class).isKeyguardLocked())){
-           if(Cloud.begin(Main.this,id,"video".equals(a.optString(2)),0)){
+           if(Cloud.begin(Main.this,id,"video".equals(a.optString(2)),0,a.optString(5))){
              last=id;
              web.evaluateJavascript("if(call?.id==='"+id+"'&&call.phase==='ringing')signal(call,'ringing')",null);
            }
@@ -528,6 +560,8 @@ public class Main extends Activity {
  TextView info;
  protected void onResume(){
    super.onResume();visible=true;refreshInfo();
+   if(ok()&&full(this)&&nm(this).getNotificationChannel(CH).getImportance()>=NotificationManager.IMPORTANCE_HIGH)
+     web.evaluateJavascript("document.getElementById('call-access')?.remove()",null);
  }
  void refreshInfo(){
    if(info!=null)info.setText((!NativeApp.ready?"FCM belum dikonfigurasi":sentToken.isEmpty()?"FCM menunggu pendaftaran":"FCM terdaftar")+"\nLayar penuh "+(full(this)?"aktif":"belum diizinkan")+" · Alarm "+(exact(this)?"aktif":"belum diizinkan")+" · Hemat daya "+(getSystemService(PowerManager.class).isPowerSaveMode()?"aktif":"nonaktif"));
