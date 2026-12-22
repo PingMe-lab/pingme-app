@@ -1131,7 +1131,7 @@
           }catch(e){
             stopped=true;feedback.textContent='Belum selesai. Periksa koneksi dan ruang penyimpanan. Jika waktu habis, buka ulang PingMe.';
           }finally{busy=false}
-        }).id='pair-finish';
+        });finish.id='pair-finish';
         actionButton(panel,'Batalkan',async()=>{
           if(busy)return;
           stopped=true;busy=true;
