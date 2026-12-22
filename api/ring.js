@@ -21,7 +21,7 @@ async function androidConfig(){
   if(!await identity()||!/^AIza[\w-]{35}$/.test(key))return null
   return {app,sender,project:fcmProject,key}
 }
-let cached,pending,verification
+let cached,pending
 async function requestToken(){
   const jwt=await identity()
   if(!jwt)throw Error('identity')
@@ -29,7 +29,7 @@ async function requestToken(){
     const headers={'Content-Type':'application/json'}
     if(auth)headers.Authorization='Bearer '+auth
     const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(3200)})
-    if(!r.ok)throw Error((auth?'iam':'sts')+r.status)
+    if(!r.ok)throw Error('authorization')
     return r.json()
   }
   const s=await post('https://sts.googleapis.com/v1/token',{
@@ -92,21 +92,6 @@ function unseal(value,key){
 }
 module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store')
-  if(req.method==='GET'&&req.query?.android==='verify'){
-    if(!await androidConfig())return res.status(503).json({stage:'config'})
-    if(!verification)verification=(async()=>{
-      try{
-        const token=await senderToken()
-        const r=await fetch('https://fcm.googleapis.com/v1/projects/'+fcmProject+'/messages:send',{
-          method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),
-          headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-          body:JSON.stringify({validate_only:true,message:{topic:'pingme-config-check',data:{kind:'test'},android:{priority:'HIGH',restricted_package_name:'id.pingme.app',ttl:'30s'}}})
-        })
-        return {stage:'fcm',status:r.status,validated:r.ok}
-      }catch(e){return {stage:/^(iam|sts)[0-9]{3}$/.test(e.message)?e.message:'auth'}}
-    })()
-    return res.json(await verification)
-  }
   if(req.method==='GET'&&req.query?.android==='1'){
     const config=await androidConfig()
     return config?res.json(config):res.status(503).json({configured:false,identity:!!(await identity())})
