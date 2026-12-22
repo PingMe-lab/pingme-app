@@ -28,7 +28,7 @@
   <script defer src="/supabase.js"></script>
   <script defer src="/qrcode.js"></script>
   <script defer src="/jsQR.js"></script>
-  <script defer src="/secure.js?v=2305"></script>
+  <script defer src="/secure.js?v=231"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
@@ -128,7 +128,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.0.10</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.1</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -178,16 +178,20 @@
       <section id="tab-kanal" class="hidden flex-1 min-h-0 flex-col overflow-y-auto p-4 space-y-4">
         <div class="flex items-center justify-between">
           <div>
-            <h2 class="text-sm font-extrabold text-white">📡 Kanal · Draf lokal</h2>
-            <p class="text-[11px] text-slate-400">Siaran ke pengikut belum aktif</p>
+            <h2 class="text-sm font-extrabold text-white">📡 Kanal siaran</h2>
+            <p class="text-[11px] text-slate-400">Pengumuman untuk pengguna PingMe</p>
           </div>
-          <button type="button" onclick="openModal('new-channel-modal')" class="bg-emerald-500 text-slate-950 text-[11px] font-extrabold px-3 py-1.5 rounded-xl cursor-pointer">+ Draf</button>
+          <button type="button" onclick="openModal('new-channel-modal')" class="bg-emerald-500 text-slate-950 text-[11px] font-extrabold px-3 py-1.5 rounded-xl cursor-pointer">+ Kanal</button>
         </div>
         <details class="rounded-2xl bg-slate-900 border border-slate-700 p-3 text-xs text-slate-300">
           <summary class="font-bold text-emerald-300 cursor-pointer">Apa gunanya Kanal?</summary>
-          <p class="mt-2">Kanal dirancang untuk pengumuman satu arah, misalnya jadwal pertemuan atau info produk. Saat ini + Draf hanya menyimpan nama dan deskripsi di perangkat ini. Belum ada pengikut atau pengiriman publik.</p>
-          <p class="mt-2">Untuk menyiarkan pengumuman sekarang, buat grup, buka Kelola, lalu pilih Hanya admin boleh mengirim. Anggota grup bisa melihat sesama anggota.</p>
+          <p class="mt-2">Pemilik menerbitkan teks atau foto. Pengguna lain dapat membaca, mengikuti, dan memberi satu reaksi per siaran. Nama pengikut dan pemberi reaksi tidak ditampilkan.</p>
+          <p class="mt-2">Kanal yang diikuti muncul lebih atas. Buka kanal untuk membaca siaran terbaru. Untuk percakapan dua arah, gunakan Grup.</p>
         </details>
+        <form class="flex gap-2" onsubmit="event.preventDefault();renderChannels()">
+          <input type="search" id="channel-search" placeholder="Cari nama kanal" maxlength="65" class="min-w-0 flex-1 bg-slate-950 rounded-xl text-sm p-3">
+          <button class="bg-slate-800 rounded-xl px-3 text-sm">Cari</button>
+        </form>
         <div id="channel-list" class="space-y-2.5"></div>
 
         <div class="bg-slate-900 border border-indigo-500/30 rounded-2xl p-3.5 space-y-2.5">
@@ -742,13 +746,13 @@
   <div id="new-channel-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-white">📡 Buat draf kanal</h3>
+        <h3 class="text-sm font-extrabold text-white">📡 Buat kanal publik</h3>
         <button type="button" onclick="closeModal('new-channel-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
       <form onsubmit="createChannel(event)" class="space-y-2.5">
-        <input id="chan-name" type="text" required placeholder="Nama Kanal *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-        <input id="chan-desc" type="text" placeholder="Topik siaran..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-        <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">Simpan draf di perangkat ini</button>
+        <input id="chan-name" maxlength="65" type="text" required placeholder="Nama Kanal *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+        <input id="chan-desc" maxlength="350" type="text" placeholder="Topik siaran..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+        <button type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">Buat kanal untuk pengguna PingMe</button>
       </form>
     </div>
   </div>
@@ -1078,7 +1082,7 @@
       status.textContent='Pindah ke sini · PIN '+owner.number+'. Akun lama tetap aktif selama Anda menyiapkan cadangan.';
       const box=document.createElement('div');
       box.className='space-y-3 text-sm';
-      box.innerHTML='<p>Di perangkat lama, buka Privasi → Pindah ke APK atau HP baru. Unduh cadangan lengkap (.pingme). Siapkan kode pemulihan yang digunakan untuk membuat cadangan itu. Di sini pilih berkas itu dan tempel kodenya. Berkas .p22 hanya membawa kunci chat.</p>'+
+      box.innerHTML='<p>Di perangkat lama, buka Privasi → Pindah ke APK atau HP baru. Unduh cadangan lengkap (.pingme). Masuk dengan akun yang sama dan pilih berkas di sini. Kode hanya untuk format lama. Berkas .p22 hanya membawa kunci chat.</p>'+
         '<label class="block">Pilih satu berkas cadangan<input type="file" id="transfer-file" class="block mt-2 w-full text-xs"></label>'+
         '<input type="password" id="transfer-code" aria-label="Kode cadangan" autocomplete="off" spellcheck="false" placeholder="Tempel kode cadangan" class="w-full rounded-xl p-3 bg-slate-950">'+
         '<p id="transfer-note" role="status" class="text-amber-200"></p>';
@@ -1101,12 +1105,25 @@
       skip.id='transfer-skip';
       form.onsubmit=e=>{e.preventDefault();button.click()};
       const input=byId('transfer-file'),field=byId('transfer-code'),note=byId('transfer-note');
-      function hint(){
-        const name=input.files[0]?.name||'';
-        const kind=/[.]pingme$/i.test(name)?'Riwayat dan data akun':/[.]p22$/i.test(name)?'Kunci chat saja':name?'Pilih .pingme atau .p22':'';
-        note.textContent=kind+(kind?' · ':'')+field.value.replace(/\s/g,'').length+' / 43 karakter. Gunakan kode yang disimpan bersama cadangan ini.';
-      }
-      input.onchange=field.oninput=hint;hint();
+      linkBackup(input,field,note);
+      P22.localMatch(owner.uid).then(ok=>{
+        if(ok&&skip.isConnected){
+          skip.dataset.local='yes';skip.textContent='Gunakan kunci yang sudah ada di perangkat ini';
+          box.prepend(skip);
+          status.textContent='Kunci untuk PIN '+owner.number+' ditemukan di perangkat ini. Pilih Gunakan kunci untuk kembali tanpa berkas.';
+        }
+      }).catch(()=>{});
+    }
+    function linkBackup(input,field,note){
+      field.hidden=true;field.required=false;field.autocomplete='off';
+      input.onchange=async()=>{
+        const f=input.files[0];field.value='';field.hidden=true;field.required=false;
+        if(!f)return;
+        const modern=P22.modern(await f.slice(0,5).text());
+        if(f!==input.files[0])return;
+        field.hidden=modern;field.required=!modern;
+        note.textContent=modern?'Cadangan baru · Gunakan akun yang sama dan koneksi internet.':'Format lama · Kode 43 karakter muncul saat pengaturan pertama setelah mengetuk Berkas sudah tersimpan. Cek pengelola sandi atau catatan pribadi. Kode tidak ada di dalam berkas.';
+      };
     }
     async function transferAccount(button,owner,skip=false) {
       const form=byId('account-form'),note=byId('transfer-note'),field=byId('transfer-code');
@@ -1117,13 +1134,13 @@
         form.elements.password.required=true;
         note.textContent='Masukkan lagi sandi akun untuk mengonfirmasi perpindahan.';
       }
-      if(form.dataset.freshUntil&&(skip||Date.now()>=Number(form.dataset.freshUntil))){requirePassword();form.elements.password.focus();return;}
+      if(form.dataset.freshUntil&&((skip&&byId('transfer-skip').dataset.local!=='yes')||Date.now()>=Number(form.dataset.freshUntil))){requirePassword();form.elements.password.focus();return;}
       if(!form.reportValidity())return;
       const file=byId('transfer-file').files[0],code=field.value.replace(/\s/g,'');
       const history=/[.]pingme$/i.test(file?.name||'');
       if(!skip){
         if(!file||!/[.](p22|pingme)$/i.test(file.name)||file.size>(history?46*1024*1024:6000))return note.textContent='Pilih berkas .pingme atau .p22 asli.';
-        if(!/^[A-Za-z0-9_-]{43}$/.test(code))return note.textContent='Tempel seluruh kode 43 karakter dari cadangan ini.';
+
       }
       button.dataset.busy='1';
       const controls=[button,byId('transfer-skip'),field,byId('transfer-file'),form.elements.password];
@@ -1137,14 +1154,15 @@
           fileText=(await file.text()).trim();
           info=await P22.inspectTransfer(fileText,code,owner.uid,owner.pin,history);
         }
-        const summary=skip?'Tanpa cadangan, chat terenkripsi bisa terkunci.':history?'Gabungkan riwayat, profil dan '+info.contacts+' kontak.'+(info.hasKey?'':' Cadangan ini tidak berisi kunci chat.'):'Bawa kunci chat tanpa riwayat lokal.';
+        const local=skip&&byId('transfer-skip').dataset.local==='yes'&&await P22.localMatch(owner.uid);
+        const summary=local?'Gunakan kunci yang sudah cocok di sini. Riwayat perangkat lain tidak disalin.':skip?'Tanpa cadangan, chat terenkripsi bisa terkunci.':history?'Gabungkan riwayat, profil dan '+info.contacts+' kontak.'+(info.hasKey?'':' Cadangan ini tidak berisi kunci chat.'):'Bawa kunci chat tanpa riwayat lokal.';
         if(!confirm(summary+' Pindahkan PIN '+owner.number+' ke sini dan keluarkan perangkat lama?'))return;
         stage='auth';note.textContent='Memeriksa akun…';
         const api=client();
         const user=(await api.auth.getUser()).data.user;
         if (!user || user.id!==owner.uid || otherOwner(user.id) || user.email.toLowerCase()!==form.elements.email.value.trim().toLowerCase()) throw Error();
         if(form.dataset.freshUntil){
-          if(skip||Date.now()>=Number(form.dataset.freshUntil)){requirePassword();return;}
+          if((skip&&!local)||Date.now()>=Number(form.dataset.freshUntil)){requirePassword();return;}
         }else{
           const result=await api.auth.signInWithPassword({email:user.email,password:form.elements.password.value});
           if (result.error || result.data.user.id!==user.id) throw Error();
@@ -1159,7 +1177,7 @@
           await resumeAccount();
           if(account.uid!==owner.uid||account.pin!==owner.pin)throw Error();
           if(history)await restoreTransfer(fileText,code,true);
-          else await P22.restore(fileText,code);
+          else await P22.restoreFile(fileText,code);
         }
         if(skip||!history||!info.hasKey)sessionStorage.setItem('restore-after-transfer',user.id);
         if(!skip)sessionStorage.setItem('move-success',user.id);
@@ -1390,6 +1408,7 @@
         document.getElementById('profile-name-input').value = state.myName || '';
         document.getElementById('profile-bio-input').value = state.myBio || '';
       }
+      if(tabName==='kanal')void renderChannels();else channelEpoch++;
       if (tabName === 'etalase') {
         void loadStore();
       }
@@ -1503,7 +1522,7 @@
       if(currentChat())void securityBar(currentChat());
     }
     function showDownload(item){
-      const box=guidePage('Simpan berkas cadangan','Unduh berkas .p22 lalu ketuk Berkas sudah tersimpan. Di langkah berikutnya simpan kode 43 karakter secara terpisah. Anda perlu keduanya saat pindah.','Langkah 1 dari 2 · PIN '+myNumber());
+      const box=guidePage('Simpan berkas cadangan','Simpan .p22 di tempat pribadi. Untuk memulihkan kunci, masuk ke akun yang sama lalu pilih berkas ini. Tidak perlu menyalin kode.','Langkah 1 dari 2 · PIN '+myNumber());
       const d=draftKeys;
       d.url??=URL.createObjectURL(new Blob([d.backup],{type:'application/octet-stream'}));
       const a=document.createElement('a');
@@ -1515,26 +1534,20 @@
         if(byId('file-saved'))return;
         a.className='block text-center text-emerald-300 underline text-sm p-2';
         a.textContent='Unduh ulang jika belum tersimpan';
-        primary(box,'Berkas sudah tersimpan → Lihat kode 43 karakter',()=>{d.downloaded=true;showCode(item)}).id='file-saved';
+        primary(box,'Berkas sudah tersimpan → Lanjut',()=>{d.downloaded=true;showCode(item)}).id='file-saved';
       };
     }
     function showCode(item){
-      const box=guidePage('Simpan kode pemulihan','Salin 43 karakter ini ke pengelola sandi atau catat di kertas. Kode hanya tampil sekarang. Simpan terpisah dari berkas dan rahasiakan.','Langkah 2 dari 2 · PIN '+myNumber());
+      const box=guidePage('Konfirmasi cadangan','Periksa folder Unduhan. Jangan kirim berkas ini kepada siapa pun. Pemulihan memerlukan akun yang sama dan internet.','Langkah 2 dari 2 · PIN '+myNumber());
       const d=draftKeys;
-      const code=shopText(box,d.code,'font-mono text-sm break-all select-all p-3 rounded-xl bg-slate-950 text-amber-200');
-      code.id='recovery-code';
-      const copy=actionButton(box,'Salin kode',async()=>{
-        try{await navigator.clipboard.writeText(d.code);copy.textContent='Tersalin · Tempel di tempat aman';}
-        catch(_){copyText(d.code,'Simpan terpisah dari berkas.');}
-      });
       const label=document.createElement('label');
       label.className='flex items-start gap-3 text-sm leading-relaxed cursor-pointer';
-      label.innerHTML='<input type="checkbox" id="code-kept" class="mt-1 w-5 h-5 shrink-0">Saya sudah menyimpan kode. Jika HP hilang, saya perlu kode dan berkas untuk membuka kembali pesan.';
+      label.innerHTML='<input type="checkbox" id="code-kept" class="mt-1 w-5 h-5 shrink-0">Berkas .p22 sudah saya simpan di tempat aman.';
       box.append(label);
       const done=primary(box,d.previous?'Ganti kunci dan aktifkan':'Selesaikan pengaturan HP ini',async()=>{
         if(!label.firstChild.checked)return;
         if(d.uid!==account?.uid)return;
-        try{await P22.restore(d.backup,d.code,d.previous);}
+        try{await P22.restore(d.backup,null,d.previous);}
         catch(_){return showToast('Belum terdaftar. Cek internet dan coba lagi dengan cadangan yang sama.');}
         if(d.previous)showToast('Kunci baru aktif. Tunjukkan QR keamanan kepada kontak lama.');
         clearDraft();completeSetup();await threadSettings(item);
@@ -1591,7 +1604,7 @@
       combineData(raw.data);
       if(!confirmed&&!confirm('Gabungkan '+raw.data.contacts.length+' kontak, riwayat dan catatan dari '+new Date(raw.created).toLocaleString('id-ID')+'? Profil serta nada dari cadangan akan digunakan.'))return false;
       if(!(await client().rpc('pingme_current')).data)throw Error();
-      if(raw.backup)await P22.restore(raw.backup,code);
+      if(raw.backup)await P22.restoreFile(raw.backup,code);
       await syncRooms();
       const previous=window.state;
       const next=combineData(raw.data);
@@ -1607,7 +1620,7 @@
       const box=settingScreen(importing?'Pulihkan di perangkat ini':'Pindah HP atau laptop');
       shopText(box,'PIN '+myNumber()+' · Gunakan akun yang sama di kedua perangkat.','text-emerald-300 text-sm');
       if(!importing){
-        shopText(box,'1. Buat dan unduh cadangan .pingme di sini. Simpan kode pemulihan secara terpisah.\n2. Masuk di APK atau HP baru dengan email yang sama. Pilih berkas .pingme dan tempel kode.\n3. Ketuk Periksa cadangan dan pindah. Konfirmasi untuk mengeluarkan perangkat lama.');
+        shopText(box,'1. Buat dan unduh cadangan .pingme di sini. Jangan bagikan berkas.\n2. Masuk di APK atau HP baru dengan email yang sama. Pilih berkas .pingme. Kode hanya diperlukan untuk format lama.\n3. Ketuk Periksa cadangan dan pindah. Konfirmasi untuk mengeluarkan perangkat lama.');
         actionButton(box,'Pulihkan data di perangkat ini',()=>moveScreen(true)).id='import-device';
         shopText(box,'Cadangan berisi profil, kontak, riwayat pribadi, catatan, bot, kanal, nada dan kunci jika aktif. Grup dan lampiran dimuat dari server sesuai izin. Pesan yang menunggu pengiriman tidak ikut.');
       }else shopText(box,'Gunakan cadangan pribadi dari perangkat lama. Riwayat akan digabungkan. Jika hanya punya berkas .p22, gunakan Pemulihan kunci.');
@@ -1618,9 +1631,12 @@
       const note=document.createElement('p');note.className='text-xs text-amber-200 break-words';note.setAttribute('role','status');box.append(note);
       if(importing)actionButton(box,'Pemulihan kunci .p22',()=>{closeModal('msg-actions');threadSettings(null)});
       try{
-        const needsCode=importing||!!await P22.api('key');
-        code.hidden=!needsCode;code.required=needsCode;
-        note.textContent=needsCode?'Tempel kode 43 karakter yang Anda simpan saat mengaktifkan enkripsi atau membuat cadangan. Kode ini tidak ada di dalam berkas.':'Simpan kode yang muncul nanti terpisah dari berkas.';
+        if(importing)linkBackup(input,code,note);
+        else{
+          const needsCode=!!await P22.api('key')&&!P22.modern((await P22.load()).backup);
+          code.hidden=!needsCode;code.required=needsCode;
+          note.textContent=needsCode?'Kunci lama membutuhkan kode asli satu kali. Jika tidak ada, pertahankan aplikasi atau browser lama.':'Simpan satu berkas .pingme. Pemulihan memerlukan akun yang sama dan internet.';
+        }
         button.disabled=false;
       }catch{note.textContent='Periksa koneksi lalu buka kembali menu ini.';return;}
       form.onsubmit=async e=>{
@@ -1645,11 +1661,7 @@
           box.append(a);
           const observer=new MutationObserver(()=>{if(!a.isConnected||byId('msg-actions').classList.contains('hidden')){URL.revokeObjectURL(a.href);observer.disconnect();if(a.isConnected)box.replaceChildren();}});
           observer.observe(byId('msg-actions'),{attributes:true,childList:true,subtree:true});
-          note.textContent=result.code?'Simpan kode ini terpisah dari berkas. Tanpa kode, data tidak dapat dipulihkan.':'Gunakan kode pemulihan yang sama saat membuka cadangan. Simpan terpisah dari berkas.';
-          if(result.code){
-            shopText(box,result.code,'break-all select-all font-mono text-sm');
-            actionButton(box,'Salin kode',()=>copyText(result.code));
-          }
+          note.textContent='Simpan berkas .pingme ini. Pilih saat masuk dengan akun yang sama, tanpa mengetik kode.';
         }catch(err){
           note.textContent=err.message==='storage'?'Ruang tidak cukup. Kosongkan ruang tanpa menghapus data PingMe.':err.message==='Data melebihi 32 MB.'?err.message:'Periksa akun, kode, berkas dan koneksi. Jika kunci belum tersedia di HP lama, pulihkan .p22 dahulu.';
           button.disabled=false;
@@ -1663,9 +1675,9 @@
       try{
         if(!await P22.renewable()||!valid()||!byId('guide-body').contains(box))return;
         const b=primary(box,'Buat kunci baru di perangkat ini',async()=>{
-          if(!valid()||!confirm('Ganti kunci PIN '+myNumber()+'? Kunci baru tidak dapat membuka pesan yang dienkripsi dengan kunci lama. Kontak lama perlu memindai ulang QR keamanan. Kunci berubah setelah Anda menyimpan berkas dan kode baru.'))return;
+          if(!valid()||!confirm('Ganti kunci PIN '+myNumber()+'? Kunci baru tidak dapat membuka pesan yang dienkripsi dengan kunci lama. Kontak lama perlu memindai ulang QR keamanan. Kunci berubah setelah Anda menyimpan berkas baru dan mengonfirmasi.'))return;
           try{
-            const draft=await P22.prepare(true);
+            const draft=await P22.prepareFile(true);
             if(!valid())return;
             clearDraft();draftKeys={...draft,uid};showDownload(null);
           }catch{showToast('Periksa koneksi dan pastikan baru masuk dalam 30 menit terakhir.')}
@@ -1678,26 +1690,30 @@
       primary(box,'Lanjut ke Obrolan',()=>{finishGuide();if(currentChat())closeChatRoom();else switchTab('chats')}).id='skip-restore';
       if(required){
         actionButton(box,'Periksa ulang kunci di sini',()=>threadSettings(item));
-        shopText(box,'Tidak punya kode? Jangan hapus data aplikasi atau browser lama. Jika admin sudah memberi izin sekali pakai, masuk ulang lalu buka Privasi → Keamanan obrolan dan pemulihan dalam 30 menit. Kunci baru hanya untuk pesan berikutnya.');
+        shopText(box,'Jika chat masih terbaca di perangkat lama, gunakan perangkat itu. Jangan hapus data atau keluar. Jika diminta pindah saat masuk kembali di sana, pilih Gunakan kunci yang sudah ada bila tersedia.');
       }
-      shopText(box,'Untuk membuka pesan lama, pilih .p22 milik PIN '+myNumber()+' dan tempel kode yang ditampilkan saat membuat cadangan. Unduh ulang .p22 tidak menampilkan kode.','text-sm text-slate-300');
+      shopText(box,'Pilih .p22 milik PIN '+myNumber()+'. Cadangan baru cukup satu berkas. Hanya berkas lama memerlukan kode asli.','text-sm text-slate-300');
       const form=document.createElement('form');
       form.className='space-y-3 text-sm';
       form.innerHTML='<input type="file" id="key-file" required class="w-full text-xs" aria-label="Cadangan kunci"><input type="password" id="key-code" required aria-label="Kode pemulihan" placeholder="Tempel kode 43 karakter" autocomplete="off" class="w-full p-3 rounded-xl bg-slate-950"><div id="key-count" class="text-xs text-slate-300">0 / 43 karakter</div><button id="restore-key" class="w-full rounded-xl p-3 bg-emerald-400 text-slate-950 font-bold">Gunakan cadangan</button><p role="status" class="text-amber-200"></p>';
       box.append(form);
       const field=byId('key-code'),clean=()=>field.value.replace(/\s/g,'');
-      field.oninput=()=>{byId('key-count').textContent=clean().length+' / 43 karakter';form.querySelector('p').textContent='';};
+      byId('key-count').textContent='';linkBackup(byId('key-file'),field,byId('key-count'));
 
       form.onsubmit=async e=>{
         e.preventDefault();
         const btn=form.querySelector('button'),file=form.querySelector('#key-file').files[0],note=form.querySelector('p');
         if(btn.disabled)return;
         if(file?.name.toLowerCase().endsWith('.pingme'))return note.textContent='Buka Privasi → Pindah perangkat untuk berkas .pingme.';
-        if(!/^[A-Za-z0-9_-]{43}$/.test(clean()))return note.textContent='Kode harus 43 karakter. Gunakan kode pemulihan yang disimpan saat mengaktifkan enkripsi.';
+
         if(!file||file.size>6000)return note.textContent='Pilih berkas cadangan .p22.';
+        if(!field.hidden&&!/^[A-Za-z0-9_-]{43}$/.test(clean()))return note.textContent='Kode harus 43 karakter. Gunakan kode asli cadangan lama.';
         btn.disabled=true;
         try{
-          await P22.restore((await file.text()).trim(),clean());
+          const raw=(await file.text()).trim();
+          if(!P22.modern(raw)&&!/^[A-Za-z0-9_-]{43}$/.test(clean()))return note.textContent='Kode harus 43 karakter. Gunakan kode asli cadangan lama.';
+          await P22.restoreFile(raw,clean());
+          if(!P22.modern(raw))showToast('Berhasil. Unduh ulang .p22 format baru dan simpan.');
           clearDraft();completeSetup();form.reset();void restoreUnread().catch(()=>{});
           await threadSettings(item);
         }catch(err){
@@ -1767,17 +1783,17 @@
         if(!key){
           if(draftKeys?.uid===account.uid)return draftKeys.downloaded?showCode(item):showDownload(item);
           if(!item&&state.needsBackup){
-            const data=await P22.prepare();
+            const data=await P22.prepareFile();
             if(!relevant())return;
             draftKeys={...data,uid:account.uid};return showDownload(item);
           }
-          const box=guidePage('Siapkan HP ini','Cukup sekali untuk semua obrolan. PingMe akan membantu Anda menyimpan berkas dan kode untuk berjaga-jaga jika HP hilang.','PIN '+myNumber());
+          const box=guidePage('Siapkan HP ini','Cukup sekali untuk semua obrolan. Simpan satu berkas .p22 untuk memulihkan kunci di akun yang sama.','PIN '+myNumber());
           primary(box,'Mulai',async()=>{
-            const data=await P22.prepare();
+            const data=await P22.prepareFile();
             if(!relevant())return;
             draftKeys={...data,uid:account.uid};showDownload(item);
           }).id='make-key';
-          actionButton(box,'Saya sudah punya berkas dan kode',()=>guideRestore(item,false));
+          actionButton(box,'Saya sudah punya cadangan',()=>guideRestore(item,false));
           return;
         }
         let device;
@@ -1804,8 +1820,12 @@
             const link=document.createElement('a');
             link.id='redownload-key';link.download='PingMe-'+myNumber()+'.p22';
             link.href=backupUrl=URL.createObjectURL(new Blob([device.backup],{type:'application/octet-stream'}));
-            link.textContent='Unduh ulang .p22 · Tetap perlu kode asli';
+            link.textContent=P22.modern(device.backup)?'Unduh ulang .p22 · Tanpa kode':'Unduh ulang .p22 lama · Tetap perlu kode asli';
             link.className='block text-center text-sm text-emerald-300 p-2 underline';box.append(link);
+          }
+          if(!P22.modern(device.backup)){
+            shopText(box,'Masih memakai format lama. Untuk membuat .p22 baru tanpa mengganti kunci, gunakan berkas lama beserta kode aslinya satu kali. Tanpa kode, tetap gunakan perangkat ini.');
+            actionButton(box,'Perbarui format dengan kode lama',()=>guideRestore(null,false));
           }
           qrOptions(box);
           actionButton(box,'Coba buka pesan terkunci',async()=>{await restoreUnread();showToast('Pemeriksaan selesai.')});
@@ -3230,18 +3250,18 @@
     function shopText(parent,value,cls='text-xs text-slate-300 whitespace-pre-wrap break-words'){
       const p=document.createElement('p');p.className=cls;p.textContent=value;parent.append(p);return p;
     }
-    async function receiptPhoto(file){
+    async function receiptPhoto(file,channel=false){
       if(!file||file.size>10*1024*1024||!/^image\/(png|jpeg|webp)$/i.test(file.type))throw Error();
       const img=await readPhoto(file);
       try{
         const c=document.createElement('canvas');
-        for(const edge of [2000,1600,1280,1024]){
+        for(const edge of (channel?[1280,960,720,480,320]:[2000,1600,1280,1024])){
           const scale=Math.min(1,edge/Math.max(img.width,img.height));
           c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
           const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
           ctx.drawImage(img,0,0,c.width,c.height);
           const encoded=c.toDataURL('image/jpeg',0.85).split(',')[1];
-          if(encoded&&encoded.length<=1200000)return encoded;
+          if(encoded&&encoded.length<=(channel?259960:1200000))return encoded;
         }
         throw Error();
       }finally{img.close?.();}
@@ -4972,14 +4992,127 @@
         await sendTextMessage(null,false,text);
       }catch(_){showToast('Belum dapat membuka obrolan.');}
     }
-    function createChannel(e) {
-      e.preventDefault();
-      state.channels.unshift({ id: 'ch-' + Date.now(), name: document.getElementById('chan-name').value.trim(), desc: document.getElementById('chan-desc').value.trim() });
-      saveState();
-      renderChannels();
-      closeModal('new-channel-modal');e.target.reset();showToast('Draf tersimpan di perangkat ini. Belum disiarkan.');
+    const channelApi=(op,data={})=>rpcValue('pingme_channel',op,data);
+    let channelEpoch=0;
+    function channelButton(parent,label,run,accent=false){
+      const b=actionButton(parent,label,async()=>{
+        try{await run(b);}catch(err){showToast(err.message==='Limit'?'Batas kanal atau siaran harian tercapai.':'Belum berhasil. Periksa koneksi dan coba lagi.');}
+      });
+      b.className='rounded-xl px-3 py-2 font-bold text-xs '+(accent?'bg-emerald-400 text-slate-950':'bg-slate-800 text-slate-200');
+      return b;
     }
-
+    function channelCard(parent,cls='rounded-2xl bg-slate-900 border border-slate-700 p-3 space-y-2'){
+      const card=document.createElement('div');card.className=cls;parent.append(card);return card;
+    }
+    async function createChannel(e){
+      e.preventDefault();
+      if(!account)return showAccountLogin();
+      const form=e.target,button=form.querySelector('button'),title=byId('chan-name').value.trim(),description=byId('chan-desc').value.trim();
+      if(!title||button.disabled)return;
+      button.disabled=true;
+      try{
+        const id=await channelApi('create',{title,description});
+        closeModal('new-channel-modal');form.reset();void renderChannels(id);
+      }catch{showToast('Kanal belum dibuat. Cek jaringan atau batas 10 kanal per pemilik.');}
+      finally{button.disabled=false;}
+    }
+    async function renderChannels(id=null,offset=0){
+      const box=byId('channel-list'),epoch=++channelEpoch;
+      if(byId('tab-kanal').classList.contains('hidden'))return;
+      box.replaceChildren();
+      if(!account){shopText(box,'Masuk untuk melihat dan membuat kanal.');return;}
+      const q=id?'':byId('channel-search').value.trim();
+      const loading=shopText(box,'Memuat kanal…');
+      try{
+        const rows=await channelApi('list',{id,q,offset});
+        if(epoch!==channelEpoch)return;
+        loading.remove();
+        if(id||offset)channelButton(box,'← Daftar kanal',()=>renderChannels());
+        if(!id&&!q&&!offset)for(const d of state.channels.filter(d=>d.id!=='ch-1')){
+          channelButton(box,'Draf pribadi · '+d.name,()=>{byId('chan-name').value=d.name;byId('chan-desc').value=d.desc;openModal('new-channel-modal');});
+        }
+        if(!rows.length)shopText(box,id?'Kanal tidak tersedia.':'Belum ada kanal yang cocok. Gunakan + Kanal untuk membuat siaran.');
+        for(const c of rows){
+          const card=channelCard(box);
+          shopText(card,c.title,'font-bold text-white break-words');
+          shopText(card,(c.mine?'Dikelola Anda · ':c.following?'Diikuti · ':'')+c.followers+' pengikut','text-xs text-emerald-300');
+          if(c.description)shopText(card,c.description);
+          const actions=channelCard(card,'flex flex-wrap gap-2');
+          if(!id)channelButton(actions,'Buka',()=>renderChannels(c.id),true);
+          if(!c.mine)channelButton(actions,c.following?'Berhenti mengikuti':'Ikuti',async()=>{
+            await channelApi('follow',{id:c.id,on:!c.following});
+            if(epoch===channelEpoch)await renderChannels(id,offset);
+          },!!id&&!c.following);
+          channelButton(actions,'Salin tautan',async()=>{
+            const url=location.origin+'/?kanal='+c.id;
+            try{await navigator.clipboard.writeText(url);showToast('Tautan kanal disalin.');}catch{copyText(url);}
+          });
+          if(!id)continue;
+          if(c.mine){
+            channelButton(actions,'Hapus kanal',async()=>{
+              if(!confirm('Hapus kanal dan semua siarannya secara permanen?'))return;
+              await channelApi('delete',{id});if(epoch===channelEpoch)await renderChannels();
+            });
+            const form=channelCard(box);
+            form.innerHTML='<textarea id="broadcast-body" maxlength="3000" placeholder="Tulis pengumuman…" class="w-full bg-slate-950 rounded-xl p-3 text-sm" rows="3"></textarea><label class="block text-xs">Foto opsional · JPG, PNG, WebP sampai 10 MB<input type="file" accept="image/jpeg,image/png,image/webp" class="block mt-2 w-full text-xs"></label><p class="text-xs text-amber-200">Semua pengguna PingMe yang masuk dapat membaca siaran. Jangan kirim data pribadi.</p>';
+            const body=form.querySelector('textarea'),file=form.querySelector('input');
+            channelButton(form,'Terbitkan siaran',async()=>{
+              const text=body.value.trim(),f=file.files[0];
+              if(!text&&!f)return showToast('Tulis pengumuman atau pilih foto.');
+              body.disabled=file.disabled=true;
+              try{
+                const photo=f?'data:image/jpeg;base64,'+await receiptPhoto(f,true):null;
+                if(epoch!==channelEpoch)return;
+                await channelApi('post',{id,body:text,photo});
+                body.value='';file.value='';
+                if(epoch===channelEpoch)await display();
+              }finally{body.disabled=file.disabled=false;}
+            },true);
+          }
+          const feed=channelCard(box,'space-y-3');
+          async function display(post=null){
+            const posts=await channelApi('read',{id,post});
+            if(epoch!==channelEpoch)return;
+            if(!post)feed.replaceChildren();
+            if(!posts.length)shopText(feed,post?'Semua siaran sudah ditampilkan.':'Belum ada siaran.');
+            for(const p of posts){
+              const entry=channelCard(feed);
+              shopText(entry,new Date(p.sent).toLocaleString('id-ID'));
+              if(p.photo){
+                const img=new Image();img.src=p.photo;img.alt='Foto siaran';img.className='w-full rounded-xl max-h-80 object-contain';
+                img.onclick=()=>openImageLightbox(p.photo);entry.append(img);
+              }
+              shopText(entry,p.body,'whitespace-pre-wrap break-words text-sm');
+              const bar=channelCard(entry,'flex flex-wrap gap-1');
+              const fill=()=>{
+                bar.replaceChildren();
+                for(const emoji of ['👍','❤️','👏','🙏'])channelButton(bar,emoji+' '+(p.reactions?.[emoji]||0),async()=>{
+                  if(p.busy)return;
+                  p.busy=true;
+                  try{
+                    const next=p.mine===emoji?'':emoji;
+                    await channelApi('react',{id,post:p.id,emoji:next});
+                    p.reactions??={};
+                    if(p.mine)p.reactions[p.mine]--;
+                    if(next)p.reactions[next]=(p.reactions[next]||0)+1;
+                    p.mine=next;fill();
+                  }finally{p.busy=false;}
+                },p.mine===emoji);
+              };
+              fill();
+              if(c.mine)channelButton(entry,'Hapus siaran',async()=>{
+                if(!confirm('Hapus siaran ini?'))return;
+                await channelApi('remove',{id,post:p.id});entry.remove();
+              });
+            }
+            if(posts.length===8)channelButton(feed,'Siaran sebelumnya',async b=>{await display(posts.at(-1).id);b.remove();});
+          }
+          channelButton(actions,'Muat ulang',()=>display());
+          await display();
+        }
+        if(rows.length===40)channelButton(box,'Halaman berikutnya',()=>renderChannels(null,offset+40));
+      }catch{if(epoch===channelEpoch){loading.remove();shopText(box,'Belum dapat memuat kanal. Periksa koneksi dan coba lagi.');}}
+    }
     function toggleBot(el){
       if(!account){el.checked=false;return showAccountLogin();}
       state.botEnabled=el.checked;state.botSince=Date.now();saveState();
@@ -5126,7 +5259,7 @@
       if(!q)return;
       const topics=[
         [/^(?!.*(?:kunci pemulihan|kode pemulihan)).*(?:lupa|pas+\s*w|sandi|reset|pemulihan akun|pulihkan akun|hubungi admin)/i,'Di halaman masuk, buka Lupa kata sandi? · Bantuan admin. Isi email terdaftar lalu tekan Kirim tautan pemulihan. Buka email terbaru, cek Spam juga, lalu buat sandi baru minimal 10 karakter. Jika email belum tiba, pilih Hubungi Admin PingMe di formulir tadi. Jangan kirim sandi atau kode kepada siapa pun.'],
-        [/pindah|ganti (hp|perangkat)|backup|cadang|restore|pulihkan data/i,'Di HP lama buka Privasi → Pindah perangkat, simpan berkas .pingme dan kode secara terpisah. Tunggu pesan tertunda terkirim. Masuk dengan akun yang sama di HP baru, verifikasi sandi, lalu pilih Pulihkan data, berkas dan kode. HP lama akan keluar.'],
+        [/pindah|ganti (hp|perangkat)|backup|cadang|restore|pulihkan data|43 karakter/i,'Privasi → Pindah ke APK atau HP baru. Unduh .pingme untuk riwayat atau .p22 lewat Keamanan obrolan untuk kunci. Masuk di akun yang sama lalu pilih berkas baru. Hanya format lama perlu kode asli, yang dahulu tampil setelah Berkas sudah tersimpan.'],
         [/riwayat panggilan|log panggilan|tak terjawab|tidak terjangkau|missed call/i,'Buka Obrolan → Riwayat panggilan. Lihat arah, waktu dan hasil panggilan. Tidak terjangkau berarti PingMe belum menerima respons perangkat tujuan.'],
         [/(grup|group).*(call|tel[ep]|panggil|video)|(call|tel[ep]|panggil|video).*(grup|group)/i,'Buka grup bersama, tekan 📞 atau 📹. Pilih hingga empat anggota lalu tekan Panggil. Pengundang bisa mengakhiri untuk semua. Jika grup dibatasi, hanya admin dapat memulai.'],
         [/notifi|notif|dering|standby|tertutup|tidak bunyi|layar terkunci/i,'Buka Privasi → Pengaturan Suara & Notifikasi. Pilih Aktifkan atau Lihat cara. Periksa izin notifikasi di HP dan di situs PingMe. Kembali ke PingMe dan pilih Tes notifikasi setelah terdaftar.'],
@@ -5139,7 +5272,7 @@
         [/voice note|pesan suara|rekam|kamera|kirim video/i,'Gunakan mikrofon di sebelah kolom pesan untuk pesan suara. Untuk foto atau video tekan + dan pilih sumber media. Izinkan kamera dan mikrofon sesuai kebutuhan.'],
         [/panggil|telepon|telpon|call|vc\b/i,'Buka percakapan dan tekan 📞 untuk suara atau 📹 untuk video. Izinkan mikrofon dan kamera. Riwayat panggilan ada di Obrolan.'],
         [/konfirmasi|verifikasi email|email.*tidak|email.*belum/i,'Periksa Kotak Masuk dan Spam untuk email terbaru. Jika belum ada, gunakan Kirim ulang konfirmasi setelah jeda. Jika masih gagal pilih Hubungi Admin PingMe dari bantuan di halaman masuk.'],
-        [/kanal/i,'Kanal untuk pengumuman satu arah masih berupa draf lokal. Gunakan grup → Kelola → Hanya admin boleh mengirim untuk pengumuman sekarang. + Bot mengatur balasan pribadi otomatis.'],
+        [/kanal/i,'Kanal → + Kanal untuk pengumuman publik. Buka kanal sendiri, tulis pesan atau pilih foto lalu Terbitkan siaran. Gunakan Ikuti dan Salin tautan untuk kanal lain. Identitas pengikut disembunyikan.'],
         [/kembali|keluar.*(room|chat|obrolan)/i,'Gunakan tombol atau gestur Kembali HP. Di laptop tekan Esc. Anda juga dapat memilih Daftar obrolan melalui menu ⋮.'],
         [/enkripsi|e2ee|kunci pemulihan/i,'Setelah kedua akun menyimpan cadangan kunci, pesan pribadi baru otomatis terenkripsi. Untuk grup, admin memilih Lindungi obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
         [/pin cantik/i,'Di Etalase pilih PIN cantik, cek 6 angka dan email akun, lalu unggah struk Rp10.000 selama waktu reservasi.'],
@@ -5300,10 +5433,6 @@
       }).join('');
     }
 
-    function renderChannels() {
-      document.getElementById('channel-list').innerHTML = state.channels.filter(c=>c.id!=='ch-1').map(c => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between"><div><div class="text-xs font-extrabold text-white">${escapeText(c.name)}</div><div class="text-[11px] text-slate-400">${escapeText(c.desc)}</div></div><span class="text-[10px] font-bold text-emerald-400">Draf lokal</span></div>`).join('');
-    }
-
     function renderBots() {
       byId('bot-toggle').checked=!!(account&&state.botEnabled);
       document.getElementById('bot-list').innerHTML = state.bots.map((b, i) => `<div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between"><div><span class="font-mono text-indigo-300 font-bold">"${escapeText(b.keyword)}"</span> → <span class="text-slate-300">${escapeText(b.reply)}</span></div><button type="button" onclick="deleteBotRule(${i})" class="text-rose-400 font-bold cursor-pointer">✕</button></div>`).join('');
@@ -5318,7 +5447,6 @@
       renderStatusBar();
       renderChatList();
       renderEtalase();
-      renderChannels();
       renderBots();
       renderVault();
       updateAppBadgeCount();
@@ -5396,6 +5524,11 @@
           document.getElementById('account-status').textContent='Akun dipindahkan ke perangkat lain. Sesi ini sudah ditutup.';
         }
       } else {
+        const linked=new URLSearchParams(location.search).get('kanal');
+        if(/^[a-f0-9-]{36}$/.test(linked)){
+          history.replaceState(history.state,'',location.pathname);
+          switchTab('kanal');void renderChannels(linked);
+        }
         setInterval(checkDevice,10000);
         document.addEventListener('visibilitychange',()=>{if(!document.hidden) checkDevice();});
         for (const c of state.contacts) if (!c.contactPin && verifiedPin.test(c.pin)) {
