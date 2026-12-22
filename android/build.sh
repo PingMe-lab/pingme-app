@@ -31,7 +31,7 @@ s=s.replace(marker,marker+"""
            fixtureStarted=true;
            NotificationManager manager=nm(Main.this);
            manager.createNotificationChannel(new NotificationChannel("updates","Test",NotificationManager.IMPORTANCE_DEFAULT));
-           for(int id:new int[]{301,302})manager.notify(id,new Notification.Builder(Main.this,"updates").setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("Test").build());
+           for(int noticeId:new int[]{301,302})manager.notify(noticeId,new Notification.Builder(Main.this,"updates").setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("Test").build());
            timer.postDelayed(()->{
              Cloud.reconcile(Main.this,false,true,Long.MAX_VALUE,Long.MAX_VALUE);
              timer.postDelayed(()->{
