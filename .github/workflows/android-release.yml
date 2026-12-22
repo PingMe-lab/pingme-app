@@ -1,0 +1,58 @@
+name: Android release
+on:
+  push:
+    branches: [android/release-23]
+    paths: ['android/**','.github/workflows/android-release.yml']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-build
+          path: |
+            android/ready.apk
+            android/apksigner.jar
+          retention-days: 7
+          if-no-files-found: error
+      - name: Test locked screen
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo chmod 666 /dev/kvm
+          sdkmanager 'system-images;android-35;google_apis;x86_64' emulator > /tmp/sdk.log
+          echo no | avdmanager create avd -n pm -k 'system-images;android-35;google_apis;x86_64'
+          emulator -avd pm -no-window -no-boot-anim -no-audio -gpu swiftshader_indirect -no-snapshot -no-metrics >/tmp/emu.log 2>&1 &
+          timeout 180 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb install -g android/PingMe-23-test.apk
+          adb shell am start -W -n id.pingme.app/.Main
+          sleep 3
+          adb shell uiautomator dump /sdcard/ui.xml
+          adb pull /sdcard/ui.xml /tmp/ui.xml
+          python3 - <<'PY'
+          import re,subprocess,xml.etree.ElementTree as E
+          for n in E.parse('/tmp/ui.xml').iter('node'):
+              print(n.get('text'))
+              if 'Tes dering' in n.get('text',''):
+                  a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+                  subprocess.check_call(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)])
+                  break
+          else: raise Exception('missing button')
+          PY
+          sleep 1
+          adb shell input keyevent 223
+          sleep 17
+          adb logcat -d -s AndroidRuntime:E PingMe:I
+          adb shell dumpsys notification | grep -E 'NotificationRecord.*pkg=id.pingme.app .*id=210 '
+          sleep 25
+          if adb shell dumpsys notification | grep -E 'NotificationRecord.*pkg=id.pingme.app .*id=210 '; then exit 1; fi
+          echo 'PASS locked screen and timeout'
