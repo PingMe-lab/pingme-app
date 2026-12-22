@@ -248,10 +248,14 @@ public class Main extends Activity {
  String bound="",sentToken="";
  long nextBind,nextNames;
  void syncReadState(String uid){
-   web.evaluateJavascript("(()=>{if(document.hidden||account?.uid!=="+uid+"||!window.pmInboxAt)return null;return [![...state.contacts,...state.groups].some(x=>x.unread>0),!(state.callRecords||[]).some(x=>x.unread),window.pmInboxAt,window.pmRoomsAt||0]})()",value->{
+   web.evaluateJavascript("(()=>{if(document.hidden||account?.uid!=="+uid+"||!window.pmInboxAt)return null;return [![...state.contacts,...state.groups].some(x=>x.unread>0),!(state.callRecords||[]).some(x=>x.unread),window.pmInboxAt,window.pmRoomsAt||0,state.tones?.msg||'pingme']})()",value->{
      if(!visible||!ok()||!uid.equals(bound)||value==null)return;
      try{
        JSONArray a=new JSONArray(value);
+       String tone=a.optString(4,"pingme");
+       SharedPreferences prefs=getSharedPreferences("cloud",0);
+       if(!tone.equals(prefs.getString("message_tone","")))prefs.edit().putString("message_tone",tone).apply();
+       Cloud.visibleUntil=SystemClock.elapsedRealtime()+3500;
        Cloud.reconcile(this,a.getBoolean(0),a.getBoolean(1),a.getLong(2),a.getLong(3));
      }catch(JSONException|RuntimeException ignored){}
    });
@@ -578,7 +582,7 @@ public class Main extends Activity {
    if(Demo.running==null&&getSharedPreferences("tone",0).getLong("due",0)>0)
      note.setText("Tes terputus. Periksa Info aplikasi → Baterai dan izin alarm.");
  }
- protected void onPause(){visible=false;super.onPause();}
+ protected void onPause(){Cloud.visibleUntil=0;visible=false;super.onPause();}
  public void onBackPressed(){
    if(ringPanel.isShown())open(container);
    else if(web!=null&&web.canGoBack())web.goBack();

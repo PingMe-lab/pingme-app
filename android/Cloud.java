@@ -7,7 +7,7 @@ import com.google.firebase.messaging.*;
 import java.util.*;
 public class Cloud extends FirebaseMessagingService {
  static volatile String registration="",current="";
- static volatile long expires;
+ static volatile long expires,visibleUntil;
  static volatile String caller="";
  static volatile boolean isVideo;
  static String identity(Context c,String pin){
@@ -77,8 +77,32 @@ public class Cloud extends FirebaseMessagingService {
    NotificationManager nm=Main.nm(this);
    if(!nm.areNotificationsEnabled())return;
    nm.createNotificationChannel(new NotificationChannel("updates","Pesan dan riwayat",NotificationManager.IMPORTANCE_DEFAULT));
+   String channel="updates";
+   boolean message="message".equals(kind)||"group".equals(kind);
+   NotificationChannel old=nm.getNotificationChannel(channel);
+   if(message&&old!=null){
+     if(old.getImportance()==NotificationManager.IMPORTANCE_NONE)return;
+     String tone=getSharedPreferences("cloud",0).getString("message_tone","pingme");
+     boolean quiet="silent".equals(tone)||SystemClock.elapsedRealtime()<visibleUntil;
+     if("pingme".equals(tone)&&old.getImportance()==NotificationManager.IMPORTANCE_DEFAULT&&
+          android.provider.Settings.System.DEFAULT_NOTIFICATION_URI.equals(old.getSound())){
+       channel="pingme_messages_1";
+       NotificationChannel ch=new NotificationChannel(channel,"Pesan PingMe",NotificationManager.IMPORTANCE_DEFAULT);
+       ch.setSound(android.net.Uri.parse("android.resource://"+getPackageName()+"/raw/pingme"),
+         new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+           .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+       nm.createNotificationChannel(ch);
+     }
+     if(quiet){
+       if(SystemClock.elapsedRealtime()<visibleUntil)return;
+       if(nm.getNotificationChannel(channel).getImportance()==NotificationManager.IMPORTANCE_NONE)return;
+       channel="pingme_quiet";
+       NotificationChannel ch=new NotificationChannel(channel,"Pesan hening",NotificationManager.IMPORTANCE_LOW);
+       ch.setSound(null,null);nm.createNotificationChannel(ch);
+     }
+   }
    Bundle detail=new Bundle();detail.putString("pm_kind",kind);
-   nm.notify("missed".equals(kind)?MISSED:"test".equals(kind)?CHECK:MESSAGES,new Notification.Builder(this,"updates").addExtras(detail)
+   nm.notify("missed".equals(kind)?MISSED:"test".equals(kind)?CHECK:MESSAGES,new Notification.Builder(this,channel).addExtras(detail)
      .setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("PingMe").setContentText(label)
      .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true)
      .setContentIntent(PendingIntent.getActivity(this,33,new Intent(this,Main.class).setAction("open"),Main.FLAGS)).build());
