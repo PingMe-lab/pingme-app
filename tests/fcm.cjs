@@ -5,8 +5,12 @@ const fs=require('node:fs')
 const project='pingme-3e1db'
 const env={PINGME_WEBPUSH:JSON.stringify({seal:crypto.randomBytes(32).toString('base64url')})}
 const binding=crypto.randomUUID(),android='T'.repeat(130),call=crypto.randomUUID()
-let sealed,posted,deny=false
+let sealed,posted,deny=false,profile=[{contact_pin:"123456"}]
 async function fetch(url,opt){
+ if(url.endsWith('/pingme_accounts?select=contact_pin&limit=2')){
+   assert.equal(opt.headers.authorization,'Bearer dummy')
+   return {ok:true,json:async()=>profile}
+ }
  if(url.endsWith('/pingme_chat')){
    if(deny)return {ok:false}
    const {op,data}=JSON.parse(opt.body)
@@ -27,7 +31,7 @@ async function invoke(body,auth=true){
  return res
 }
 ;(async()=>{
- const sub={op:'subscribe',sub:{android,binding}},ring={op:'ring',call,peer:'PM-123456789ABC',mode:'video'}
+ const sub={op:'subscribe',sub:{android,binding}},ring={op:'ring',caller:'999999',call,peer:'PM-123456789ABC',mode:'video'}
  assert.equal((await invoke(sub)).code,503)
  assert.equal((await invoke(null)).code,503)
  env.PINGME_ANDROID_API_KEY='AIza'+'a'.repeat(35)
@@ -44,6 +48,9 @@ async function invoke(body,auth=true){
  deny=true;assert.equal((await invoke(ring)).code,403);assert(!posted)
  deny=false;assert((await invoke(ring)).value.submitted)
  assert.equal(posted.token,android)
+ assert.deepEqual(posted.data,{kind:'ring',binding,id:call,video:'1',caller:'123456'})
+ profile=[]
+ assert((await invoke(ring)).value.submitted)
  assert.deepEqual(posted.data,{kind:'ring',binding,id:call,video:'1'})
  assert.equal(posted.android.restricted_package_name,'id.pingme.app')
  assert.equal(posted.android.ttl,'30s')
