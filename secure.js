@@ -67,22 +67,36 @@ async function check(pin,key,manual=false){
   validate(key&&key.ex&&key.sig,'Ada anggota yang belum membuat kunci.')
   const hash=await fp(key),id='trusted22:'+account.uid+':'+pin
   const previous=await dbHistory(id)
-  validate(!previous||previous.hash===hash,'Kunci kontak berubah. Pengiriman dihentikan.')
+  if(previous&&previous.hash!==hash)throw Object.assign(Error('Kunci kontak berubah. Pengiriman dihentikan.'),{code:'CONTACT_KEY_CHANGED',peer:pin})
   if(!previous||manual)await dbHistory(id,{hash,verified:manual})
   return manual||previous?.verified
 }
-async function verify(raw){
-  const [prefix,pin,hash,extra]=raw.split(':')
-  validate(prefix==='P22QR'&&sixPin.test(pin)&&!extra&&pin!==myNumber())
-  const peer=(await resolveContact(pin)).pin
+async function changed(pin,key){
+  if(!key||pin===state.myPin)return false
+  const prior=await dbHistory('trusted22:'+account.uid+':'+pin)
+  return !!prior&&prior.hash!==await fp(key)
+}
+async function verify(raw,expectedPeer=null){
+  const uid=account.uid
+  validate(/^P22QR:[0-9]{6}:[A-Za-z0-9_-]{43}$/.test(raw))
+  const [,pin,hash]=raw.split(':')
+  validate(pin!==myNumber())
+  const contact=await resolveContact(pin),peer=contact.pin
+  validate(contact.contact_pin===pin&&peer!==state.myPin&&(!expectedPeer||peer===expectedPeer))
   const key=await api('key',{peer})
-  validate(key&&hash===await fp(key),'QR tidak cocok dengan kunci akun.')
-  const id='trusted22:'+account.uid+':'+peer,prior=await dbHistory(id)
-  if(prior&&prior.hash!==hash){
-    validate(confirm('Kunci PIN '+pin+' berubah. Apakah Anda memindai QR keamanan langsung dari HP pemilik yang Anda kenal dan menyetujui kunci baru ini?'))
-    validate(await fp(await api('key',{peer}))===hash)
+  validate(key&&hash===await fp(key),'Identitas tidak cocok dengan kunci akun.')
+  const id='trusted22:'+uid+':'+peer,prior=await dbHistory(id)
+  const different=prior&&prior.hash!==hash
+  if(different||expectedPeer){
+    const source=expectedPeer?'Anda menerima kartu langsung dari pemilik melalui nomor atau akun lain yang sudah dikenal':'Anda memindai QR langsung dari HP pemilik yang dikenal'
+    validate(confirm((different?'Kunci PIN '+pin+' berubah. ':'PIN '+pin+'. ')+'Pastikan '+source+'. Setujui hanya jika identitasnya benar. Pesan tertunda dapat dikirim setelah persetujuan.'))
+    validate(account?.uid===uid&&(await resolveContact(pin)).pin===peer&&await fp(await api('key',{peer}))===hash)
+    validate(account?.uid===uid)
     await dbHistory(id,{hash,verified:true})
-  }else await check(peer,key,true)
+  }else{
+    validate(account?.uid===uid)
+    await check(peer,key,true)
+  }
   return pin
 }
 async function status(item,op='status'){
@@ -153,7 +167,7 @@ async function reveal(blob,path,info){
   const type=/^(image\/(png|jpeg|webp|gif|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|application\/pdf)$/i.test(info.type)?info.type:'application/octet-stream'
   return new Blob([clear],{type})
 }
-window.P22={inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
+window.P22={changed,inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
 
 // Portable history is separate from the login session. Use the original recovery
 // code when a protected key exists. Never write the code into the file.
