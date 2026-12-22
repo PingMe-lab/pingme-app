@@ -6,9 +6,9 @@ const crypto=require('node:crypto')
 const fcmProject='pingme-3e1db'
 const sender='554844474436'
 const app='1:554844474436:android:6cabb0361c549431a34011'
-function identity(){
+async function identity(){
   try{
-    const jwt=process.env.VERCEL_OIDC_TOKEN
+    const jwt=process.env.VERCEL_OIDC_TOKEN||await (await import('@vercel/oidc')).getVercelOidcToken()
     const claims=JSON.parse(Buffer.from(jwt.split('.')[1],'base64url'))
     if(claims.sub!=='owner:pme51203-4834:project:pingme-app:environment:production'||
        claims.project_id!=='prj_tXtR46pzssbZOgYo50SkV1X2p4YP'||claims.owner_id!=='team_TQre1itljgkTTcttMpQOEp4f'||
@@ -16,14 +16,14 @@ function identity(){
     return jwt
   }catch{return null}
 }
-function androidConfig(){
+async function androidConfig(){
   const key=process.env.PINGME_ANDROID_API_KEY
-  if(!identity()||!/^AIza[\w-]{35}$/.test(key))return null
+  if(!await identity()||!/^AIza[\w-]{35}$/.test(key))return null
   return {app,sender,project:fcmProject,key}
 }
 let cached,pending
 async function requestToken(){
-  const jwt=identity()
+  const jwt=await identity()
   if(!jwt)throw Error('identity')
   async function post(url,body,auth){
     const headers={'Content-Type':'application/json'}
@@ -51,7 +51,7 @@ function senderToken(){
   return pending||=requestToken().finally(()=>{pending=null})
 }
 async function androidSend(dest,op,id,mode){
-  const config=androidConfig()
+  const config=await androidConfig()
   if(!config||!['ring','missed','test','message','group'].includes(op))return false
   const token=await senderToken()
   const data={kind:op,binding:dest.binding}
@@ -93,8 +93,8 @@ function unseal(value,key){
 module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store')
   if(req.method==='GET'&&req.query?.android==='1'){
-    const config=androidConfig()
-    return config?res.json(config):res.status(503).json({configured:false,identity:!!identity()})
+    const config=await androidConfig()
+    return config?res.json(config):res.status(503).json({configured:false,identity:!!(await identity())})
   }
   if(req.method==='GET'&&req.query?.health==='1'){
     try{
@@ -119,7 +119,7 @@ module.exports=async(req,res)=>{
     let data
     if(op==='subscribe'){
       if(sub?.android!==undefined){
-        if(!androidConfig())return res.status(503).end()
+        if(!await androidConfig())return res.status(503).end()
         if(typeof sub.android!=='string'||!/^[-_a-zA-Z0-9:]{40,2048}$/.test(sub.android)||!uuid(sub.binding))return res.status(400).end()
         data={sealed:seal({android:sub.android,binding:sub.binding},key)}
       }else{
