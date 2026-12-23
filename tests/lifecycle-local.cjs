@@ -161,6 +161,97 @@ function sender(a,others){
  const methods=new Function(...Object.keys(context),parts.join('\n')+'\nlet photoDraft=null;return {draft(){photoDraft={route:destination()};return photoDraft},go(t){roomVersion++;state.activeChatId=t.pin},destination,sendAttachment}')(...Object.values(context))
  return {...methods,hooks,alerts,uploads}
 }
+async function groupAudit(a,b,c,photo){
+ const chat=async(x,op,data={})=>checked(await x.c.rpc('pingme_chat',{op,data}))
+ const room=await chat(a,'create',{text:'Fixture',members:[b.pin,c.pin]})
+ const sync=async x=>(await chat(x,'sync')).find(g=>g.id===room)
+ const act=(x,op,more={})=>chat(x,op,{room,...more})
+ const group=async x=>({shared:true,id:room,members:(await sync(x)).members})
+ const notice=async()=>checked(await a.c.rpc('pingme_alert',{op:'group',data:{room}}))
+ const storage=x=>x.c.storage.from('pingme-files')
+ const read=async(x,post)=>x.p.read(post.body,post.author,room,post.id)
+ const post=async(x,label)=>{const wire=await x.p.seal(await group(x),{id:randomUUID(),text:label},true);return act(x,'post',{text:wire})}
+ const publish=async label=>{
+   const path=a.pin+'/'+room+'/'+randomUUID()
+   const {blob,info}=await a.p.protect(photo,path)
+   checked(await storage(a).upload(path,blob,{contentType:blob.type}))
+   const wire=await a.p.seal(await group(a),{id:randomUUID(),text:label,file:{path,info,name:photo.name,kind:'image'}},true)
+   await act(a,'post',{text:wire})
+   return (await sync(a)).posts.at(-1)
+ }
+ const verify=async(x,row,label)=>{
+   const body=await read(x,row)
+   assert.equal(body.text,label)
+   const raw=checked(await storage(x).download(body.file.path))
+   const clear=await x.p.reveal(raw,body.file.path,body.file.info)
+   assert.deepEqual(Buffer.from(await clear.arrayBuffer()),Buffer.from(await photo.arrayBuffer()))
+   return body.file.path
+ }
+ const ok=label=>console.log('GROUP PASS '+label)
+ await a.p.status(await group(a),'lock')
+ const prior=await publish('Before')
+ const priorPath=await verify(c,prior,'Before')
+ assert.equal(await verify(b,prior,'Before'),priorPath)
+ ok('B and C open original encrypted attachment')
+ assert.deepEqual((await notice()).targets.sort(),[b.token,c.token].sort())
+ ok('initial alerts only B and C')
+ await assert.rejects(act(b,'remove',{peer:c.pin}),e=>e.message==='Admin required')
+ ok('ordinary member cannot remove another')
+ const draft=await b.p.seal(await group(b),{id:randomUUID(),text:'Before change'},true)
+ await act(a,'remove',{peer:c.pin})
+ assert.equal(await sync(c),undefined)
+ ok('C no longer receives group history')
+ assert((await storage(c).download(priorPath)).error)
+ ok('C loses server download for prior file')
+ await assert.rejects(act(b,'post',{text:draft}),e=>e.message==='Membership changed')
+ ok('old roster draft requires refresh')
+ const during=await publish('During')
+ const duringPath=await verify(b,during,'During')
+ assert((await storage(c).download(duringPath)).error)
+ ok('B opens new file and former C has no download')
+ assert.deepEqual((await notice()).targets,[b.token])
+ assert.equal(await notice(),null)
+ ok('only B selected without duplicate')
+ await act(a,'add',{peer:c.pin})
+ const back=await sync(c)
+ assert.equal(await verify(c,back.posts.find(p=>p.id===prior.id),'Before'),priorPath)
+ ok('rejoined C can read prior membership history')
+ const gap=back.posts.find(p=>p.id===during.id)
+ if(gap)await assert.rejects(read(c,gap),/Kunci atau tanda tangan tidak cocok/)
+ console.log('GROUP OBS gap envelope visible after rejoin',Boolean(gap))
+ ok('C cannot open encrypted gap content')
+ const after=await publish('After')
+ await verify(c,after,'After')
+ await verify(b,after,'After')
+ ok('both recipients open next photo after rejoin')
+ await act(a,'lock',{locked:true})
+ await assert.rejects(post(b,'Ordinary'),e=>e.message==='Admins only')
+ ok('admin-only posting enforced')
+ await act(a,'promote',{peer:b.pin})
+ await post(b,'Admin post')
+ const last=(await sync(c)).posts.at(-1)
+ assert.equal((await read(c,last)).text,'Admin post')
+ ok('promoted B publishes')
+ await act(a,'demote',{peer:b.pin})
+ await assert.rejects(post(b,'After demotion'),e=>e.message==='Admins only')
+ ok('demoted B loses posting permission')
+ await act(a,'delete',{id:last.id})
+ assert.equal((await sync(c)).posts.find(p=>p.id===last.id).body,'[Pesan dihapus]')
+ ok('admin deletion synchronized')
+ // Control group without the optional encrypted-group setting.
+ const plain=await chat(a,'create',{text:'History control',members:[b.pin]})
+ await chat(a,'post',{room:plain,text:'Earlier fixture'})
+ await chat(a,'add',{room:plain,peer:c.pin})
+ const visible=async()=> (await chat(c,'sync')).find(g=>g.id===plain)?.posts||[]
+ console.log('GROUP OBS plain prior history visible to new member',(await visible()).some(p=>p.body==='Earlier fixture'))
+ await chat(a,'remove',{room:plain,peer:c.pin})
+ await chat(a,'post',{room:plain,text:'Gap fixture'})
+ assert.equal((await visible()).length,0)
+ ok('plain history absent while removed')
+ await chat(a,'add',{room:plain,peer:c.pin})
+ console.log('GROUP OBS plain gap visible after rejoin',(await visible()).some(p=>p.body==='Gap fixture'))
+}
+
 async function media(){
  const [a,b,c]=[await member(1),await member(2),await member(3)]
  const s=sender(a,[b,c])
@@ -168,7 +259,7 @@ async function media(){
  const rows=async x=>checked(await x.c.from('pingme_inbox').select('client_key,text,sender_pin,receiver_pin'))
  const history=async x=>checked(await a.c.rpc('pingme_sent_page',{peer:x.pin,after_id:0}))
  const download=(x,path)=>x.c.storage.from('pingme-files').download(path)
- let count=0
+ let count=0;const abandonedPaths=[]
  for(const [i,[kind,mime,ext]] of [['image','image/png','png'],['video','video/mp4','mp4'],['file','application/pdf','pdf'],['audio','audio/webm','webm']].entries()){
   const bytes=Buffer.from(data[i],'base64'),file=new File([bytes],'sample.'+ext,{type:mime})
   for(const [to,other] of [[b,c],[c,b]]){
@@ -184,7 +275,7 @@ async function media(){
    assert(!await s.sendAttachment(file,kind,label))
    assert.equal(s.uploads.length,prior+1)
    assert.equal(s.alerts.length,count)
-   const abandoned=s.uploads.at(-1)
+   const abandoned=s.uploads.at(-1);abandonedPaths.push(abandoned)
    assert((await download(other,abandoned)).error)
    assert.equal(checked(await download(a,abandoned)).size,file.size)
    console.log('OBS encrypted upload persists at cancellation',kind,to.name)
@@ -241,6 +332,18 @@ async function media(){
  assert((await download(c,path)).error)
  assert.equal(b.messages.filter(m=>m.clientKey===draft.key&&m.status==='[D]').length,1)
  console.log('PASS photo retry after lost acknowledgement: 1 upload, 1 captioned message, 1 history entry, 1 push target')
+ await groupAudit(a,b,c,photo)
+ // Read-only reconciliation restricted to this run's direct message fixtures.
+ const referenced=new Set()
+ for(const peer of [b,c])for(const m of await history(peer)){
+   const body=await a.p.read(m.body,a.pin,null,m.client_key,peer.pin)
+   referenced.add(body.file.path)
+ }
+ const unlinked=s.uploads.filter(p=>!referenced.has(p))
+ assert.deepEqual(unlinked.sort(),abandonedPaths.sort())
+ assert.equal(referenced.size,9);assert(referenced.has(path))
+ for(const p of unlinked)assert(checked(await download(a,p)).size>0)
+ console.log('GROUP PASS fixture inventory: 9 retained references including retry, 8 cancelled uploads present, no deletions')
  
 }
 
