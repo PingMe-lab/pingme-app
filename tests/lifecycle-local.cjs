@@ -452,7 +452,7 @@ async function media(){
    else assert(checked(await download(a,key)).size>0)
  }
  console.log('CLEANUP PASS 3 synthetic cancellations removed, 5 held, 9 referenced retained including retry')
- 
+ await require('./release-local.cjs')([a,b,c])
 }
 
-run(false).then(()=>run(true)).then(media).then(()=>process.exit(0)).catch(e=>{console.error(e.name,e.code,(e.stack||'').replaceAll('lifecycle-local.cjs','pkce-local.cjs').split('\n').filter(l=>l.includes('pkce-local.cjs')).slice(0,3));process.exit(1)})
+run(false).then(()=>run(true)).then(media).then(()=>process.exit(0)).catch(e=>{console.error(e.name,e.code,(e.stack||'').replaceAll('lifecycle-local.cjs','pkce-local.cjs').split('\n').filter(l=>l.includes('pkce-local.cjs')||l.includes('release-local.cjs')).slice(0,3));process.exit(1)})
