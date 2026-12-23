@@ -23,3 +23,6 @@ jobs:
           done
       - name: Run the three fixture scenario
         run: sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 pm_disposable < tests/functional-2374.sql
+      - name: Offline client and push simulations
+        run: |
+          for test in inbox badge2371 alerts fcm pkce; do node "tests/$test.cjs"; done

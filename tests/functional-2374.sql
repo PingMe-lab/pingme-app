@@ -49,6 +49,30 @@ begin
    perform pg_temp.actor(5-i);
    perform pg_temp.check_result(not exists(select from public.pingme_inbox where client_key=key1) and not exists(select from storage.objects where name=path),'other account stays separate '||i);
  end loop;
+ -- Replay native call signal ordering with synthetic data before locking chats.
+ for j in 1..4 loop
+   perform pg_temp.actor(1);
+   peer:=case when j<3 then b else c end;
+   key1:=gen_random_uuid();
+   insert into public.pingme_inbox(sender_pin,receiver_pin,sender_name,text,client_key,extra_html)
+    values(a,peer,'A','__CALL_SIGNAL__',gen_random_uuid(),'{"id":"'||key1||'","mode":"voice","action":"offer","description":{}}');
+   perform pg_temp.check_result(public.pingme_alert('missed',jsonb_build_object('peer',peer,'call',key1)) is null,'ongoing call is not missed '||j);
+   if j in (2,4) then
+     perform pg_temp.actor(case when j=2 then 2 else 3 end);
+     insert into public.pingme_inbox(sender_pin,receiver_pin,sender_name,text,client_key,extra_html)
+     values(peer,a,'Peer','__CALL_SIGNAL__',gen_random_uuid(),'{"id":"'||key1||'","mode":"voice","action":"'||case when j=2 then 'answer' else 'busy' end||'"}');
+   end if;
+   perform pg_temp.actor(1);
+   insert into public.pingme_inbox(sender_pin,receiver_pin,sender_name,text,client_key,extra_html)
+   values(a,peer,'A','__CALL_SIGNAL__',gen_random_uuid(),'{"id":"'||key1||'","mode":"voice","action":"end"}');
+   r:=public.pingme_alert('missed',jsonb_build_object('peer',peer,'call',key1));
+   if j in (2,4) then
+    perform pg_temp.check_result(r is null,'answer or busy suppresses missed alert '||j);
+   else
+    perform pg_temp.check_result(r->'targets'=jsonb_build_array(repeat(case when peer=b then '2' else '3' end,48)),'only called account gets missed alert '||j);
+    perform pg_temp.check_result(public.pingme_alert('missed',jsonb_build_object('peer',peer,'call',key1)) is null,'no duplicate missed alert '||j);
+   end if;
+ end loop;
  perform pg_temp.actor(1);
  g:=public.pingme_chat('create',jsonb_build_object('text','Test','members',jsonb_build_array(b,c)))#>>'{}';
  perform pg_temp.actor(3);
@@ -105,7 +129,7 @@ do $$begin
  perform set_config('request.jwt.claims',(auth.jwt()||jsonb_build_object('session_id',md5('new B')::uuid,'amr',jsonb_build_array(jsonb_build_object('method','password'))))::text,true);
  perform pg_temp.check_result(not public.pingme_activate(false),'session switch requires confirmation');
  perform pg_temp.check_result(public.pingme_activate(true),'confirmed switch to new B');
- perform pg_temp.check_result(public.pingme_current() and (select count(*)=1 from public.pingme_inbox),'new B sees prior inbox');
+ perform pg_temp.check_result(public.pingme_current() and (select count(*)=1 from public.pingme_inbox where text='sample'),'new B sees prior inbox');
  perform pg_temp.actor(3);
  insert into public.pingme_inbox(sender_pin,receiver_pin,sender_name,text,client_key)
  values(current_setting('fixture.p3'),current_setting('fixture.p2'),'C','Message after switch',md5('after')::uuid);
@@ -117,68 +141,8 @@ do $$begin
  perform pg_temp.check_result(not public.pingme_current() and not exists(select from public.pingme_inbox) and not exists(select from storage.objects),'inactive device loses visibility');
 end$$;
 
--- Stage 3. Transactional test fixture only, never a production migration.
+-- Stage 3 uses the versioned information desk migration.
 reset role;
-create table pingme_private.desk_content(id boolean primary key default true check(id),notice text not null default '', auto_reply text not null default 'Keluhan diterima. Periksa jawaban di Privasi → Layanan informasi.',faq jsonb not null default '[]',rev bigint not null default 0);
-create table pingme_private.desk_tickets(id uuid primary key default gen_random_uuid(),reporter uuid not null references public.pingme_accounts(owner_id) on delete cascade,body text not null,ack text not null,created timestamptz not null default now(),answer text,answered timestamptz);
-alter table pingme_private.desk_content enable row level security;
-alter table pingme_private.desk_tickets enable row level security;
-insert into pingme_private.desk_content default values;
-CREATE OR REPLACE FUNCTION pingme_private.desk(op text, data jsonb)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare
- me uuid:=auth.uid(); staff boolean; cfg pingme_private.desk_content%rowtype;
- msg text:=btrim(coalesce(data->>'body','')); result jsonb; rows_out jsonb;
-begin
- if me is null or pingme_private.is_current() is not true then raise exception 'Inactive'; end if;
- select exists(select from pingme_private.info_desk where owner_id=me) and not exists(select from pingme_private.store_admins where owner_id=me) into staff;
- select * into strict cfg from pingme_private.desk_content;
- if op='summary' then
- return jsonb_build_object('staff',staff,'notice',cfg.notice,'rev',cfg.rev,'faq',cfg.faq);
- elsif op='report' and not staff and length(msg) between 1 and 1200 then
- if exists(select from pingme_private.desk_tickets where reporter=me and created>now()-interval '1 minute') then raise exception 'Wait'; end if;
- insert into pingme_private.desk_tickets(reporter,body,ack) values(me,msg,cfg.auto_reply);
- return 'true';
- elsif op='mine' and not staff then
- select coalesce(jsonb_agg(t order by t.created desc),'[]') into rows_out from
- (select body,ack,created,answer,answered from pingme_private.desk_tickets where reporter=me order by created desc limit 20) t;
- return rows_out;
- end if;
- if not staff then raise exception 'Forbidden'; end if;
- if op='panel' then
- select coalesce(jsonb_agg(t order by t.created),'[]') into rows_out from
- (select d.id,d.created,d.body,a.contact_pin as pin from pingme_private.desk_tickets d join public.pingme_accounts a on a.owner_id=d.reporter where answered is null order by d.created limit 50) t;
- return to_jsonb(cfg)||jsonb_build_object('tickets',rows_out,'users',(select count(*) from public.pingme_accounts),'pending',(select count(*) from pingme_private.desk_tickets where answered is null));
- elsif op='answer' and length(msg) between 1 and 1200 then
- update pingme_private.desk_tickets set answer=msg,answered=now() where id=(data->>'id')::uuid and answered is null;
- if not found then raise exception 'Closed'; end if;
- return 'true';
- elsif op='save' then
- if data->>'field'='faq' and jsonb_typeof(data->'items')='array' and jsonb_array_length(data->'items')<=20 then
- if exists(select from jsonb_array_elements(data->'items') x where coalesce(length(btrim(x->>'q')),0) not between 1 and 140 or coalesce(length(btrim(x->>'a')),0) not between 1 and 900) then raise exception 'FAQ';end if;
- select coalesce(jsonb_agg(jsonb_build_object('q',btrim(x->>'q'),'a',btrim(x->>'a')) order by n),'[]') into cfg.faq from jsonb_array_elements(data->'items') with ordinality as f(x,n);
- elsif data->>'field'='notice' and length(msg)<=800 then cfg.notice:=msg;
- elsif data->>'field'='auto_reply' and length(msg) between 1 and 500 then cfg.auto_reply:=msg;
- else raise exception 'Invalid';end if;
- update pingme_private.desk_content set notice=cfg.notice,auto_reply=cfg.auto_reply,faq=cfg.faq,rev=rev+1 where rev=(data->>'rev')::bigint and rev=cfg.rev;
- if not found then raise exception 'Refresh';end if;
- return 'true';
- end if;
- raise exception 'Invalid';
-end $function$
-;
-CREATE OR REPLACE FUNCTION public.pingme_desk(op text, data jsonb DEFAULT '{}'::jsonb)
- RETURNS jsonb
- LANGUAGE sql
- SET search_path TO ''
-AS $function$select pingme_private.desk(op,data)$function$
-;
-revoke all on function pingme_private.desk(text,jsonb),public.pingme_desk(text,jsonb) from public,anon;
-grant execute on function pingme_private.desk(text,jsonb),public.pingme_desk(text,jsonb) to authenticated;
 set local role authenticated;
 do $$
 declare denied boolean; r jsonb; ticket text; b text:=current_setting('fixture.p2'); k uuid:=gen_random_uuid(); newb text;
@@ -235,4 +199,22 @@ begin
  perform set_config('request.jwt.claims',newb,true);
  perform pg_temp.check_result((select count(*)=1 from public.pingme_inbox where client_key=k),'new B receives one post-transfer message');
 end$$;
+reset role;
+do $begin
+ perform pg_temp.check_result(not has_table_privilege('authenticated','pingme_private.desk_tickets','select') and not has_table_privilege('anon','pingme_private.desk_tickets','select'),'desk table restricted');
+ perform pg_temp.check_result(not has_function_privilege('anon','public.pingme_desk(text,jsonb)','execute'),'desk requires login');
+end$;
+update pingme_private.desk_tickets set created=now()-interval '3 minutes';
+set local role authenticated;
+do $declare blocked boolean:=false;
+begin
+ perform pg_temp.actor(3);
+ perform public.pingme_desk('report','{"body":"Follow up"}');
+ perform pg_temp.check_result(jsonb_array_length(public.pingme_desk('mine'))=2,'new ticket after prior answer');
+ reset role;
+ update pingme_private.desk_tickets set created=now()-interval '2 minutes' where answered is null;
+ set local role authenticated;
+ begin perform public.pingme_desk('report','{"body":"Duplicate pending"}'); exception when unique_violation then blocked:=true; end;
+ perform pg_temp.check_result(blocked,'one pending ticket per reporter even after cooldown');
+end$;
 rollback;
