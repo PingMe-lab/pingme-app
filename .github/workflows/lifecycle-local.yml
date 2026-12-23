@@ -1,0 +1,44 @@
+name: PingMe isolated lifecycle
+on:
+  push:
+    branches: [test/pingme-audit-2374]
+permissions:
+  contents: read
+jobs:
+  signup:
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.45.5
+      - name: Local confirmation and sign-in
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          mkdir -p /tmp/pm-test/supabase
+          cp -r supabase/migrations /tmp/pm-test/supabase/
+          cd /tmp/pm-test
+          cat > supabase/config.toml <<'TOML'
+          project_id = "pingme-pkce"
+          [db]
+          major_version = 17
+          [auth]
+          site_url = "http://127.0.0.1:3000"
+          [auth.email]
+          enable_signup = true
+          enable_confirmations = true
+          max_frequency = "1s"
+          [auth.rate_limit]
+          email_sent = 20
+          TOML
+          supabase start -x studio,edge-runtime,logflare,vector,supavisor,realtime > /tmp/pm-start.log 2>&1 || { grep -Ei "failed|error|fatal|unhealthy" /tmp/pm-start.log | tail -6 | cut -c1-120; exit 1; }
+          export LOCAL_ANON="$(supabase status -o env 2>/dev/null | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')"
+          cd "$GITHUB_WORKSPACE"
+          test -n "$LOCAL_ANON"
+          node tests/lifecycle-local.cjs
