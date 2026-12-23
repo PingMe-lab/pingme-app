@@ -160,7 +160,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.7.4</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.7.5-uji</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -3491,7 +3491,7 @@
         }
       } catch (_) {
         button.disabled=false;button.textContent=before;
-        fileNote('Lampiran belum terbuka. Periksa jaringan dan coba lagi.');
+        fileNote(currentRoom()?.shared?'Coba lagi. Untuk kiriman terenkripsi versi lama, minta pengirim membuka Kelola Grup → Pulihkan lampiran saya.':'Lampiran belum terbuka. Periksa jaringan dan coba lagi.');
       }
     }
     let roomVersion=0,reviewing=false,cameraRoute=null;
@@ -5347,6 +5347,33 @@
       }catch(_){showToast('Grup belum dapat dibuat. Periksa nama, anggota dan jaringan.');}
       finally{delete form.dataset.busy;}
     }
+    async function repairGroupFiles(g){
+      const room=g.id,me=state.myPin;
+      const active=()=>account&&state.myPin===me&&currentRoom()?.id===room;
+      let after=0,fixed=0,failed=0;
+      while(active()){
+        const rows=await chatOp('attachment_candidates',{room,after});
+        if(!Array.isArray(rows))throw Error();
+        for(const row of rows){
+          if(!active())throw Error('Room changed');
+          if(!Number.isSafeInteger(row.id)||row.id<=after)throw Error();
+          after=row.id;
+          if(g.hiddenPosts?.[row.id])continue;
+          try{
+            const payload=await P22.read(row.body,me,room,row.id);
+            if(!payload.file)continue;
+            const file=payload.file;
+            if(!file.info||!safePath(file.path)||!file.path.startsWith(me+'/'+room+'/')||payload.edit)throw Error();
+            if(!active())throw Error();
+            await chatOp('bind_attachment',{room,id:row.id,rev:row.rev,path:file.path,members:payload.members});
+            fixed++;
+          }catch(_){failed++;}
+        }
+        if(rows.length<20)break;
+      }
+      if(!active())throw Error();
+      return {fixed,failed};
+    }
     function openGroupManageModal(){
       const g=currentRoom();if(!g)return;
       const box=byId('active-group-members-list');box.replaceChildren();
@@ -5357,6 +5384,12 @@
         actionButton(settings,'Buat grup bersama',()=>{closeModal('group-manage-modal');openNewGroupModal();byId('new-group-name').value=g.name;
           document.querySelectorAll('.grp-chk').forEach(x=>x.checked=g.members.includes(x.value));});
       }else{
+        actionButton(settings,'Pulihkan lampiran saya',async()=>{
+          if(!confirm('Periksa kiriman terenkripsi Anda di grup ini? Lampiran yang cocok akan tersedia kembali bagi penerima asli yang masih menjadi anggota.'))return;
+          const result=await repairGroupFiles(g);
+          showToast('Lampiran dipulihkan '+result.fixed+' • Pesan gagal diperiksa '+result.failed);
+          if(result.fixed)await syncRooms();
+        });
         if(isAdmin(g)){
           actionButton(settings,g.locked?'Buka obrolan untuk semua':'Hanya admin boleh mengirim',()=>changeGroup(g,'lock',{locked:!g.locked}));
           actionButton(settings,'Ubah nama grup',()=>{const text=prompt('Nama grup',g.name)?.trim();if(text)return changeGroup(g,'rename',{text});});

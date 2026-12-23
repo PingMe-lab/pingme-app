@@ -105,6 +105,33 @@ begin
  select * into strict g from pingme_private.rooms where id=(data->>'room')::uuid and me=any(members) for update;
  admin:=me=any(g.admins);
  seq:=g.rev+1;
+ if op='attachment_candidates' then
+   -- The author must verify the signed payload locally. Do not expose paths to peers.
+   select coalesce(jsonb_agg(to_jsonb(q) order by q.id),'[]'::jsonb) into result from (
+    select p.id,p.rev,p.body from pingme_private.posts p
+    where p.room=g.id and p.author=me and me=any(p.audience)
+     and p.id>coalesce((data->>'after')::bigint,0) and p.body like 'P22.{%'
+     and p.object_key is null and p.attachment is null and not p.edited
+     and not exists(select from pingme_private.legacy_group_posts l where l.post_id=p.id)
+    order by p.id limit 20
+   ) q;
+   return result;
+ elsif op='bind_attachment' then
+   obj:=data->>'path';
+   select * into strict m from pingme_private.posts p where p.room=g.id
+     and p.id=(data->>'id')::bigint and p.rev=(data->>'rev')::bigint
+     and p.author=me and me=any(p.audience) and not p.edited and p.body like 'P22.{%'
+     and p.object_key is null and p.attachment is null
+     and not exists(select from pingme_private.legacy_group_posts l where l.post_id=p.id) for update;
+   if obj is null or obj !~ ('^'||me||'/'||g.id::text||'/[a-f0-9-]{36}$')
+     or not exists(select from storage.objects o where o.bucket_id='pingme-files' and o.name=obj)
+     or (select array_agg(v order by v) from jsonb_array_elements_text(data->'members') v)
+       is distinct from (select array_agg(v order by v) from unnest(m.audience) v)
+   then raise exception 'Attachment not verified'; end if;
+   update pingme_private.posts set object_key=obj,rev=seq where id=m.id;
+   update pingme_private.rooms set rev=seq where id=g.id;
+   return 'true'::jsonb;
+ end if;
  if op='post' then
    if g.locked and not admin then raise exception 'Admins only';end if;
    if data ? 'attachment' and (coalesce(data->'attachment'->>'path','') !~ ('^'||me||'/'||g.id::text||'/[a-f0-9-]{36}$')
