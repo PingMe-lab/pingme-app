@@ -217,4 +217,11 @@ begin
  begin perform public.pingme_desk('report','{"body":"Duplicate pending"}'); exception when unique_violation then blocked:=true; end;
  perform pg_temp.check_result(blocked,'one pending ticket per reporter even after cooldown');
 end$$;
+reset role;
+select pg_temp.check_result(not has_table_privilege('authenticated','pingme_private.group_object_review','select'),'review private');
+select pg_temp.check_result(exists(select from pingme_private.group_object_review where disposition='retain'),'linked object protected');
+insert into storage.objects(bucket_id,name) select 'pingme-files',creator||'/'||id||'/'||gen_random_uuid() from pingme_private.rooms limit 1;
+select pg_temp.check_result(exists(select from pingme_private.group_object_review where disposition='hold_unlinked'),'unlinked held');
+update pingme_private.posts set body='[Pesan dihapus]',attachment=null where object_key is not null;
+select pg_temp.check_result(exists(select from pingme_private.group_object_review where disposition='review_deleted'),'deleted object flagged without removal');
 rollback;

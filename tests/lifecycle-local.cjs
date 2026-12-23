@@ -176,7 +176,7 @@ async function groupAudit(a,b,c,photo){
    const {blob,info}=await a.p.protect(photo,path)
    checked(await storage(a).upload(path,blob,{contentType:blob.type}))
    const wire=await a.p.seal(await group(a),{id:randomUUID(),text:label,file:{path,info,name:photo.name,kind:'image'}},true)
-   await act(a,'post',{text:wire})
+   await act(a,'post',{text:wire,object_path:path})
    return (await sync(a)).posts.at(-1)
  }
  const verify=async(x,row,label)=>{
@@ -222,10 +222,10 @@ async function groupAudit(a,b,c,photo){
    assert(result.data.size>0)
    return 'downloaded'
  }
- console.log('GROUP OBS gap encrypted object after rejoin',await downloadState(c,duringPath))
+ assert.equal(await downloadState(c,duringPath),'unavailable');ok('blocked gap encrypted object after rejoin')
  const gap=back.posts.find(p=>p.id===during.id)
- if(gap)await assert.rejects(read(c,gap),/Kunci atau tanda tangan tidak cocok/)
- console.log('GROUP OBS gap envelope visible after rejoin',Boolean(gap))
+ assert.equal(gap,undefined)
+ assert(!('audience' in prior || 'object_key' in prior))
  ok('C cannot open encrypted gap content')
  const after=await publish('After')
  const afterPath=await verify(c,after,'After')
@@ -247,26 +247,34 @@ async function groupAudit(a,b,c,photo){
  ok('admin deletion synchronized')
  await act(a,'delete',{id:after.id})
  assert.equal((await sync(b)).posts.find(p=>p.id===after.id).body,'[Pesan dihapus]')
- console.log('GROUP OBS encrypted object after post deletion',await downloadState(b,afterPath))
+ assert.equal(await downloadState(b,afterPath),'unavailable');ok('blocked encrypted object after post deletion')
  // Control group without the optional encrypted-group setting.
+ assert.equal(await downloadState(a,afterPath),'unavailable')
+ ok('deleted attachment also denied to sender')
  const plain=await chat(a,'create',{text:'History control',members:[b.pin]})
  await chat(a,'post',{room:plain,text:'Earlier fixture'})
  const earlierPath=a.pin+'/'+plain+'/'+randomUUID()
  checked(await storage(a).upload(earlierPath,photo,{contentType:photo.type}))
- assert.equal(await downloadState(b,earlierPath),'downloaded')
+ assert.equal(await downloadState(b,earlierPath),'unavailable')
  assert.equal(await downloadState(c,earlierPath),'unavailable')
+ const linked=a.pin+'/'+plain+'/'+randomUUID()
+ checked(await storage(a).upload(linked,photo,{contentType:photo.type}))
+ await chat(a,'post',{room:plain,text:'Linked',attachment:{path:linked}})
+ assert.equal(await downloadState(b,linked),'downloaded')
  await chat(a,'add',{room:plain,peer:c.pin})
- console.log('GROUP OBS plain unlinked object with known path after joining',await downloadState(c,earlierPath))
+ assert.equal(await downloadState(c,linked),'unavailable')
+ ok('prior plaintext file restricted to original audience')
+ assert.equal(await downloadState(c,earlierPath),'unavailable');ok('blocked plain unlinked object with known path after joining')
  const visible=async()=> (await chat(c,'sync')).find(g=>g.id===plain)?.posts||[]
- console.log('GROUP OBS plain prior history visible to new member',(await visible()).some(p=>p.body==='Earlier fixture'))
+ assert(!(await visible()).some(p=>p.body==='Earlier fixture'));ok('hidden Earlier fixture')
  await chat(a,'remove',{room:plain,peer:c.pin})
  await chat(a,'post',{room:plain,text:'Gap fixture'})
  assert.equal((await visible()).length,0)
  assert.equal(await downloadState(c,earlierPath),'unavailable')
- ok('plain storage access changes with removal')
+ ok('unlinked object remains blocked while removed')
  ok('plain history absent while removed')
  await chat(a,'add',{room:plain,peer:c.pin})
- console.log('GROUP OBS plain gap visible after rejoin',(await visible()).some(p=>p.body==='Gap fixture'))
+ assert(!(await visible()).some(p=>p.body==='Gap fixture'));ok('hidden Gap fixture')
 }
 
 async function media(){

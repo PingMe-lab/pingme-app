@@ -5325,7 +5325,7 @@
         const old=op==='edit'?g.messages.find(m=>m.postId===values.id):null;
         const wire=await P22.seal(g,{id:crypto.randomUUID(),text:values.text,quote:values.quote||old?.replyText||'',edit:values.id,file:values.attachment},!!old?.encrypted||!!values.attachment?.info);
         if(wire&&values.attachment&&!values.attachment.info)throw Error('Kirim ulang');
-        if(wire)values={text:wire,id:values.id};
+        if(wire)values={text:wire,id:values.id,object_path:values.attachment?.path};
       }
       if(route&&!sameDestination(route))throw Error('cancel');
       await chatOp(op,{room:g.id,...values});
