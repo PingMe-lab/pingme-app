@@ -50,9 +50,11 @@ module.exports=async accounts=>{
   await A.waitForFunction(()=>!!navigator.serviceWorker.controller)
   const files=await A.evaluate(async()=>{const c=await caches.open('pingme-pwa-v2375-uji');return (await c.keys()).map(k=>new URL(k.url).pathname)})
   assert(files.includes('/index.html'))
-  console.log('RELEASE CACHE initial missing', ['app.css','secure.js','supabase.js','jsQR.js','qrcode.js'].filter(x=>!files.includes('/'+x)).join(','))
+  for(const x of ['app.css','secure.js','supabase.js','jsQR.js','qrcode.js'])assert(files.includes('/'+x))
+  console.log('RELEASE PASS 5 offline assets cached')
   await A.context().setOffline(true)
   await A.reload({waitUntil:'domcontentloaded'})
-  console.log('RELEASE OFFLINE first reload SDK and security module', await A.evaluate(()=>!!window.supabase&&!!window.P22))
+  assert(await A.evaluate(()=>!!window.supabase&&!!window.P22&&!!window.QRCode&&!!window.jsQR&&[...document.styleSheets].some(s=>s.href?.endsWith('/app.css')&&s.cssRules.length)))
+  console.log('RELEASE PASS first offline reload SDK, security, QR and CSS')
  }finally{await browser.close();server.close()}
 }
