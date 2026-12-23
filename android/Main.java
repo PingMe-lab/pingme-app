@@ -456,6 +456,7 @@ public class Main extends Activity {
          if(id!=generation||v!=web||failedLoad||isDestroyed())return;
          ready=true;timer.removeCallbacks(timeout);loading.setVisibility(View.GONE);
          v.invalidate();saver.attach(v);
+         v.evaluateJavascript("(()=>{const b=document.getElementById('android-message-settings');if(b)b.hidden=false})()",null);
          if(!full(Main.this)||nm(Main.this).getNotificationChannel(CH).getImportance()<NotificationManager.IMPORTANCE_HIGH){
            v.evaluateJavascript("(()=>{const el=document.getElementById('finish-protection');if(!el||document.getElementById('call-access'))return;const link=document.createElement('a');link.id='call-access';link.href='pingme-settings://ring';link.className='text-amber-200 bg-amber-950 p-3 text-sm';link.textContent='Panggilan layar terkunci · Periksa izin layar penuh dan setelan dering';el.before(link)})()",null);
          }
@@ -479,6 +480,22 @@ public class Main extends Activity {
    w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setMediaPlaybackRequiresUserGesture(false);
    web.setWebViewClient(new WebViewClient(){
      public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
+       if("pingme-settings://messages".equals(r.getUrl().toString())){
+         if(ok()&&r.isForMainFrame()&&r.hasGesture()){
+           web.evaluateJavascript("window.state?.tones?.msg||'pingme'",raw->{
+             if(!ok())return;
+             String tone="\"silent\"".equals(raw)?"silent":"\"pingme\"".equals(raw)?"pingme":"system";
+             getSharedPreferences("cloud",0).edit().putString("message_tone",tone).apply();
+             String channel=Cloud.messageChannel(Main.this,tone);
+             try{
+               startActivity(new Intent("android.settings.CHANNEL_NOTIFICATION_SETTINGS")
+                .putExtra("android.provider.extra.APP_PACKAGE",getPackageName())
+                .putExtra("android.provider.extra.CHANNEL_ID",channel==null?"updates":channel));
+             }catch(RuntimeException e){Toast.makeText(Main.this,"Buka Info aplikasi → Notifikasi",Toast.LENGTH_LONG).show();}
+           });
+         }
+         return true;
+       }
        if("pingme-settings://ring".equals(r.getUrl().toString())){
          if(ok()&&r.isForMainFrame()&&r.hasGesture())showRingPanel();
          return true;

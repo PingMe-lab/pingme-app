@@ -73,34 +73,36 @@ public class Cloud extends FirebaseMessagingService {
      if(synced>=n.getPostTime()&&(id==MISSED?callsRead:messagesRead))manager.cancel(id);
    }
  }
+ static final String SPOKEN="pingme_messages_1";
+ static String messageChannel(Context c,String tone){
+   NotificationManager nm=Main.nm(c);
+   nm.createNotificationChannel(new NotificationChannel("updates","Pesan dan riwayat",NotificationManager.IMPORTANCE_DEFAULT));
+   NotificationChannel old=nm.getNotificationChannel("updates");
+   if(old==null||old.getImportance()==NotificationManager.IMPORTANCE_NONE)return null;
+   NotificationChannel prior=nm.getNotificationChannel(SPOKEN);
+   if("silent".equals(tone)){
+     if(prior!=null&&prior.getImportance()==NotificationManager.IMPORTANCE_NONE)return null;
+     NotificationChannel quiet=new NotificationChannel("pingme_quiet","Pesan hening",NotificationManager.IMPORTANCE_LOW);
+     quiet.setSound(null,null);nm.createNotificationChannel(quiet);return "pingme_quiet";
+   }
+   if(!"pingme".equals(tone))return "updates";
+   if(prior!=null)return SPOKEN;
+   if(old.getSound()==null||old.getImportance()<NotificationManager.IMPORTANCE_DEFAULT||
+     (Build.VERSION.SDK_INT>=30&&old.hasUserSetSound()))return "updates";
+   NotificationChannel ch=new NotificationChannel(SPOKEN,"Pesan PingMe",NotificationManager.IMPORTANCE_DEFAULT);
+   ch.setSound(android.net.Uri.parse("android.resource://"+c.getPackageName()+"/raw/pingme"),
+     new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+       .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+   nm.createNotificationChannel(ch);
+   return SPOKEN;
+ }
  void notice(String label,String kind){
    NotificationManager nm=Main.nm(this);
    if(!nm.areNotificationsEnabled())return;
-   nm.createNotificationChannel(new NotificationChannel("updates","Pesan dan riwayat",NotificationManager.IMPORTANCE_DEFAULT));
-   String channel="updates";
-   boolean message="message".equals(kind)||"group".equals(kind);
-   NotificationChannel old=nm.getNotificationChannel(channel);
-   if(message&&old!=null){
-     if(old.getImportance()==NotificationManager.IMPORTANCE_NONE)return;
-     String tone=getSharedPreferences("cloud",0).getString("message_tone","pingme");
-     boolean quiet="silent".equals(tone)||SystemClock.elapsedRealtime()<visibleUntil;
-     if("pingme".equals(tone)&&old.getImportance()==NotificationManager.IMPORTANCE_DEFAULT&&
-          android.provider.Settings.System.DEFAULT_NOTIFICATION_URI.equals(old.getSound())){
-       channel="pingme_messages_1";
-       NotificationChannel ch=new NotificationChannel(channel,"Pesan PingMe",NotificationManager.IMPORTANCE_DEFAULT);
-       ch.setSound(android.net.Uri.parse("android.resource://"+getPackageName()+"/raw/pingme"),
-         new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
-           .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-       nm.createNotificationChannel(ch);
-     }
-     if(quiet){
-       if(SystemClock.elapsedRealtime()<visibleUntil)return;
-       if(nm.getNotificationChannel(channel).getImportance()==NotificationManager.IMPORTANCE_NONE)return;
-       channel="pingme_quiet";
-       NotificationChannel ch=new NotificationChannel(channel,"Pesan hening",NotificationManager.IMPORTANCE_LOW);
-       ch.setSound(null,null);nm.createNotificationChannel(ch);
-     }
-   }
+   boolean test="test".equals(kind);
+   if(!test&&!"missed".equals(kind)&&SystemClock.elapsedRealtime()<visibleUntil)return;
+   String channel=messageChannel(this,"missed".equals(kind)?"system":getSharedPreferences("cloud",0).getString("message_tone","pingme"));
+   if(channel==null)return;
    Bundle detail=new Bundle();detail.putString("pm_kind",kind);
    nm.notify("missed".equals(kind)?MISSED:"test".equals(kind)?CHECK:MESSAGES,new Notification.Builder(this,channel).addExtras(detail)
      .setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("PingMe").setContentText(label)

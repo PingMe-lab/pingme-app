@@ -31,6 +31,15 @@ s=s.replace(marker,marker+"""
            fixtureStarted=true;
            NotificationManager manager=nm(Main.this);
            manager.createNotificationChannel(new NotificationChannel("updates","Test",NotificationManager.IMPORTANCE_DEFAULT));
+           String channel=Cloud.messageChannel(Main.this,"pingme");
+           if(!Cloud.SPOKEN.equals(channel))throw new AssertionError("Incorrect notification channel");
+           android.net.Uri selected=manager.getNotificationChannel(channel).getSound();
+           if(selected==null||!"android.resource".equals(selected.getScheme()))throw new AssertionError("Missing PingMe sample");
+           android.media.MediaPlayer sample=android.media.MediaPlayer.create(Main.this,selected);
+           if(sample==null||sample.getDuration()<400)throw new AssertionError("Missing audio");
+           android.util.Log.i("PingMe","PASS notification channel decoded PingMe "+sample.getDuration());
+           sample.release();
+           if(manager.getNotificationChannel(Cloud.messageChannel(Main.this,"silent")).getSound()!=null)throw new AssertionError("Silent mode broken");
            for(int noticeId:new int[]{301,302})manager.notify(noticeId,new Notification.Builder(Main.this,"updates").setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("Test").build());
            timer.postDelayed(()->{
              Cloud.reconcile(Main.this,false,true,Long.MAX_VALUE,Long.MAX_VALUE);
