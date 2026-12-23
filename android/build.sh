@@ -34,23 +34,30 @@ s=s.replace(marker,marker+"""
            String channel=Cloud.messageChannel(Main.this,"pingme");
            if(!Cloud.SPOKEN.equals(channel))throw new AssertionError("Incorrect notification channel");
            android.net.Uri selected=manager.getNotificationChannel(channel).getSound();
-           if(selected==null||!"android.resource".equals(selected.getScheme()))throw new AssertionError("Missing PingMe sample");
+           if(selected==null||!"content".equals(selected.getScheme()))throw new AssertionError("Missing PingMe sample");
            android.media.MediaPlayer sample=android.media.MediaPlayer.create(Main.this,selected);
            if(sample==null||sample.getDuration()<400)throw new AssertionError("Missing audio");
            android.util.Log.i("PingMe","PASS notification channel decoded PingMe "+sample.getDuration());
            sample.release();
            if(manager.getNotificationChannel(Cloud.messageChannel(Main.this,"silent")).getSound()!=null)throw new AssertionError("Silent mode broken");
-           for(int noticeId:new int[]{301,302})manager.notify(noticeId,new Notification.Builder(Main.this,"updates").setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("Test").build());
+           Cloud.clearCounts(Main.this);
+           Cloud.incoming(Main.this,"message","1");Cloud.incoming(Main.this,"message","2");
+           Cloud.incoming(Main.this,"group","3");Cloud.incoming(Main.this,"group","3");
+           Cloud.incoming(Main.this,"missed","4");
            timer.postDelayed(()->{
-             Cloud.reconcile(Main.this,false,true,Long.MAX_VALUE,Long.MAX_VALUE);
+             boolean totalOK=false;
+             for(android.service.notification.StatusBarNotification n:manager.getActiveNotifications())
+               if(n.getId()==302&&n.getNotification().number==3)totalOK=true;
+             if(!totalOK)throw new AssertionError("Wrong unread total");
+             Cloud.reconcile(Main.this,0,1,0,Long.MAX_VALUE,Long.MAX_VALUE);
              timer.postDelayed(()->{
                boolean found=false;
                for(android.service.notification.StatusBarNotification n:manager.getActiveNotifications()){
                  if(n.getId()==301)throw new AssertionError("Stale missed badge");
-                 if(n.getId()==302)found=true;
+                 if(n.getId()==302&&n.getNotification().number==1)found=true;
                }
                if(!found)throw new AssertionError("Unread message lost");
-               Cloud.reconcile(Main.this,true,true,Long.MAX_VALUE,Long.MAX_VALUE);
+               Cloud.reconcile(Main.this,0,0,0,Long.MAX_VALUE,Long.MAX_VALUE);
                timer.postDelayed(()->{
                  for(android.service.notification.StatusBarNotification n:manager.getActiveNotifications())
                    if(n.getId()==302)throw new AssertionError("Stale message badge");

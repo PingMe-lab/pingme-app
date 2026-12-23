@@ -248,15 +248,16 @@ public class Main extends Activity {
  String bound="",sentToken="";
  long nextBind,nextNames;
  void syncReadState(String uid){
-   web.evaluateJavascript("(()=>{if(document.hidden||account?.uid!=="+uid+"||!window.pmInboxAt)return null;return [![...state.contacts,...state.groups].some(x=>x.unread>0),!(state.callRecords||[]).some(x=>x.unread),window.pmInboxAt,window.pmRoomsAt||0,state.tones?.msg||'pingme']})()",value->{
-     if(!visible||!ok()||!uid.equals(bound)||value==null)return;
+   if(uid.isEmpty()||!ok())return;
+   web.evaluateJavascript("(()=>{if(typeof account==='undefined'||account?.uid!=="+uid+"||!window.state)return null;const sum=xs=>(xs||[]).reduce((n,x)=>n+Math.max(0,Number(x.unread)||0),0);return [sum(state.contacts),sum(state.groups),sum(state.callRecords),window.pmInboxAt||0,window.pmRoomsAt||0,state.tones?.msg||'pingme']})()",value->{
+     if(!ok()||!uid.equals(bound)||value==null||"null".equals(value))return;
      try{
        JSONArray a=new JSONArray(value);
-       String tone=a.optString(4,"pingme");
+       String tone=a.optString(5,"pingme");
        SharedPreferences prefs=getSharedPreferences("cloud",0);
        if(!tone.equals(prefs.getString("message_tone","")))prefs.edit().putString("message_tone",tone).apply();
-       Cloud.visibleUntil=SystemClock.elapsedRealtime()+3500;
-       Cloud.reconcile(this,a.getBoolean(0),a.getBoolean(1),a.getLong(2),a.getLong(3));
+       if(visible&&a.optLong(3)>0)Cloud.visibleUntil=SystemClock.elapsedRealtime()+2500;
+       Cloud.reconcile(this,a.getInt(0),a.getInt(1),a.getInt(2),a.getLong(3),a.getLong(4));
      }catch(JSONException|RuntimeException ignored){}
    });
  }
@@ -284,16 +285,19 @@ public class Main extends Activity {
    web.evaluateJavascript("typeof account!=='undefined'&&account?.uid||''",raw->{
      if(!ok()||raw==null)return;
      if(!raw.matches("\"[a-f0-9-]{36}\"")){
-       if(!bound.isEmpty()){getSharedPreferences("caller_names",0).edit().clear().apply();bound="";sentToken="";getSharedPreferences("cloud",0).edit().remove("binding").apply();}
+       if(!bound.isEmpty()){Cloud.clearCounts(this);getSharedPreferences("caller_names",0).edit().clear().apply();bound="";sentToken="";getSharedPreferences("cloud",0).edit().remove("binding").apply();}
        return;
      }
      String token=Cloud.registration;
      if(!bound.equals(raw)){
+       SharedPreferences prefs=getSharedPreferences("cloud",0);
+       if(!raw.equals(prefs.getString("count_owner",raw)))Cloud.clearCounts(this);
+       prefs.edit().putString("count_owner",raw).apply();
        bound=raw;sentToken="";nextNames=0;getSharedPreferences("caller_names",0).edit().clear().apply();
        getSharedPreferences("cloud",0).edit().remove("binding").apply();
      }
      refreshNames(raw);
-     if(visible&&web.isShown())syncReadState(raw);
+
      if(token.isEmpty()||sentToken.equals(token))return;
      String tag=UUID.randomUUID().toString();
      web.evaluateJavascript("(()=>{if(account?.uid!=="+raw+")return;window.pmRegistered='';pushApi({op:'subscribe',sub:{android:"+JSONObject.quote(token)+",binding:'"+tag+"'}}).then(r=>{if(r.ok&&account?.uid==="+raw+")window.pmRegistered='"+tag+"'}).catch(()=>{})})()",null);
@@ -485,7 +489,7 @@ public class Main extends Activity {
            web.evaluateJavascript("window.state?.tones?.msg||'pingme'",raw->{
              if(!ok())return;
              String tone="\"silent\"".equals(raw)?"silent":"\"pingme\"".equals(raw)?"pingme":"system";
-             getSharedPreferences("cloud",0).edit().putString("message_tone",tone).apply();
+             getSharedPreferences("cloud",0).edit().putString("message_tone",tone).putBoolean("use_spoken","pingme".equals(tone)).apply();
              String channel=Cloud.messageChannel(Main.this,tone);
              try{
                startActivity(new Intent("android.settings.CHANNEL_NOTIFICATION_SETTINGS")
@@ -562,7 +566,7 @@ public class Main extends Activity {
    public void run(){
      timer.postDelayed(this,1250);
      if(!ok()||awaiting)return;
-     bind();
+     bind();if(visible&&web.isShown())syncReadState(bound);
      if(!pendingId.isEmpty()){
        final String requested=pendingId;
        if(SystemClock.elapsedRealtime()>=pendingUntil)pendingId="";
@@ -599,7 +603,7 @@ public class Main extends Activity {
    if(Demo.running==null&&getSharedPreferences("tone",0).getLong("due",0)>0)
      note.setText("Tes terputus. Periksa Info aplikasi → Baterai dan izin alarm.");
  }
- protected void onPause(){Cloud.visibleUntil=0;visible=false;super.onPause();}
+ protected void onPause(){Cloud.visibleUntil=0;visible=false;syncReadState(bound);super.onPause();}
  public void onBackPressed(){
    if(ringPanel.isShown())open(container);
    else if(web!=null&&web.canGoBack())web.goBack();
