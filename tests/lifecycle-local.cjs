@@ -117,4 +117,103 @@ async function lifecycle(src,email,password){
  console.log('PASS recovery mail, new password, original PIN and original modern file restore')
 }
 
-run(false).then(()=>run(true)).then(()=>process.exit(0)).catch(e=>{console.error(e.name,e.code,(e.stack||'').replaceAll('lifecycle-local.cjs','pkce-local.cjs').split('\n').filter(l=>l.includes('pkce-local.cjs')).slice(0,3));process.exit(1)})
+// Three synthetic accounts on the ephemeral local stack. Never contact external providers.
+async function member(n){
+ const d=device(false),email=randomUUID()+'@example.com',password=randomUUID()+'Aa9!'
+ checked(await d.enrolAuth(email).signUp({email,password,options:{emailRedirectTo:site}}))
+ d.localStorage.setItem('pingme_pending_email',email)
+ assert(await d.finishEnrolment(new URL(await confirm(email)).searchParams.get('code'),d.pendingProof()))
+ const c=d.client(),uid=checked(await c.auth.getUser()).user.id
+ checked(await c.from('pingme_accounts').insert({owner_id:uid}))
+ const {pin,contact_pin}=checked(await c.from('pingme_accounts').select('pin,contact_pin').eq('owner_id',uid).single())
+ assert(checked(await c.rpc('pingme_activate',{take_over:false})))
+ const owner={uid,pin},box=app(c,owner),p=box.P22
+ await p.restoreFile((await p.prepareFile()).backup,'')
+ const token=String(n).repeat(48)
+ checked(await c.rpc('pingme_chat',{op:'subscribe',data:{sealed:token}}))
+ return {c,owner,p,box,token,pin,contactPin:contact_pin,name:'Fixture '+n,messages:[]}
+}
+function sender(a,others){
+ const code=(start,end)=>{const i=html.indexOf(start),j=html.indexOf(end,i+1);assert(i>=0&&j>i);return html.slice(i,j)}
+ const parts=[
+ code('    async function resolveContact(', '    const savedRaw'),
+ code('    async function dmWire(', '    let sendingQueue='),
+ code('    let roomVersion=', '    function recipientLabel('),
+ code('    async function sendAttachment(', '    async function reconcileSent('),
+ code('    async function uploadConfirmed(', '    let shopView=')
+ ]
+ const alerts=[],uploads=[],noop=()=>{},state=a.box.state
+ state.contacts=others;state.myName='A'
+ const hooks={phase:'',switch:noop}
+ const client=()=>({rpc:a.c.rpc.bind(a.c),auth:a.c.auth,storage:{from:bucket=>({upload:async(path,...args)=>{
+   const r=await a.c.storage.from(bucket).upload(path,...args)
+   checked(r);uploads.push(path)
+   if(hooks.phase==='upload')hooks.switch()
+   return r
+ }})}})
+ const context={client,state,account:a.owner,SB_URL:api,SB_KEY:process.env.LOCAL_ANON,P22:a.p,
+  verifiedPin:/^PM-[A-F0-9]{12}$/,sixPin:/^[0-9]{6}$/,currentChat:()=>others.find(t=>t.pin===state.activeChatId),
+  privateFiles:true,fileBucket:'pingme-files',document:{getElementById:()=>({classList:{add:noop}})},fileNote:noop,renderMessages:noop,
+  mayPost:()=>true,reviewRecipient:async()=>true,saveState:async()=>true,
+  pushApi:async({op,...data})=>{const r=a.c.rpc('pingme_alert',{op,data}).then(checked);alerts.push(r);return r},
+  fetch:async(url,opt)=>{assert.equal(url,api+'/rest/v1/pingme_inbox');if(hooks.phase==='post')hooks.switch();return fetch(url,opt)}
+ }
+ const methods=new Function(...Object.keys(context),parts.join('\n')+'\nlet photoDraft=null;return {go(t){roomVersion++;state.activeChatId=t.pin},destination,sendAttachment}')(...Object.values(context))
+ return {...methods,hooks,alerts,uploads}
+}
+async function media(){
+ const [a,b,c]=[await member(1),await member(2),await member(3)]
+ const s=sender(a,[b,c])
+ const data=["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ACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS43LjEwMw==","JVBERi0xLjMKJZOMi54gUmVwb3J0TGFiIEdlbmVyYXRlZCBQREYgZG9jdW1lbnQgKG9wZW5zb3VyY2UpCjEgMCBvYmoKPDwKL0YxIDIgMCBSCj4+CmVuZG9iagoyIDAgb2JqCjw8Ci9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nIC9OYW1lIC9GMSAvU3VidHlwZSAvVHlwZTEgL1R5cGUgL0ZvbnQKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL0NvbnRlbnRzIDcgMCBSIC9NZWRpYUJveCBbIDAgMCA1OTUuMjc1NiA4NDEuODg5OCBdIC9QYXJlbnQgNiAwIFIgL1Jlc291cmNlcyA8PAovRm9udCAxIDAgUiAvUHJvY1NldCBbIC9QREYgL1RleHQgL0ltYWdlQiAvSW1hZ2VDIC9JbWFnZUkgXQo+PiAvUm90YXRlIDAgL1RyYW5zIDw8Cgo+PiAKICAvVHlwZSAvUGFnZQo+PgplbmRvYmoKNCAwIG9iago8PAovUGFnZU1vZGUgL1VzZU5vbmUgL1BhZ2VzIDYgMCBSIC9UeXBlIC9DYXRhbG9nCj4+CmVuZG9iago1IDAgb2JqCjw8Ci9BdXRob3IgKGFub255bW91cykgL0NyZWF0aW9uRGF0ZSAoRDoyMDI2MTIyMzIwNTAyOCswNycwMCcpIC9DcmVhdG9yIChhbm9ueW1vdXMpIC9LZXl3b3JkcyAoKSAvTW9kRGF0ZSAoRDoyMDI2MTIyMzIwNTAyOCswNycwMCcpIC9Qcm9kdWNlciAoUmVwb3J0TGFiIFBERiBMaWJyYXJ5IC0gXChvcGVuc291cmNlXCkpIAogIC9TdWJqZWN0ICh1bnNwZWNpZmllZCkgL1RpdGxlICh1bnRpdGxlZCkgL1RyYXBwZWQgL0ZhbHNlCj4+CmVuZG9iago2IDAgb2JqCjw8Ci9Db3VudCAxIC9LaWRzIFsgMyAwIFIgXSAvVHlwZSAvUGFnZXMKPj4KZW5kb2JqCjcgMCBvYmoKPDwKL0ZpbHRlciBbIC9BU0NJSTg1RGVjb2RlIC9GbGF0ZURlY29kZSBdIC9MZW5ndGggMTAxCj4+CnN0cmVhbQpHYXBRaDBFPUYsMFVcSDNUXHBOWVReUUtrP3RjPklQLDtXI1UxXjIzaWhQRU1fP0NXNEtJU2k7OmJYW1o6XkcwQ2NqN186OUQ7LlwjXiJRcSNnI3NNZC9wOkhodVdvM1ciSU1+PmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDgKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDYxIDAwMDAwIG4gCjAwMDAwMDAwOTIgMDAwMDAgbiAKMDAwMDAwMDE5OSAwMDAwMCBuIAowMDAwMDAwNDAyIDAwMDAwIG4gCjAwMDAwMDA0NzAgMDAwMDAgbiAKMDAwMDAwMDczMSAwMDAwMCBuIAowMDAwMDAwNzkwIDAwMDAwIG4gCnRyYWlsZXIKPDwKL0lEIApbPDNmOGQ2MmNhZGM5NDA1MGMyNDQ1MmRjZjZlNjUwNDUxPjwzZjhkNjJjYWRjOTQwNTBjMjQ0NTJkY2Y2ZTY1MDQ1MT5dCiUgUmVwb3J0TGFiIGdlbmVyYXRlZCBQREYgZG9jdW1lbnQgLS0gZGlnZXN0IChvcGVuc291cmNlKQoKL0luZm8gNSAwIFIKL1Jvb3QgNCAwIFIKL1NpemUgOAo+PgpzdGFydHhyZWYKOTgxCiUlRU9GCg==","GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAUpEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggFATbuMU6uEHFO7a1OsggUT7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAdmAAAAAAABZUrmvlrgEAAAAAAABc14EBc8WIF+urQRSjWBucgQAitZyDdW5kiIEAhoZBX09QVVNWqoNjLqBWu4QExLQAg4EC4ZGfgQG1iEDncAAAAAAAYmSBEGOik09wdXNIZWFkAQE4AYC7AAAAAAASVMNn/HNzn2PAgGfImUWjh0VOQ09ERVJEh4xMYXZmNjEuNy4xMDNzc9djwItjxYgX66tBFKNYG2fIokWjh0VOQ09ERVJEh5VMYXZjNjEuMTkuMTAxIGxpYm9wdXNnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjM1ODAwMDAwMAAfQ7Z1Q0zngQCjv4EAAIBIggH8AN9D0CYGjpw+U7H5yH4HmuRVAa3T4DJAGm2Re7ZGv16wWBxY7wkpR9bwbrF7hB+559g5UtukQKOmgQAVgEikiFc9NIsNX1uTHdW6ZkOgU7qXZnXSdzNrCwRCHFXMNm6jq4EAKYBInBtSVtG5FGkWrk6R2NmrSqK5d/ipWb/YqcK/RTDCfL090Az4sICjuIEAPYBInBtSVtG5LHkXimqVroq6lgUtL/J0xC9BTD+Xq3plIjAOrU+NAOUnnCwtbvPoz9K0xwxho7GBAFGASJwbUlbRuS0eJQRlZ3kh+3iM09Rqjx7dJS7w1GSoRzIFEOmdR5pqbAklW20go6qBAGWASJwbUlbRuocFPIMBvoO9NPbjTCfU1hcmnGJhgpgv9mzgJCINZGijqoEAeYBInBtSVtG5O1WONgqwiXDFqXhbY/f8EcR5OF0sDf6azGetf8XtRaOvgQCNgEicG1JW0bktFabnEb47EBsNJmTrISl4wHvUWKcdFKdGf0W45FzZ0FetpICjrIEAoYBInBtSVtG5PCKCj1evSMiUDLe8Xp8v/fQottXwDDRWDNHnRL1RhcFwo6uBALWASJwbUlbRtv4Z7QgFQfTs35hstP2q85XKkB+2OM0hScw1wObpw4n8o6uBAMmASJwbUlbRuob996TNaOcN/JcFsUyhV9nd4A+KK54dc4dD1oTE6F/Ro7GBAN2ASJyTklbRuTwc8ULEGKLjicJN9QFrV3Xo05HDfd8yQxJXJiCEE3hXR2tMAr/Ko6aBAPGASJyTklbRuoegQFj9+q4c5z87c+6IEq5UKoW5yEwB1buTBKOugQEFgEick5JTs7m+4IV2TCFj0wtMo0K00cIPDKuc82f6U7mh0H+MXwxN9MNvkqOsgQEZgEick5JW0bbotsq5dqda+svfJz+FT2iSmUYnvNZfm+iYcGsIyCP8GaCjpIEBLYBInJOSVtG6h6AUiuocgNAyJwh3Pf6CqWtPVCE+onmGwKOegQFBgEick5JW0bk7XSIZDq1CoC9qnc0ccseLVvgpoLShrIEBVQBInvIQBBgXgiOHwZNHhFxGqE7OZQ4LmWDg7c+IR5mN19WjHIAxA4DAdaKDNWfgHFO7a5G7j7OBALeK94EB8YIBwfCBAw=="]
+ const rows=async x=>checked(await x.c.from('pingme_inbox').select('client_key,text,sender_pin,receiver_pin'))
+ const history=async x=>checked(await a.c.rpc('pingme_sent_page',{peer:x.pin,after_id:0}))
+ const download=(x,path)=>x.c.storage.from('pingme-files').download(path)
+ let count=0
+ for(const [i,[kind,mime,ext]] of [['image','image/png','png'],['video','video/mp4','mp4'],['file','application/pdf','pdf'],['audio','audio/webm','webm']].entries()){
+  const bytes=Buffer.from(data[i],'base64'),file=new File([bytes],'sample.'+ext,{type:mime})
+  for(const [to,other] of [[b,c],[c,b]]){
+   const label='Sample '+kind+' '+to.name
+   s.go(to);const route=s.destination()
+   s.go(other);s.go(to)
+   const prior=s.uploads.length
+   assert(!await s.sendAttachment(file,kind,label,null,route))
+   assert.equal(s.uploads.length,prior)
+   console.log('PASS stale selection cancelled',kind,to.name)
+   s.hooks.switch=()=>s.go(other)
+   s.hooks.phase='upload'
+   assert(!await s.sendAttachment(file,kind,label))
+   assert.equal(s.uploads.length,prior+1)
+   assert.equal(s.alerts.length,count)
+   const abandoned=s.uploads.at(-1)
+   assert((await download(other,abandoned)).error)
+   assert.equal((await history(to)).length+(await history(other)).length,count)
+   console.log('PASS switch after upload stops dispatch',kind,to.name)
+   s.go(to);s.hooks.phase='post'
+   assert(await s.sendAttachment(file,kind,label))
+   assert.equal(a.box.state.activeChatId,other.pin)
+   assert.equal(s.alerts.length,++count)
+   assert.deepEqual((await s.alerts.at(-1)).targets,[to.token])
+   const sent=to.messages.at(-1),key=sent.clientKey,path=sent.filePath
+   const match=x=>x.client_key===key
+   const inbox=(await rows(to)).filter(match)
+   assert.equal(inbox.length,1);assert.equal(inbox[0].sender_pin,a.pin);assert.equal(inbox[0].receiver_pin,to.pin)
+   assert.equal((await rows(other)).filter(match).length,0)
+   assert.equal((await history(to)).filter(match).length,1)
+   assert.equal((await history(other)).filter(match).length,0)
+   const body=await to.p.read(inbox[0].text,a.pin,null,key)
+   assert.equal(body.text,label);assert.equal(body.file.kind,kind);assert.equal(body.file.path,path)
+   assert.equal(body.file.name,file.name)
+   const stored=checked(await download(to,path))
+   assert.notDeepEqual(Buffer.from(await stored.arrayBuffer()),bytes)
+   const plain=await to.p.reveal(stored,path,body.file.info)
+   assert.deepEqual(Buffer.from(await plain.arrayBuffer()),bytes)
+   assert((await download(other,path)).error)
+   console.log('PASS post switch correct inbox, bytes, history and push target',kind,to.name)
+  }
+ }
+ assert.equal((await rows(b)).length,4);assert.equal((await rows(c)).length,4)
+ assert.equal((await history(b)).length,4);assert.equal((await history(c)).length,4)
+ console.log('PASS exact totals across both recipients')
+}
+
+run(false).then(()=>run(true)).then(media).then(()=>process.exit(0)).catch(e=>{console.error(e.name,e.code,(e.stack||'').replaceAll('lifecycle-local.cjs','pkce-local.cjs').split('\n').filter(l=>l.includes('pkce-local.cjs')).slice(0,3));process.exit(1)})
