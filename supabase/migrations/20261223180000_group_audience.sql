@@ -1,6 +1,17 @@
 -- Isolated migration. Unknown audiences stay restricted to the author.
 -- Never infer historical readership from the current membership list.
-alter table pingme_private.posts add column audience text[], add column object_key text;
+-- Do not narrow access on an existing installation by accident.
+-- The rehearsal flag is transaction-local and restricted to disposable databases.
+do $guard$
+begin
+ lock table pingme_private.posts in access exclusive mode;
+ if exists(select from pingme_private.posts) and not (
+   current_database() in ('pm_disposable','pm_rehearsal')
+   and coalesce(current_setting('pingme.rehearsal',true),'')='on'
+ ) then raise exception 'Existing group history requires a reviewed migration' using errcode='P3401';
+ end if;
+ alter table pingme_private.posts add column audience text[], add column object_key text;
+end $guard$;
 create table pingme_private.legacy_group_posts(
  post_id bigint primary key references pingme_private.posts(id) on delete cascade,
  original_rev bigint not null

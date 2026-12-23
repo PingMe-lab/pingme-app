@@ -67,6 +67,7 @@ begin
  perform public.pingme_chat('add',jsonb_build_object('room',g,'peer',c));
 end $$;
 reset role;
+set local pingme.rehearsal='on';
 create temp table originals as select * from pingme_private.posts;
 \i supabase/migrations/20261223180000_group_audience.sql
 select pg_temp.check_result((select count(*)=3 from originals) and not exists(
@@ -92,3 +93,5 @@ select pg_temp.check_result(jsonb_array_length(public.pingme_chat('sync',jsonb_b
 select pg_temp.actor(3);
 select pg_temp.check_result(jsonb_array_length(public.pingme_chat('sync','{}')->0->'posts')=0 and not exists(select from storage.objects),'late member excluded');
 rollback;
+
+\i tests/history-rehearsal.sql
