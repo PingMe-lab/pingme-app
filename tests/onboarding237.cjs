@@ -9,14 +9,14 @@ async function scenario(web){
  f.elements={email:{value:'test@example.invalid',focus(){}},password:{value:'test-password'}}
  f.querySelectorAll=()=>buttons;f.querySelector=s=>buttons.find(b=>s.includes(b.value))
  const submit=b=>ctx.accountForm({currentTarget:f,submitter:b,preventDefault(){}})
- let job
+ let job,wake
  f.requestSubmit=b=>job=submit(b)
- const ctx={byId,navigator:{userAgent:web?'Android Chrome':'Android; wv)'},document:{getElementById:byId},bindingKey:'owner',localStorage:{getItem:k=>entries[k],setItem:(k,v)=>entries[k]=v,removeItem:k=>delete entries[k]},sessionStorage:{setItem(){}},client:()=>({auth:{signUp:async c=>{assert.equal(c.options.data.display_name,'Tester');calls.push('signup');return {data:{}}},signInWithPassword:async c=>{assert.equal(c.password,'test-password');calls.push('signin');return {data:{session:{user:{id:'test'}}}}}}}),otherOwner:()=>false,location:{reload:()=>calls.push('reload')},actionButton:()=>({remove(){}}),cooldown(){},clearTimeout(){},setTimeout(){},state:{},account:{uid:'test',firstRegistration:true},showToast(){},saveState(){},dbHistory:async()=>null,draftKeys:null,P22:{api:async()=>null,prepareFile:async()=>({backup:'PM23|sample'}),restore:async b=>calls.push(b),localMatch:async()=>true},prepareSound(){},Audio:class{play(){calls.push('play');return Promise.resolve()}}}
+ const ctx={byId,navigator:{userAgent:web?'Android Chrome':'Android; wv)'},document:{getElementById:byId,addEventListener:(name,f)=>wake=f},bindingKey:'owner',localStorage:{getItem:k=>entries[k],setItem:(k,v)=>entries[k]=v,removeItem:k=>delete entries[k]},sessionStorage:{setItem(){}},client:()=>({auth:{signUp:async c=>{assert.equal(c.options.data.display_name,'Tester');assert.equal(c.options.data.signup_target,web?'web':'apk');calls.push('signup');return {data:{}}},signInWithPassword:async c=>{assert.equal(c.password,'test-password');calls.push('signin');return {data:{session:{user:{id:'test'}}}}}}}),otherOwner:()=>false,location:{reload:()=>calls.push('reload')},actionButton:()=>({remove(){}}),cooldown(){},clearTimeout(){},setTimeout(){},state:{},account:{uid:'test',firstRegistration:true},showToast(){},saveState(){},dbHistory:async()=>null,draftKeys:null,P22:{api:async()=>null,prepareFile:async()=>({backup:'PM23|sample'}),restore:async b=>calls.push(b),localMatch:async()=>true},prepareSound(){},Audio:class{play(){calls.push('play');return Promise.resolve()}}}
  ctx.window=ctx
  vm.runInNewContext('let samplePlayer,chirp,stopPreview;'+source,ctx)
  ctx.entryMode(true);byId('join-name').value='Tester';await submit(buttons[1])
  assert(!JSON.stringify(entries).includes('test-password'));assert.equal(f.elements.password.value,'')
- byId('continue-entry').onclick();await job
+ if(web)byId('continue-entry').onclick();else {wake();wake()}await job
  if(web){assert.deepEqual(calls,['signup']);assert(!byId('apk-welcome').hidden);ctx.webEntry();assert(!byId('welcome-form').hidden)}
  else assert.deepEqual(calls,['signup','signin','reload'])
  await ctx.prepareNewAccount(false);assert(calls.includes('PM23|sample'));assert(!ctx.state.needsBackup)

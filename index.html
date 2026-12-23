@@ -151,7 +151,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.7.1</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.7.2</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -776,9 +776,10 @@
         <input maxlength="100" id="prod-title" type="text" required placeholder="Nama Produk / Jasa *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
         <input maxlength="50" id="prod-price" type="text" required placeholder="Harga (mis: Rp 150.000) *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
         <textarea maxlength="1000" id="prod-desc" rows="2" placeholder="Deskripsi singkat..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
-        <input id="prod-img" onchange="prepareProductPhoto()" type="file" accept="image/*" class="text-xs text-slate-300" />
-        <img hidden id="prod-preview" alt="Pratinjau foto produk" class="w-28 h-28 rounded-xl">
-        <button hidden id="prod-clear" type="button" onclick="prepareProductPhoto(true)" class="text-rose-300 text-xs py-2">Hapus foto</button>
+        <label for="prod-img" class="block text-sm text-emerald-300">Tambah foto · maksimal 5. Foto pertama menjadi sampul.</label>
+        <input multiple id="prod-img" onchange="prepareProductPhoto()" type="file" accept="image/*" class="text-xs text-slate-300" />
+        <div hidden id="prod-preview" class="flex gap-2 flex-wrap"></div>
+        <button hidden id="prod-clear" type="button" onclick="prepareProductPhoto(true)" class="text-rose-300 text-xs py-2">Hapus semua foto</button>
         <p id="prod-feedback" role="status" class="text-xs text-amber-200"></p>
         <button id="prod-send" type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">📢 Tayangkan di Etalase</button>
       </form>
@@ -960,7 +961,7 @@
         const credentials = {email: form.elements.email.value.trim(), password: form.elements.password.value};
         const auth = client().auth;
         const result = signup
-          ? await auth.signUp({...credentials, options:{emailRedirectTo:location.origin + '/',data:{display_name:byId('join-name').value.trim().slice(0,42)}}})
+          ? await auth.signUp({...credentials, options:{emailRedirectTo:location.origin + '/',data:{signup_target:nativeEntry()?'apk':'web',display_name:byId('join-name').value.trim().slice(0,42)}}})
           : await auth.signInWithPassword(credentials);
         if (result.error) throw result.error;
         if (!result.data.session) {
@@ -1123,6 +1124,13 @@
       byId('resend-email').hidden=create;
       byId('account-status').textContent=create?'Gunakan email aktif dan buat sandi khusus PingMe.':bound?'Masuk dengan email pemilik PIN di sini.':'Sudah daftar di web atau HP lama? Masuk dengan email dan sandi PingMe yang sama.';
     }
+    // Presentation hint only. Never use callback metadata for login or account binding.
+    function apkConfirmation(token){
+      try{
+        const part=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+        return JSON.parse(atob(part)).user_metadata?.signup_target==='apk';
+      }catch{return false}
+    }
     function pendingEntry(credentials){
       const f=byId('account-form'),go=byId('continue-entry');
       f.dataset.mode='signin';byId('join-name').disabled=byId('join-name').hidden=true;
@@ -1134,7 +1142,7 @@
       };
       go.hidden=false;
       let timer;
-      if(apkBrowser()){
+      if(apkBrowser()&&!nativeEntry()){
         credentials.password='';byId('apk-direct').hidden=true;
         go.textContent='Sudah konfirmasi · Pilih APK atau web';
         go.onclick=()=>{reset();byId('welcome-form').hidden=true;byId('apk-welcome').hidden=false};
@@ -1152,6 +1160,21 @@
       const edit=actionButton(status.parentElement,'Ganti email atau masuk manual',()=>{clearTimeout(timer);credentials.password='';reset();edit.remove()});
       const resume=go.onclick;
       go.onclick=()=>{edit.remove();resume()};
+      if(nativeEntry()){
+        status.textContent='Buka email di '+credentials.email+', ketuk konfirmasi lalu kembali ke aplikasi PingMe ini. Jangan daftar lagi.';
+        go.textContent='Sudah konfirmasi · Lanjutkan di APK';
+        const onReturn=()=>{
+          if(document.hidden||!go.onclick||go.hidden||f.dataset.busy||!credentials.password||
+             localStorage.getItem('pingme_pending_email')!==credentials.email||localStorage.getItem(bindingKey))return;
+          go.onclick();
+        };
+        document.addEventListener?.('visibilitychange',onReturn);
+        const stop=()=>document.removeEventListener?.('visibilitychange',onReturn);
+        const run=go.onclick;
+        go.onclick=()=>{stop();run()};
+        edit.addEventListener?.('click',stop);
+        setTimeout(stop,600000);
+      }
     }
     function openWelcome(){
       byId('app-kind').textContent=nativeEntry()?'Aplikasi Android · APK':window.matchMedia?.('(display-mode: standalone)').matches?'Aplikasi web · PWA':'Versi web';
@@ -3847,29 +3870,64 @@
         throw Error();
       }finally{img.close?.();}
     }
-    let photoRevision=0;
+    let productImages=[];
+    function renderDraftImages(){
+      const box=byId('prod-preview'),pick=byId('prod-img');
+      box.replaceChildren();
+      box.hidden=byId('prod-clear').hidden=!productImages.length;
+      productImages.forEach((src,i)=>{
+        const cell=document.createElement('div'),image=new Image();
+        image.src=src;image.alt=i?'Foto '+(i+1):'Sampul';
+        image.className='w-20 h-20 rounded-xl';cell.append(image);
+        actionButton(cell,'Hapus '+(i+1),()=>{
+          if(pick.disabled)return;
+          productImages.splice(i,1);renderDraftImages();
+        });
+        box.append(cell);
+      });
+      byId('prod-feedback').textContent=productImages.length?productImages.length+' dari 5 foto':'';
+    }
     async function prepareProductPhoto(clear=false){
-      const rev=++photoRevision,pick=byId('prod-img'),img=byId('prod-preview'),status=byId('prod-feedback'),btn=byId('prod-send');
-      if(clear)pick.value='';
-      const file=pick.files[0];
-      img.hidden=true;img.removeAttribute('src');status.textContent='';
-      byId('prod-clear').hidden=!file;btn.disabled=!!file;
-      if(!file)return;
-      status.textContent='Menyiapkan foto…';
-      try{
-        const photo=await productPhoto(file);
-        if(rev!==photoRevision)return;
-        img.src=photo;img.hidden=false;status.textContent='Foto siap tayang.';btn.disabled=false;
-      }catch(_){
-        if(rev===photoRevision)status.textContent='Foto tidak terbaca. Pilih ulang JPG atau PNG, atau tekan Hapus foto untuk tayang tanpa foto.';
+      const pick=byId('prod-img'),status=byId('prod-feedback'),btn=byId('prod-send'),remove=byId('prod-clear');
+      const files=Array.from(pick.files);pick.value='';
+      if(clear){productImages=[];renderDraftImages();return}
+      if(!files.length)return;
+      if(files.length+productImages.length>5){
+        status.textContent='Maksimal 5 foto. Sudah ada '+productImages.length+' foto. Pilihan baru belum ditambahkan.';return;
       }
+      btn.disabled=pick.disabled=remove.disabled=true;
+      try{
+        const ready=[];
+        for(const file of files){
+          status.textContent='Menyiapkan foto '+(ready.length+1)+' dari '+files.length+'…';
+          ready.push(await productPhoto(file));
+        }
+        productImages.push(...ready);renderDraftImages();
+      }catch{
+        status.textContent='Foto tidak terbaca. Pilih ulang JPG atau PNG, atau hapus foto.';
+        remove.hidden=false;
+      }finally{btn.disabled=pick.disabled=remove.disabled=false}
+    }
+    function productGallery(card,p){
+      if(!p.image)return;
+      const images=[p.image,...(Array.isArray(p.extra_images)?p.extra_images.slice(0,4):[])];
+      const strip=document.createElement('div');
+      strip.className='flex gap-2 overflow-x-auto';
+      images.forEach((src,i)=>{
+        const img=new Image(),open=document.createElement('button');
+        img.src=src;img.alt='Foto '+(i+1)+' dari '+images.length;img.loading='lazy';
+        img.className='rounded-xl w-32 h-32';open.type='button';open.className='shrink-0';
+        open.onclick=()=>openImageLightbox(src);open.append(img);strip.append(open);
+      });
+      card.append(strip);
+      if(images.length>1)shopText(card,images.length+' foto · Geser atau ketuk untuk memperbesar');
     }
     async function publishProduct(e){
       e.preventDefault();
       if(!account){closeModal('new-product-modal');return showAccountLogin();}
       const form=e.currentTarget,btn=byId('prod-send'),status=byId('prod-feedback'),pick=byId('prod-img');
       if(btn.disabled)return;
-      const payload={title:byId('prod-title').value.trim(),price:byId('prod-price').value.trim(),description:byId('prod-desc').value.trim(),image:byId('prod-preview').getAttribute('src')||''};
+      const payload={title:byId('prod-title').value.trim(),price:byId('prod-price').value.trim(),description:byId('prod-desc').value.trim(),image:productImages[0]||'',extra_images:productImages.slice(1)};
       if(!payload.title||!payload.price){status.textContent='Isi nama produk dan harga.';return;}
       if(pick.files.length&&!payload.image){status.textContent='Silakan pilih ulang foto.';return;}
       btn.disabled=pick.disabled=byId('prod-clear').disabled=true;
@@ -3899,7 +3957,7 @@
       if(!v.products.length)shopText(box,'Belum ada produk. Tekan + Jual untuk mulai.');
       for(const p of v.products){
         const card=document.createElement('article');card.className='p-4 bg-slate-900 rounded-2xl space-y-2 [overflow-wrap:anywhere]';box.append(card);
-        if(p.image){const img=new Image();img.src=p.image;img.className='rounded-xl w-32 h-32';img.onclick=()=>openImageLightbox(p.image);card.append(img);}
+        productGallery(card,p);
         shopText(card,p.title,'text-white text-sm font-bold');shopText(card,p.price,'text-emerald-300 text-sm font-bold');
         shopText(card,p.description);shopText(card,'PIN penjual '+p.contact_pin+(p.live?'':' · Disembunyikan karena kuota habis'));
         if(p.mine)actionButton(card,'Hapus produk',async()=>{if(confirm('Hapus produk ini?')){await shop('remove',{id:p.id});await loadStore();}});
@@ -5788,7 +5846,7 @@
         [/enkripsi|e2ee|kunci pemulihan/i,'Setelah kedua akun menyimpan cadangan kunci, pesan pribadi baru otomatis terenkripsi. Untuk grup, admin memilih Lindungi obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
         [/pin cantik/i,'Buka Etalase → PIN cantik. Pilih 6 angka dan cek email. Selama kuota tersedia, 100 akun pertama dapat satu PIN gratis. Setelah habis, bayar Rp10.000 dan unggah struk.'],
         [/admin.*(iklan|etalase|rekening)|rekening.*admin/i,'Akun admin iklan yang ditunjuk masuk seperti biasa, lalu buka Privasi → Pusat Admin. Cocokkan referensi dengan mutasi bank sebelum menyetujui pesanan.'],
-        [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk, harga, lalu tayangkan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
+        [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk dan harga. Tambahkan hingga 5 foto, satu per satu atau sekaligus jika tersedia. Foto pertama menjadi sampul. Ketuk Tayangkan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
         [/bot|otomatis|kata kunci/i,'Di Kanal → + Bot, isi kata kunci dan jawaban. Aktifkan balasan otomatis. Contoh kata harga dibalas Rp2.000 saat PingMe terbuka.'],
         [/hapus|salin|teruskan|balas pesan/i,'Ketuk pesan. Hapus untukku menghilangkan salinan di perangkat ini. Hapus untuk semua tersedia untuk pengirim atau admin grup.'],
         [/grup|admin|anggota/i,'Pilih + Grup dan centang anggota. Di Kelola, pemilik bisa menunjuk admin. Admin bisa membatasi siapa yang boleh mengirim.'],
@@ -5973,6 +6031,18 @@
       if(window.takeConfirmation){
         // Close only the short-lived email callback session, never the app session.
         const token=window.takeConfirmation();
+        if(apkConfirmation(token)){
+          const shell=byId('app-shell');
+          shell.innerHTML='<section class="mx-auto max-w-sm p-6 space-y-4"><h1 id="account-status" class="text-xl font-bold text-emerald-300">Email dikonfirmasi</h1><p>Buka kembali aplikasi PingMe dari ikon di HP tempat Anda mendaftar. Pendaftaran akan dilanjutkan di sana.</p><p class="text-slate-300">Jika diminta, masukkan sandi PingMe yang tadi dibuat. Tidak perlu daftar lagi atau pindah akun.</p><button class="rounded-xl p-3 w-full bg-emerald-400 text-slate-950 font-bold">Tutup halaman ini</button></section>';
+          shell.querySelector('button').onclick=e=>{
+            window.close();
+            e.currentTarget.textContent='Jika halaman masih terbuka, tekan Kembali lalu buka ikon PingMe.';
+            e.currentTarget.disabled=true;
+          };
+          // Do not initialize a browser profile, PIN, or encryption keys on this return.
+          void fetch(SB_URL+'/auth/v1/logout?scope=local',{method:'POST',redirect:'error',credentials:'omit',keepalive:true,headers:{apikey:SB_KEY,Authorization:'Bearer '+token}}).catch(()=>{});
+          return;
+        }
         try{
           const response=await fetch(SB_URL+'/auth/v1/logout?scope=local',{
             method:'POST',redirect:'error',credentials:'omit',keepalive:true,
@@ -6039,6 +6109,10 @@
         entryMode(!nativeEntry()&&!window.pingmeConfirmation&&!localStorage.getItem('pingme_pending_email'));
         if(!prior.contacts?.length&&!prior.groups?.length||window.pingmeConfirmation)openWelcome();
         if(!window.pingmeConfirmation&&localStorage.getItem('pingme_pending_email')&&apkBrowser())chooseLogin();
+        if(nativeEntry()&&localStorage.getItem('pingme_pending_email')&&!localStorage.getItem(bindingKey)){
+          byId('account-status').textContent='Lanjutkan pendaftaran di APK. Setelah konfirmasi email, masukkan sandi PingMe yang tadi dibuat. Tidak perlu daftar ulang.';
+          byId('account-form').querySelector('[value=signin]').textContent='Lanjutkan masuk';
+        }
         if (sessionStorage.getItem('pingme_moved')) {
           sessionStorage.removeItem('pingme_moved');
           showAccountLogin();
