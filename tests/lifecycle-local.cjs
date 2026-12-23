@@ -156,9 +156,9 @@ function sender(a,others){
   privateFiles:true,fileBucket:'pingme-files',document:{getElementById:()=>({classList:{add:noop}})},fileNote:noop,renderMessages:noop,
   mayPost:()=>true,reviewRecipient:async()=>true,saveState:async()=>true,
   pushApi:async({op,...data})=>{const r=a.c.rpc('pingme_alert',{op,data}).then(checked);alerts.push(r);return r},
-  fetch:async(url,opt)=>{assert.equal(url,api+'/rest/v1/pingme_inbox');if(hooks.phase==='post')hooks.switch();return fetch(url,opt)}
+  fetch:async(url,opt)=>{assert.equal(url,api+'/rest/v1/pingme_inbox');if(hooks.phase==='post')hooks.switch();const res=await fetch(url,opt);if(hooks.phase==='lost'&&res.ok){hooks.lost=true;throw Error('simulated lost acknowledgement')}return res}
  }
- const methods=new Function(...Object.keys(context),parts.join('\n')+'\nlet photoDraft=null;return {go(t){roomVersion++;state.activeChatId=t.pin},destination,sendAttachment}')(...Object.values(context))
+ const methods=new Function(...Object.keys(context),parts.join('\n')+'\nlet photoDraft=null;return {draft(){photoDraft={route:destination()};return photoDraft},go(t){roomVersion++;state.activeChatId=t.pin},destination,sendAttachment}')(...Object.values(context))
  return {...methods,hooks,alerts,uploads}
 }
 async function media(){
@@ -186,6 +186,8 @@ async function media(){
    assert.equal(s.alerts.length,count)
    const abandoned=s.uploads.at(-1)
    assert((await download(other,abandoned)).error)
+   assert.equal(checked(await download(a,abandoned)).size,file.size)
+   console.log('OBS encrypted upload persists at cancellation',kind,to.name)
    assert.equal((await history(to)).length+(await history(other)).length,count)
    console.log('PASS switch after upload stops dispatch',kind,to.name)
    s.go(to);s.hooks.phase='post'
@@ -214,6 +216,32 @@ async function media(){
  assert.equal((await rows(b)).length,4);assert.equal((await rows(c)).length,4)
  assert.equal((await history(b)).length,4);assert.equal((await history(c)).length,4)
  console.log('PASS exact totals across both recipients')
+ // Simulate one lost HTTP acknowledgement after the database committed.
+ s.go(b)
+ const photo=new File([Buffer.from(data[0],'base64')],'retry.png',{type:'image/png'})
+ const draft=s.draft(),caption='📷 Uji kirim ulang',before=s.uploads.length
+ s.hooks.phase='lost'
+ assert(!await s.sendAttachment(photo,'image',caption,draft))
+ assert(s.hooks.lost&&draft.uploaded)
+ const path=draft.uploaded.meta.filePath
+ const match=x=>x.client_key===draft.key
+ assert.equal((await rows(b)).filter(match).length,1)
+ assert.equal(s.alerts.length,8)
+ s.hooks.phase=''
+ assert(await s.sendAttachment(photo,'image',caption,draft))
+ assert.equal(s.uploads.length,before+1)
+ assert.equal(s.alerts.length,9)
+ assert.deepEqual((await s.alerts.at(-1)).targets,[b.token])
+ const selected=(await rows(b)).filter(match)
+ assert.equal(selected.length,1)
+ const decoded=await b.p.read(selected[0].text,a.pin,null,draft.key)
+ assert.equal(decoded.text,caption);assert.equal(decoded.file.path,path)
+ assert.equal((await history(b)).filter(match).length,1)
+ assert.equal((await rows(c)).filter(match).length,0)
+ assert((await download(c,path)).error)
+ assert.equal(b.messages.filter(m=>m.clientKey===draft.key&&m.status==='[D]').length,1)
+ console.log('PASS photo retry after lost acknowledgement: 1 upload, 1 captioned message, 1 history entry, 1 push target')
+ 
 }
 
 run(false).then(()=>run(true)).then(media).then(()=>process.exit(0)).catch(e=>{console.error(e.name,e.code,(e.stack||'').replaceAll('lifecycle-local.cjs','pkce-local.cjs').split('\n').filter(l=>l.includes('pkce-local.cjs')).slice(0,3));process.exit(1)})
