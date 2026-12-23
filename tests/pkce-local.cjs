@@ -11,7 +11,16 @@ function device(apk){
  const sdk=require('@supabase/supabase-js'),key=process.env.LOCAL_ANON
  assert(key)
  const main=sdk.createClient(api,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}})
- const ctx={nativeEntry:()=>apk,isSecureContext:true,crypto:webcrypto,localStorage,SB_URL:api,SB_KEY:key,bindingKey:'owner',client:()=>main,supabase:sdk}
+ const ctx={nativeEntry:()=>apk,isSecureContext:true,crypto:webcrypto,localStorage,SB_URL:api,SB_KEY:key,bindingKey:'owner',client:()=>main,supabase:{createClient:(url,key,options)=>sdk.createClient(url,key,{...options,global:{fetch:async(url,init)=>{
+   if(String(url).includes('/signup')){
+     const body=JSON.parse(init.body)
+     assert.equal(body.code_challenge_method?.toLowerCase(),'s256')
+     assert.equal(body.code_challenge?.length,43)
+     assert(!body.code_verifier)
+     console.log('PASS S256 challenge')
+   }
+   return fetch(url,init)
+ }}})}}
  ctx.window=ctx
  vm.runInNewContext(code,ctx)
  return ctx
