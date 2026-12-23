@@ -216,12 +216,19 @@ async function groupAudit(a,b,c,photo){
  const back=await sync(c)
  assert.equal(await verify(c,back.posts.find(p=>p.id===prior.id),'Before'),priorPath)
  ok('rejoined C can read prior membership history')
+ const downloadState=async(x,path)=>{
+   const result=await storage(x).download(path)
+   if(result.error)return 'unavailable'
+   assert(result.data.size>0)
+   return 'downloaded'
+ }
+ console.log('GROUP OBS gap encrypted object after rejoin',await downloadState(c,duringPath))
  const gap=back.posts.find(p=>p.id===during.id)
  if(gap)await assert.rejects(read(c,gap),/Kunci atau tanda tangan tidak cocok/)
  console.log('GROUP OBS gap envelope visible after rejoin',Boolean(gap))
  ok('C cannot open encrypted gap content')
  const after=await publish('After')
- await verify(c,after,'After')
+ const afterPath=await verify(c,after,'After')
  await verify(b,after,'After')
  ok('both recipients open next photo after rejoin')
  await act(a,'lock',{locked:true})
@@ -238,15 +245,25 @@ async function groupAudit(a,b,c,photo){
  await act(a,'delete',{id:last.id})
  assert.equal((await sync(c)).posts.find(p=>p.id===last.id).body,'[Pesan dihapus]')
  ok('admin deletion synchronized')
+ await act(a,'delete',{id:after.id})
+ assert.equal((await sync(b)).posts.find(p=>p.id===after.id).body,'[Pesan dihapus]')
+ console.log('GROUP OBS encrypted object after post deletion',await downloadState(b,afterPath))
  // Control group without the optional encrypted-group setting.
  const plain=await chat(a,'create',{text:'History control',members:[b.pin]})
  await chat(a,'post',{room:plain,text:'Earlier fixture'})
+ const earlierPath=a.pin+'/'+plain+'/'+randomUUID()
+ checked(await storage(a).upload(earlierPath,photo,{contentType:photo.type}))
+ assert.equal(await downloadState(b,earlierPath),'downloaded')
+ assert.equal(await downloadState(c,earlierPath),'unavailable')
  await chat(a,'add',{room:plain,peer:c.pin})
+ console.log('GROUP OBS plain unlinked object with known path after joining',await downloadState(c,earlierPath))
  const visible=async()=> (await chat(c,'sync')).find(g=>g.id===plain)?.posts||[]
  console.log('GROUP OBS plain prior history visible to new member',(await visible()).some(p=>p.body==='Earlier fixture'))
  await chat(a,'remove',{room:plain,peer:c.pin})
  await chat(a,'post',{room:plain,text:'Gap fixture'})
  assert.equal((await visible()).length,0)
+ assert.equal(await downloadState(c,earlierPath),'unavailable')
+ ok('plain storage access changes with removal')
  ok('plain history absent while removed')
  await chat(a,'add',{room:plain,peer:c.pin})
  console.log('GROUP OBS plain gap visible after rejoin',(await visible()).some(p=>p.body==='Gap fixture'))
@@ -342,6 +359,20 @@ async function media(){
  const unlinked=s.uploads.filter(p=>!referenced.has(p))
  assert.deepEqual(unlinked.sort(),abandonedPaths.sort())
  assert.equal(referenced.size,9);assert(referenced.has(path))
+ // Simulated ages and local state only. No storage mutation or production listing.
+ const day=86400000, now=Date.now()
+ const inventory=s.uploads.map(path=>({path,at:now-2*day}))
+ const candidates=(rows,complete,drafts,retries,refs=referenced)=>!complete?[]:
+   rows.filter(({path,at})=>Number.isFinite(at)&&now-at>=day&&abandonedPaths.includes(path)
+     &&!refs.has(path)&&!drafts.has(path)&&!retries.has(path)).map(r=>r.path)
+ const empty=new Set()
+ assert.deepEqual(candidates(inventory,false,empty,empty),[])
+ assert.deepEqual(candidates(inventory,true,empty,empty).sort(),unlinked)
+ const [d,q,fresh,unknown,linked,...eligible]=unlinked
+ const changed=inventory.map(r=>r.path===fresh?{...r,at:now-day+1}:r.path===unknown?{...r,at:null}:r)
+ const held=candidates(changed,true,new Set([d]),new Set([q]),new Set([...referenced,linked]))
+ assert.deepEqual(held.sort(),eligible)
+ console.log('GROUP PASS simulated 24h review: incomplete 0, complete 8, protected 5 leaving 3 candidates')
  for(const p of unlinked)assert(checked(await download(a,p)).size>0)
  console.log('GROUP PASS fixture inventory: 9 retained references including retry, 8 cancelled uploads present, no deletions')
  
