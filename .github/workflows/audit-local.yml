@@ -1,0 +1,25 @@
+name: PingMe isolated functional audit
+on:
+  push:
+    branches: [test/pingme-audit-2374]
+permissions:
+  contents: read
+jobs:
+  scenarios:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Apply repository migrations on a disposable local database
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb pm_disposable
+          sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 pm_disposable < tests/local-bootstrap.sql
+          for m in supabase/migrations/*.sql; do
+            echo "$m"
+            sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 pm_disposable < "$m"
+          done
+      - name: Run the three fixture scenario
+        run: sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 pm_disposable < tests/functional-2374.sql
