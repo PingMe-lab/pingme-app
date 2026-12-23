@@ -189,6 +189,18 @@ async function groupAudit(a,b,c,photo){
  }
  const ok=label=>console.log('GROUP PASS '+label)
  await a.p.status(await group(a),'lock')
+ // Previous client omits object_path. Reproduce its exact chat RPC shape.
+ const oldPath=a.pin+'/'+room+'/'+randomUUID()
+ const oldFile=await a.p.protect(photo,oldPath)
+ checked(await storage(a).upload(oldPath,oldFile.blob,{contentType:oldFile.blob.type}))
+ const oldWire=await a.p.seal(await group(a),{id:randomUUID(),text:'Legacy caption',file:{path:oldPath,info:oldFile.info,name:photo.name,kind:'image'}},true)
+ await act(a,'post',{text:oldWire})
+ const oldBody=await read(b,(await sync(b)).posts.at(-1))
+ assert.equal(oldBody.text,'Legacy caption')
+ assert.equal(oldBody.file.path,oldPath)
+ assert((await storage(b).download(oldPath)).error)
+ console.log('LEGACY LIMIT caption received, encrypted attachment unavailable without binding')
+ await notice()
  const prior=await publish('Before')
  const priorPath=await verify(c,prior,'Before')
  assert.equal(await verify(b,prior,'Before'),priorPath)
@@ -382,7 +394,35 @@ async function media(){
  assert.deepEqual(held.sort(),eligible)
  console.log('GROUP PASS simulated 24h review: incomplete 0, complete 8, protected 5 leaving 3 candidates')
  for(const p of unlinked)assert(checked(await download(a,p)).size>0)
- console.log('GROUP PASS fixture inventory: 9 retained references including retry, 8 cancelled uploads present, no deletions')
+ console.log('GROUP PASS fixture inventory before cleanup: 9 references, 8 cancelled uploads')
+ // Disposable, single-writer fixtures only. Never enumerate or delete arbitrary objects.
+ assert.equal(api,'http://127.0.0.1:54321')
+ const cwd='/tmp/pm-test'
+ assert(fs.readFileSync(cwd+'/supabase/config.toml','utf8').includes('project_id = "pingme-pkce"'))
+ const env=require('node:child_process').execFileSync('supabase',['status','-o','env'],{cwd,encoding:'utf8',stdio:['ignore','pipe','ignore']})
+ const value=k=>env.split('\n').find(l=>l.startsWith(k+'='))?.slice(k.length+1).replaceAll('"','')
+ assert.equal(value('API_URL'),api)
+ assert.equal(value('ANON_KEY'),process.env.LOCAL_ANON)
+ const admin=require('@supabase/supabase-js').createClient(api,value('SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}})
+ const latest=new Set()
+ for(const peer of [b,c])for(const m of await history(peer)){
+   const body=await a.p.read(m.body,a.pin,null,m.client_key,peer.pin)
+   latest.add(body.file.path)
+ }
+ assert.deepEqual(latest,referenced)
+ assert.equal(held.length,3)
+ for(const key of held){
+   const parts=key.split('/')
+   assert(parts.length===3&&parts[0]===a.pin&&[b.pin,c.pin].includes(parts[1])&&/^[a-f0-9-]{36}$/.test(parts[2]))
+   assert(abandonedPaths.includes(key)&&s.uploads.includes(key)&&!latest.has(key))
+ }
+ const bucket=admin.storage.from('pingme-files')
+ assert.equal(checked(await bucket.remove(held)).length,3)
+ for(const key of s.uploads){
+   if(held.includes(key))assert((await bucket.download(key)).error)
+   else assert(checked(await download(a,key)).size>0)
+ }
+ console.log('CLEANUP PASS 3 synthetic cancellations removed, 5 held, 9 referenced retained including retry')
  
 }
 

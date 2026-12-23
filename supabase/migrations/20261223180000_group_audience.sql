@@ -1,10 +1,43 @@
--- Isolated rollout only. Existing audiences cannot be reconstructed from current rosters.
-do $$ begin
- if exists(select from pingme_private.posts) then
-   raise exception 'Historical audience migration required before rollout';
- end if;
+-- Isolated migration. Unknown audiences stay restricted to the author.
+-- Never infer historical readership from the current membership list.
+alter table pingme_private.posts add column audience text[], add column object_key text;
+create table pingme_private.legacy_group_posts(
+ post_id bigint primary key references pingme_private.posts(id) on delete cascade,
+ original_rev bigint not null
+);
+alter table pingme_private.legacy_group_posts enable row level security;
+revoke all on pingme_private.legacy_group_posts from public,anon,authenticated;
+insert into pingme_private.legacy_group_posts select id,rev from pingme_private.posts;
+update pingme_private.posts set audience=array[author];
+alter table pingme_private.posts alter column audience set not null;
+-- Recover only unique plain attachment references, never guess encrypted paths.
+with refs as (
+ select id,author,room,attachment->>'path' as path,
+ count(*) over(partition by attachment->>'path') as copies
+ from pingme_private.posts where attachment is not null
+)
+update pingme_private.posts p set object_key=r.path from refs r
+ where r.id=p.id and r.copies=1 and p.body<>'[Pesan dihapus]'
+ and r.path ~ ('^'||r.author||'/'||r.room::text||'/[a-f0-9-]{36}$')
+ and exists(select from storage.objects o where o.bucket_id='pingme-files' and o.name=r.path);
+-- Operator-only, revision-bound approval for a verified historical recipient.
+-- A membership check alone is NOT evidence. No client grants.
+create function pingme_private.restore_group_reader(target uuid,post_id_arg bigint,expected_rev bigint,reader text)
+ returns boolean language plpgsql security invoker set search_path='' as $$
+declare seq bigint;
+begin
+ select rev+1 into seq from pingme_private.rooms where id=target and reader=any(members) for update;
+ if seq is null then return false; end if;
+ update pingme_private.posts p set audience=array_append(p.audience,reader),rev=seq
+ from pingme_private.legacy_group_posts l where l.post_id=p.id and p.id=post_id_arg
+ and p.room=target and l.original_rev=expected_rev and not p.edited and not reader=any(p.audience)
+ and p.body<>'[Pesan dihapus]' and p.body not like 'P22.%'
+ and (p.attachment is null or p.object_key is not null);
+ if not found then return false; end if;
+ update pingme_private.rooms set rev=seq where id=target;
+ return true;
 end $$;
-alter table pingme_private.posts add column audience text[] not null, add column object_key text;
+revoke all on function pingme_private.restore_group_reader(uuid,bigint,bigint,text) from public,anon,authenticated;
 -- Keep the binding after deletion to prevent re-use. Do not expose these columns in sync.
 create unique index post_object_key on pingme_private.posts(object_key) where object_key is not null;
 create or replace function pingme_private.chat(op text, data jsonb) returns jsonb
