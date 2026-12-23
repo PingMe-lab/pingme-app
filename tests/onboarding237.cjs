@@ -12,7 +12,7 @@ async function scenario(web){
  let job,wake
  f.requestSubmit=b=>job=submit(b)
  const ctx={byId,navigator:{userAgent:web?'Android Chrome':'Android; wv)'},document:{getElementById:byId,addEventListener:(name,f)=>wake=f},bindingKey:'owner',localStorage:{getItem:k=>entries[k],setItem:(k,v)=>entries[k]=v,removeItem:k=>delete entries[k]},sessionStorage:{setItem(){}},client:()=>({auth:{signUp:async c=>{assert.equal(c.options.data.display_name,'Tester');assert.equal(c.options.data.signup_target,web?'web':'apk');calls.push('signup');return {data:{}}},signInWithPassword:async c=>{assert.equal(c.password,'test-password');calls.push('signin');return {data:{session:{user:{id:'test'}}}}}}}),otherOwner:()=>false,location:{reload:()=>calls.push('reload')},actionButton:()=>({remove(){}}),cooldown(){},clearTimeout(){},setTimeout(){},state:{},account:{uid:'test',firstRegistration:true},showToast(){},saveState(){},dbHistory:async()=>null,draftKeys:null,P22:{api:async()=>null,prepareFile:async()=>({backup:'PM23|sample'}),restore:async b=>calls.push(b),localMatch:async()=>true},prepareSound(){},Audio:class{play(){calls.push('play');return Promise.resolve()}}}
- ctx.window=ctx
+ ctx.window=ctx;ctx.enrolAuth=()=>ctx.client().auth;ctx.proofKey="pm-enrol-v1-code-verifier"
  vm.runInNewContext('let samplePlayer,chirp,stopPreview;'+source,ctx)
  ctx.entryMode(true);byId('join-name').value='Tester';await submit(buttons[1])
  assert(!JSON.stringify(entries).includes('test-password'));assert.equal(f.elements.password.value,'')
