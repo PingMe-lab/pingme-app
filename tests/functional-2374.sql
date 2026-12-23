@@ -200,13 +200,13 @@ begin
  perform pg_temp.check_result((select count(*)=1 from public.pingme_inbox where client_key=k),'new B receives one post-transfer message');
 end$$;
 reset role;
-do $begin
+do $$begin
  perform pg_temp.check_result(not has_table_privilege('authenticated','pingme_private.desk_tickets','select') and not has_table_privilege('anon','pingme_private.desk_tickets','select'),'desk table restricted');
  perform pg_temp.check_result(not has_function_privilege('anon','public.pingme_desk(text,jsonb)','execute'),'desk requires login');
-end$;
+end$$;
 update pingme_private.desk_tickets set created=now()-interval '3 minutes';
 set local role authenticated;
-do $declare blocked boolean:=false;
+do $$declare blocked boolean:=false;
 begin
  perform pg_temp.actor(3);
  perform public.pingme_desk('report','{"body":"Follow up"}');
@@ -216,5 +216,5 @@ begin
  set local role authenticated;
  begin perform public.pingme_desk('report','{"body":"Duplicate pending"}'); exception when unique_violation then blocked:=true; end;
  perform pg_temp.check_result(blocked,'one pending ticket per reporter even after cooldown');
-end$;
+end$$;
 rollback;
