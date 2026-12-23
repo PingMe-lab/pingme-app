@@ -5,10 +5,11 @@ function bundle(){
 module.exports=bundle
 if(require.main===module){
  fs.mkdirSync('public',{recursive:true})
- const apk='PingMe-23.0.11.apk'
+ const apk='PingMe-23.0.12.apk'
+ fs.copyFileSync('android/PingMe-23.0.11.apk','public/PingMe-23.0.11.apk')
  fs.copyFileSync('android/PingMe-23.0.10.apk','public/PingMe-23.0.10.apk')
  const bytes=fs.readFileSync('android/'+apk)
- if(require('node:crypto').createHash('sha256').update(bytes).digest('hex')!=='a4ea989aa6e983ed251bf2306c998739555248b83b5cbbfafd51ab584adbfa3e')throw Error('Unexpected APK')
+ if(require('node:crypto').createHash('sha256').update(bytes).digest('hex')!=='ab3849fc3d41341769457c56cffd2a35ab634afde52eb3f4f653c7bfeb2d465e')throw Error('Unexpected APK')
  fs.writeFileSync('public/'+apk,bytes)
  fs.copyFileSync('android/res/raw/pingme.mp3','public/pingme.mp3')
  require('./icons.cjs')

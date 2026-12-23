@@ -92,7 +92,7 @@
         <section hidden id="apk-welcome" class="rounded-2xl border border-emerald-700 bg-emerald-950 p-4 space-y-3 text-sm">
           <h2 class="font-bold text-lg text-emerald-200">Baru di PingMe? Mulai di Android</h2>
           <p>Unduh dan pasang aplikasi, lalu pilih Daftar di APK agar PIN langsung dibuat di sana.</p>
-          <a class="block rounded-xl p-3 bg-emerald-400 font-bold text-center text-slate-950" download href="/PingMe-23.0.11.apk">Unduh APK 23.0.11 · 5,4 MB</a>
+          <a class="block rounded-xl p-3 bg-emerald-400 font-bold text-center text-slate-950" download href="/PingMe-23.0.12.apk">Unduh APK 23.0.12 · 5,4 MB</a>
           <p class="text-xs text-emerald-100">Android 9 ke atas · Sudah punya PIN? Pilih Masuk di APK. Untuk tetap di web, gunakan formulir berikut.</p>
         </section>
         <div id="welcome-form"></div>
@@ -120,7 +120,7 @@
           </div>
           <div class="flex items-center space-x-1.5 mt-0.5">
             <span class="text-[11px] font-mono text-emerald-400 font-bold">PIN: <span id="header-pin">---- ----</span></span>
-            <button type="button" onclick="account ? copyText(myNumber(), 'PIN disalin!') : showAccountLogin()" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded font-semibold cursor-pointer">Salin</button>
+            <button type="button" onclick="account ? copyText(infoPin===state.myPin?'PingMe':myNumber(), 'PIN disalin!') : showAccountLogin()" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded font-semibold cursor-pointer">Salin</button>
           </div>
         </div>
       </div>
@@ -139,7 +139,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.4</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.5</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -181,7 +181,7 @@
           <span>Kuota Tayang Produk Anda:</span>
           <span id="my-ad-slots" class="font-extrabold text-emerald-400">Masuk untuk melihat</span>
         </div>
-        <button type="button" id="pretty-open" onclick="openPretty()" class="w-full text-left p-3 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-sm font-bold text-indigo-200">💎 PIN cantik · Rp10.000</button>
+        <button type="button" id="pretty-open" onclick="openPretty()" class="w-full text-left p-3 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-sm font-bold text-indigo-200">💎 PIN cantik · Cek kuota gratis</button>
         <div id="etalase-list" class="space-y-3 pb-4"></div>
       </section>
 
@@ -289,6 +289,11 @@
                 <button type="button" aria-label="Dengarkan contoh nada pesan" onclick="playTone('msg')" class="bg-slate-800 px-2 py-1 rounded-lg text-[10px] cursor-pointer">▶</button>
               </div>
             </div>
+            <div id="android-message-settings" hidden class="rounded-xl p-3 bg-slate-950 text-slate-300 space-y-2">
+              <a href="pingme-settings://messages" class="block text-center rounded-xl bg-emerald-400 text-slate-950 font-bold p-3">Terapkan dan cek suara Android</a>
+              <p>Pilih PingMe · Kartun lalu ketuk tombol di atas. Pastikan suara diizinkan. Jika Android masih memakai nada HP, pilih Suara dan gunakan berkas PingMe dari tautan berikut.</p>
+              <a class="block text-emerald-300 underline" href="https://pingme-app.vercel.app/pingme.mp3" onclick="event.preventDefault();copyText(this.href,'Tautan disalin. Buka di Chrome untuk mengunduh.')">Salin tautan suara PingMe</a>
+            </div>
             <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
               <span class="text-slate-300">Nada Voice Call</span>
               <div class="flex items-center space-x-1">
@@ -349,7 +354,7 @@
           <h2 class="font-bold text-lg text-emerald-300">Panduan pindah akun</h2>
           <p class="text-sm font-bold text-white">Pertahankan PIN dan chat pribadi tanpa berkas atau kode 43 karakter.</p>
           <div hidden id="apk-move" class="space-y-2">
-            <a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.11.apk">Pindah ke APK · Unduh 5,4 MB</a>
+            <a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.12.apk">Pindah ke APK · Unduh 5,4 MB</a>
             <p class="text-sm">HP yang sama? Pasang dan buka APK. Ikuti langkah di bawah dengan browser ini sebagai perangkat lama. Jangan pilih Daftar lagi.</p>
           </div>
           <ol class="list-decimal pl-5 text-sm space-y-2">
@@ -509,7 +514,7 @@
       <form id="form-add-pin-manual" onsubmit="addNewContact(event)" class="space-y-3">
         <div>
           <label class="block text-[11px] text-slate-400 mb-1">Kode PIN Lawan Bicara *</label>
-          <input id="new-contact-pin" type="text" required inputmode="numeric" placeholder="PIN 6 angka" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono uppercase text-white" />
+          <input id="new-contact-pin" type="text" required placeholder="6 angka atau PingMe" oninput="if(this.value.trim().toLowerCase()==='pingme')byId('new-contact-name').value='AdminPingMe'" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono uppercase text-white" />
         </div>
         <div>
           <label class="block text-[11px] text-slate-400 mb-1">Nama Alias Kontak *</label>
@@ -811,7 +816,8 @@
     // Existing PINs have no server identity. Keep their storage and transport separate.
     const sixPin = /^[0-9]{6}$/;
     function myNumber(){ return account?.number || state.myPin; }
-    function labelPin(item){return item.contactPin || (account ? 'Kontak terverifikasi' : item.pin);}
+    let infoPin='';
+    function labelPin(item){return infoPin&&item.pin===infoPin?'PingMe':item.contactPin || (account ? 'Kontak terverifikasi' : item.pin);}
     const verifiedPin = /^PM-[A-F0-9]{12}$/;
     let account = null;
     let authClient;
@@ -1326,6 +1332,8 @@
     async function resolveContact(code) {
       const {data,error}=await client().rpc('pingme_contact',{code});
       if (error || !verifiedPin.test(data?.pin) || !sixPin.test(data?.contact_pin)) throw Error('UnknownContact');
+      if(data.alias==='PingMe')infoPin=data.pin;
+      if(/^pingme$/i.test(code)&&data.alias!=='PingMe')throw Error('UnknownContact');
       return data;
     }
     async function sessionHeaders() {
@@ -1527,6 +1535,7 @@
       if(tabName==='kanal')void renderChannels();else channelEpoch++;
       if (tabName === 'etalase') {
         void loadStore();
+        if(account)void pretty('view').then(showQuota).catch(()=>{});
       }
     }
 
@@ -2333,7 +2342,7 @@
       if (!account) return showAccountLogin();
       const box = document.getElementById('qr-canvas-box');
       box.replaceChildren();
-      document.getElementById('qr-pin-text').textContent = account ? myNumber() : 'Belum masuk';
+      document.getElementById('qr-pin-text').textContent = account ? (infoPin===state.myPin?'PingMe':myNumber()) : 'Belum masuk';
       openModal('qr-modal');
       try {
         new QRCode(box, {text:'PINGME:' + myNumber(), width:216, height:216,
@@ -2572,17 +2581,18 @@
     async function addNewContact(e) {
       e.preventDefault();
       let pin = document.getElementById('new-contact-pin').value.toUpperCase().trim().replace(/^PINGME:/,'');
-      const name = document.getElementById('new-contact-name').value.trim() || ('PIN ' + pin);
+      let name = document.getElementById('new-contact-name').value.trim() || ('PIN ' + pin);
       if (!/^[A-Z0-9_-]{1,64}$/.test(pin) || pin === state.myPin) return showToast('Masukkan PIN kontak yang valid.');
       let contactPin;
       if (account) {
-        if (!sixPin.test(pin) && !verifiedPin.test(pin)) return showToast('Masukkan PIN 6 angka.');
+        if (pin!=='PINGME'&&!sixPin.test(pin) && !verifiedPin.test(pin)) return showToast('Masukkan 6 angka atau PingMe.');
         try {
           const contact=await resolveContact(pin);
           if (contact.pin===state.myPin) return showToast('Ini PIN Anda sendiri.');
+          if(contact.alias==='PingMe')name='AdminPingMe';
           pin=contact.pin;contactPin=contact.contact_pin;
         } catch (_) {return showToast('PIN belum ditemukan. Periksa PIN dan koneksi.');}
-      } else if (verifiedPin.test(pin) || sixPin.test(pin)) {
+      } else if (pin==='PINGME'||verifiedPin.test(pin) || sixPin.test(pin)) {
         sessionStorage.setItem('pingme_scanned_contact',pin);
         return showAccountLogin();
       }
@@ -3407,11 +3417,14 @@
       if(contact){
         if(contact.contactPin===p.contact_pin)return;
         contact.contactPin=p.contact_pin;saveState();renderChatList();
-        if(currentChat()===contact)byId('room-subtitle').textContent='PIN: '+p.contact_pin;
+        if(currentChat()===contact)byId('room-subtitle').textContent='PIN: '+labelPin(contact);
       }else if(p.contact_pin!==account.number){
         account.number=p.contact_pin;renderHeader();byId('account-status').textContent='PIN aktif '+myNumber();
         if(!byId('qr-modal').classList.contains('hidden'))openQRModal();
       }
+    }
+    function showQuota(v){
+      byId('pretty-open').textContent='💎 PIN cantik · '+(v.remaining>0?'Gratis tersisa '+v.remaining+'/100':'Rp10.000');
     }
     async function openPretty(focus){
       if(!account)return showAccountLogin();
@@ -3424,16 +3437,32 @@
         const input=document.createElement('input');input.type=type;input.value=value;input.placeholder=label;input.setAttribute('aria-label',label);
         input.className='block rounded-xl w-full p-3 border border-slate-700 bg-slate-950';box.append(input);return input;
       };
-      shopText(box,v.admin?'Periksa struk dan mutasi sebelum mengaktifkan PIN baru.':'Rp10.000 sekali bayar. Akun dan chat tetap sama. PIN lama akan dinonaktifkan permanen setelah persetujuan.');
+      showQuota(v);
+      const promo=v.remaining>0;
+      shopText(box,promo?'🎁 Gratis untuk 100 akun pertama · Sisa '+v.remaining+' dari 100':'PIN Cantik · Rp10.000 sekali bayar','rounded-xl p-3 bg-emerald-950 text-emerald-200 font-bold');
+      if(promo)shopText(box,'Satu kesempatan per akun. Kuota berkurang saat PIN berhasil diaktifkan. Setelah kuota habis, tarif Rp10.000 berlaku.');
+      if(v.admin)shopText(box,'Pesanan gratis langsung aktif. Periksa struk dan mutasi untuk pesanan berbayar.');
+      else shopText(box,'Akun dan chat tetap sama. PIN lama dinonaktifkan permanen saat PIN baru aktif.');
       if(!v.admin&&!current){
-        if(!v.ready)shopText(box,'Admin belum menyiapkan rekening. Jangan transfer.');
+        if(promo&&v.redeemed)shopText(box,'Akun ini sudah menggunakan promo.');
+        else if(!promo&&!v.ready)shopText(box,'Admin belum menyiapkan rekening. Jangan transfer.');
         else{
           shopText(box,'PIN pilihan · 6 angka');const code=field('text','','Contoh 778899');code.inputMode='numeric';code.maxLength=6;code.id='pretty-code';
           shopText(box,'Email akun terverifikasi');const email=field('email',v.email,'Email');email.id='pretty-email';
-          actionButton(box,'Periksa dan cadangkan PIN',async()=>{
+          actionButton(box,promo?'Aktifkan PIN gratis':'Periksa dan cadangkan PIN',async()=>{
             if(!sixPin.test(code.value))return showToast('Masukkan 6 angka.');
-            try{await pretty('reserve',{code:code.value,email:email.value});await openPretty();}
-            catch(e){showToast(e.message==='Email mismatch'?'Email harus sama dengan akun terverifikasi.':e.message==='Unavailable'?'PIN terpakai atau sedang dicadangkan.':'Cek pesanan sebelum mencoba lagi.');}
+            const requested=code.value;
+            if(promo&&!confirm('Aktifkan PIN '+requested+' gratis sekarang? PIN lama '+v.number+' tidak dapat digunakan lagi.'))return;
+            try{
+              const result=await pretty(promo?'claim':'reserve',{code:requested,email:email.value,old:v.number});
+              if(promo){
+                account.number=result.number;renderHeader();
+                byId('account-status').textContent='PIN aktif '+myNumber();
+                showToast('PIN '+result.number+' aktif gratis.');
+              }
+              await openPretty();
+            }
+            catch(e){if(['Refresh promo','Promo active'].includes(e.message)){await openPretty();return showToast('Kuota berubah. Tidak ada tagihan otomatis.')}showToast(e.message==='Email mismatch'?'Email harus sama dengan akun terverifikasi.':e.message==='Unavailable'?'PIN terpakai atau sedang dicadangkan.':'Cek pesanan sebelum mencoba lagi.');}
           }).className='w-full rounded-xl p-3 bg-emerald-500 text-slate-950 font-bold';
         }
       }
@@ -3443,7 +3472,7 @@
       if(!list.length)shopText(box,'Belum ada pesanan.');
       for(const o of list){
         const card=document.createElement('div');card.className='bg-slate-950 p-3 rounded-xl space-y-2 break-words';box.append(card);
-        shopText(card,o.old_code+' → '+o.code+' · '+labels[o.stage],'font-bold text-emerald-300');
+        shopText(card,o.old_code+' → '+o.code+' · '+(o.promo?'Gratis · Berhasil diaktifkan':labels[o.stage]),'font-bold text-emerald-300');
         shopText(card,o.email+' · '+new Date(o.created).toLocaleString('id-ID'));
         if(o.stage==='reserved'){
           shopText(card,'Transfer Rp10.000 lalu unggah struk sebelum '+new Date(o.deadline).toLocaleString('id-ID')+'. Jika waktu habis setelah transfer, hubungi admin. Jangan bayar ulang.','text-amber-200');
@@ -5459,7 +5488,7 @@
         [/kanal/i,'Kanal → + Kanal untuk pengumuman publik. Buka kanal sendiri, tulis pesan atau pilih foto lalu Terbitkan siaran. Gunakan Ikuti dan Salin tautan untuk kanal lain. Identitas pengikut disembunyikan.'],
         [/kembali|keluar.*(room|chat|obrolan)/i,'Gunakan tombol atau gestur Kembali HP. Di laptop tekan Esc. Anda juga dapat memilih Daftar obrolan melalui menu ⋮.'],
         [/enkripsi|e2ee|kunci pemulihan/i,'Setelah kedua akun menyimpan cadangan kunci, pesan pribadi baru otomatis terenkripsi. Untuk grup, admin memilih Lindungi obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
-        [/pin cantik/i,'Di Etalase pilih PIN cantik, cek 6 angka dan email akun, lalu unggah struk Rp10.000 selama waktu reservasi.'],
+        [/pin cantik/i,'Buka Etalase → PIN cantik. Pilih 6 angka dan cek email. Selama kuota tersedia, 100 akun pertama dapat satu PIN gratis. Setelah habis, bayar Rp10.000 dan unggah struk.'],
         [/admin.*(iklan|etalase|rekening)|rekening.*admin/i,'Akun admin iklan yang ditunjuk masuk seperti biasa, lalu buka Privasi → Pusat Admin. Cocokkan referensi dengan mutasi bank sebelum menyetujui pesanan.'],
         [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk, harga, lalu tayangkan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
         [/bot|otomatis|kata kunci/i,'Di Kanal → + Bot, isi kata kunci dan jawaban. Aktifkan balasan otomatis. Contoh kata harga dibalas Rp2.000 saat PingMe terbuka.'],
@@ -5476,8 +5505,8 @@
     }
 
     function renderHeader() {
-      document.getElementById('header-name').textContent = state.myName;
-      document.getElementById('header-pin').textContent = account ? myNumber() : 'Belum masuk';
+      document.getElementById('header-name').textContent = infoPin&&infoPin===state.myPin?'AdminPingMe':state.myName;
+      document.getElementById('header-pin').textContent = account ? (infoPin===state.myPin?'PingMe':myNumber()) : 'Belum masuk';
       document.getElementById('local-login').hidden = !!account;
       const hAv = document.getElementById('header-avatar');
       hAv.innerHTML = state.myPhoto ? `<img src="${state.myPhoto}" class="w-full h-full object-cover" />` : escapeText((state.myName || 'PM').slice(0, 2).toUpperCase());
@@ -5745,6 +5774,11 @@
         status.scrollIntoView({block:'center'});
       }
       if(account){
+        void resolveContact('PingMe').then(p=>{
+          if(p.pin===state.myPin){state.myName='AdminPingMe';renderHeader();saveState()}
+          const c=state.contacts.find(c=>c.pin===p.pin);
+          if(c){c.name='AdminPingMe';renderChatList();if(currentChat()===c)roomHeader()}
+        }).catch(()=>{});
         byId('secure-panel').hidden=false;
         byId('move-panel').hidden=false;
         byId('move-guide').hidden=false;
