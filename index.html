@@ -151,7 +151,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.7.2</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.7.3</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -187,7 +187,7 @@
           </div>
           <div class="flex space-x-1.5">
             <button type="button" onclick="openAdRentModal()" class="bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold px-2.5 py-1.5 rounded-xl cursor-pointer">📢 Sewa Space</button>
-            <button type="button" onclick="openModal('new-product-modal')" class="bg-emerald-500 text-slate-950 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl cursor-pointer">+ Jual</button>
+            <button type="button" onclick="productEditor()" class="bg-emerald-500 text-slate-950 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl cursor-pointer">+ Jual</button>
           </div>
         </div>
         <div class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-300 flex items-center justify-between">
@@ -768,7 +768,7 @@
   <div id="new-product-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm max-h-[88dvh] overflow-y-auto p-5 space-y-3">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-white">🏪 Pasang Produk di Etalase</h3>
+        <h3 class="text-sm font-extrabold text-white"><span id="prod-heading">🏪 Pasang Produk di Etalase</span></h3>
         <button type="button" onclick="closeModal('new-product-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
       <form onsubmit="publishProduct(event)" class="space-y-2.5">
@@ -3832,7 +3832,7 @@
       if(v.orders.some(o=>o.status==='Menunggu'))shopText(box,'Pesanan sedang menunggu. Cek status di bawah.');
       else if(v.products.filter(p=>p.mine&&p.live).length<v.slots){
         shopText(box,'Anda masih memiliki slot tersedia. Gunakan + Jual dahulu. Sewa tambahan tersedia setelah semua slot terpakai.');
-        actionButton(box,'+ Jual',()=>{closeModal('ad-rent-modal');openModal('new-product-modal');});
+        actionButton(box,'+ Jual',()=>{closeModal('ad-rent-modal');productEditor();});
       }
       else if(!v.bank||/^[0-9 -]+$/.test(v.bank))shopText(box,'Pemesanan berbayar belum dibuka. Jangan transfer dahulu.');
       else{
@@ -3870,7 +3870,20 @@
         throw Error();
       }finally{img.close?.();}
     }
-    let productImages=[];
+    let productImages=[],editingProduct=null;
+    function productEditor(p=null){
+      if(!account)return showAccountLogin();
+      if(p&&(!p.mine||!p.id||!Number.isInteger(p.revision)))return showToast('Muat ulang Etalase terlebih dahulu.');
+      if(byId('prod-send').disabled)return showToast('Tunggu sampai proses sebelumnya selesai.');
+      editingProduct=p?{id:p.id,revision:p.revision}:null;
+      byId('prod-heading').textContent=p?'Edit iklan':'Pasang produk di Etalase';
+      byId('prod-send').textContent=p?'Simpan perubahan':'📢 Tayangkan di Etalase';
+      for(const [id,key] of [['title','title'],['price','price'],['desc','description']])byId('prod-'+id).value=p?.[key]||'';
+      byId('prod-img').value='';
+      productImages=p?.image?[p.image,...(p.extra_images||[])]:[];
+      renderDraftImages();
+      openModal('new-product-modal');
+    }
     function renderDraftImages(){
       const box=byId('prod-preview'),pick=byId('prod-img');
       box.replaceChildren();
@@ -3933,12 +3946,16 @@
       btn.disabled=pick.disabled=byId('prod-clear').disabled=true;
       status.textContent='Menyimpan produk…';
       try{
-        await shop('publish',payload);
+        const editing=editingProduct;
+        if(editing)await shop('edit_product',{...payload,...editing});
+        else await shop('publish',payload);
+        editingProduct=null;
         form.reset();closeModal('new-product-modal');void prepareProductPhoto(true);
-        await loadStore();showToast('Produk sudah tayang.');
+        await loadStore();showToast(editing?'Perubahan iklan tersimpan.':'Produk sudah tayang.');
       }catch(err){
         const msg=String(err.message||'');
-        status.textContent=/Slot full/.test(msg)?'Kuota penuh. Periksa produk di Etalase atau sewa tambahan.':
+        status.textContent=/Product unavailable/.test(msg)?'Iklan berubah atau sudah dihapus. Buka ulang Etalase sebelum mengedit lagi.':
+          /Slot full/.test(msg)?'Kuota penuh. Periksa produk di Etalase atau sewa tambahan.':
           /Inactive|JWT|Login/.test(msg)?'Sesi sudah berakhir. Masuk kembali di Privasi.':
           /image/.test(msg)?'Foto ditolak. Coba pilih foto lain atau hapus foto.':
           /23514/.test(err.code)?'Periksa panjang nama produk, harga dan deskripsi.':
@@ -3960,8 +3977,10 @@
         productGallery(card,p);
         shopText(card,p.title,'text-white text-sm font-bold');shopText(card,p.price,'text-emerald-300 text-sm font-bold');
         shopText(card,p.description);shopText(card,'PIN penjual '+p.contact_pin+(p.live?'':' · Disembunyikan karena kuota habis'));
-        if(p.mine)actionButton(card,'Hapus produk',async()=>{if(confirm('Hapus produk ini?')){await shop('remove',{id:p.id});await loadStore();}});
-        else actionButton(card,'Hubungi penjual',async()=>{
+        if(p.mine){
+          actionButton(card,'Edit iklan',()=>productEditor(p)).className='rounded-xl bg-emerald-400 text-slate-950 font-bold px-4 py-3 mr-2';
+          actionButton(card,'Hapus produk',async()=>{if(confirm('Hapus produk ini?')){await shop('remove',{id:p.id});await loadStore();}});
+        }else actionButton(card,'Hubungi penjual',async()=>{
           const found=await resolveContact(p.contact_pin);
           if(!state.contacts.some(c=>c.pin===found.pin))state.contacts.unshift({pin:found.pin,contactPin:p.contact_pin,name:'Penjual '+p.contact_pin,messages:[],unread:0});
           switchTab('chats');openChatRoom(found.pin,false);
@@ -5846,7 +5865,7 @@
         [/enkripsi|e2ee|kunci pemulihan/i,'Setelah kedua akun menyimpan cadangan kunci, pesan pribadi baru otomatis terenkripsi. Untuk grup, admin memilih Lindungi obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
         [/pin cantik/i,'Buka Etalase → PIN cantik. Pilih 6 angka dan cek email. Selama kuota tersedia, 100 akun pertama dapat satu PIN gratis. Setelah habis, bayar Rp10.000 dan unggah struk.'],
         [/admin.*(iklan|etalase|rekening)|rekening.*admin/i,'Akun admin iklan yang ditunjuk masuk seperti biasa, lalu buka Privasi → Pusat Admin. Cocokkan referensi dengan mutasi bank sebelum menyetujui pesanan.'],
-        [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk dan harga. Tambahkan hingga 5 foto, satu per satu atau sekaligus jika tersedia. Foto pertama menjadi sampul. Ketuk Tayangkan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
+        [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk dan harga. Tambahkan hingga 5 foto, satu per satu atau sekaligus jika tersedia. Foto pertama menjadi sampul. Ketuk Tayangkan. Untuk menambah foto pada iklan lama, pilih Edit iklan lalu Simpan perubahan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
         [/bot|otomatis|kata kunci/i,'Di Kanal → + Bot, isi kata kunci dan jawaban. Aktifkan balasan otomatis. Contoh kata harga dibalas Rp2.000 saat PingMe terbuka.'],
         [/hapus|salin|teruskan|balas pesan/i,'Ketuk pesan. Hapus untukku menghilangkan salinan di perangkat ini. Hapus untuk semua tersedia untuk pengirim atau admin grup.'],
         [/grup|admin|anggota/i,'Pilih + Grup dan centang anggota. Di Kelola, pemilik bisa menunjuk admin. Admin bisa membatasi siapa yang boleh mengirim.'],
