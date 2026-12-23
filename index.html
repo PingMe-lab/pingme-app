@@ -2,6 +2,7 @@
 <html lang="id" class="dark">
 <head>
   <meta charset="UTF-8" />
+  <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>PingMe — Pesan Privat Berbasis PIN</title>
   <meta name="theme-color" content="#0f172a" />
@@ -12,7 +13,15 @@
     // Consume only the return status. Do not leave session details in browser history.
     (() => {
       window.addEventListener('beforeinstallprompt',e=>{if(!localStorage.getItem('pingme_verified_mode'))e.preventDefault()});
+      const query=new URLSearchParams(location.search);
       const params = new URLSearchParams(location.hash.slice(1));
+      if(query.has('code')||query.has('error')||query.has('error_code')){
+        history.replaceState(null,'',location.pathname);
+        if(query.getAll('code').length===1&&!query.has('error')&&!query.has('error_code')&&!location.hash){
+          window.takeEnrolment=()=>{delete window.takeEnrolment;return query.get('code')};
+        }else window.pingmeConfirmation='error';
+        return;
+      }
       if (params.has('access_token') || params.has('error')) {
         if(params.get('type')==='recovery'&&params.has('access_token')&&params.has('refresh_token')){
           window.takeRecovery=()=>{delete window.takeRecovery;return {access_token:params.get('access_token'),refresh_token:params.get('refresh_token')}};
@@ -151,7 +160,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.7.3</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.7.4</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -867,6 +876,95 @@
         auth: {storageKey: 'pingme-auth-v2', detectSessionInUrl: false}
       });
     }
+    // Separate signup from the normal client and from password recovery.
+    // Persist only the SDK's proof, never the temporary signup session.
+    const proofKey='pm-enrol-v1-code-verifier';
+    function pendingProof(){
+      try{
+        const entry=JSON.parse(localStorage.getItem(proofKey));
+        if(entry && typeof entry.proof==='string' && entry.expires>Date.now())return entry;
+        if(entry)localStorage.removeItem(proofKey);
+      }catch{}
+      return null;
+    }
+    function enrolAuth(email,existing=null){
+      if(!window.isSecureContext||!window.crypto?.subtle||!window.crypto.getRandomValues)
+        throw Object.assign(Error('Secure context required'),{code:'secure_required'});
+      const memory=new Map();
+      let current=existing;
+      const storage={
+        getItem(key){
+          if(key!==proofKey)return memory.get(key)??null;
+          return current&&pendingProof()?.proof===current.proof?current.proof:null;
+        },
+        setItem(key,value){
+          if(key!==proofKey){memory.set(key,value);return}
+          current={email,proof:value,expires:Date.now()+3600000,apk:nativeEntry()};
+          localStorage.setItem(key,JSON.stringify(current));
+        },
+        removeItem(key){
+          if(key!==proofKey){memory.delete(key);return}
+          if(current&&pendingProof()?.proof===current.proof)localStorage.removeItem(key);
+        }
+      };
+      return window.supabase.createClient(SB_URL,SB_KEY,{auth:{
+        flowType:'pkce',storageKey:'pm-enrol-v1',storage,detectSessionInUrl:false,
+        persistSession:true,autoRefreshToken:false
+      }}).auth;
+    }
+    async function finishEnrolment(code,entry){
+      const same=()=>!localStorage.getItem(bindingKey)&&!localStorage.getItem('pingme_verified_mode')&&
+        entry.email===localStorage.getItem('pingme_pending_email')&&entry.apk===nativeEntry();
+      if(!same()||pendingProof()?.proof!==entry.proof||!/^[a-zA-Z0-9_-]{16,256}$/.test(code))return false;
+      const temporary=enrolAuth(entry.email,entry);
+      let discard=false;
+      try{
+        const result=await temporary.exchangeCodeForSession(code);
+        const session=result.data?.session;
+        if(result.error||!session)return false;
+        discard=true;
+        const {data,error}=await temporary.getUser(session.access_token);
+        const user=data?.user;
+        if(error||!user?.email_confirmed_at||user.id!==session.user?.id||
+          user.email?.toLowerCase()!==entry.email.toLowerCase()||!same())return false;
+        const auth=client().auth;
+        const prior=await auth.getSession();
+        if(prior.error||prior.data.session||!same()||pendingProof())return false;
+        const saved=await auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
+        if(saved.error||saved.data?.session?.user?.id!==user.id)return false;
+        discard=false;
+        localStorage.removeItem('pingme_pending_email');
+        localStorage.setItem('pingme_verified_mode','1');
+        return true;
+      }finally{
+        if(discard)await temporary.signOut({scope:'local'}).catch(()=>{});
+      }
+    }
+    async function enrolReturn(code){
+      const shell=byId('app-shell'),entry=pendingProof(),apkUrl=byId('apk-direct').href;
+      shell.innerHTML='<section class="mx-auto max-w-sm p-6 space-y-4"><h1 class="text-xl font-bold text-emerald-300">PingMe</h1><p id="account-status" role="status">Memeriksa konfirmasi…</p></section>';
+      const box=shell.firstElementChild,note=byId('account-status');
+      const back=()=>{
+        note.textContent='Kembali ke PingMe tempat Anda mendaftar. Jika memakai APK, buka ikon PingMe di HP. Jika diminta, pilih Masuk dengan sandi PingMe yang tadi dibuat. Tidak perlu daftar ulang.';
+      };
+      if(!entry||entry.apk!==nativeEntry()||entry.email!==localStorage.getItem('pingme_pending_email')||
+        localStorage.getItem(bindingKey)||localStorage.getItem('pingme_verified_mode')){
+        back();return;
+      }
+      const finish=async()=>{
+        box.replaceChildren(note);note.textContent='Memeriksa konfirmasi…';
+        try{if(await finishEnrolment(code,entry)){location.replace('/');return}}catch{}
+        note.textContent='Belum bisa melanjutkan otomatis. Coba masuk dengan email dan sandi PingMe. Jika email belum dikonfirmasi, buka tautan terbaru.';
+        actionButton(box,'Masuk ke PingMe',()=>location.replace('/'));
+      };
+      if(!entry.apk&&apkBrowser()){
+        note.textContent='Ingin memakai APK? Buka aplikasi PingMe setelah dipasang lalu pilih Masuk. Untuk memakai browser ini, pilih Lanjut di web.';
+        const link=document.createElement('a');
+        link.href=apkUrl;link.download='';link.className='block p-3 rounded-xl bg-emerald-400 text-center text-slate-950 font-bold';
+        link.textContent='Unduh APK Android';box.append(link);
+        actionButton(box,'Lanjut di web',finish);
+      }else await finish();
+    }
     async function pickOwnEmail() {
       const form=document.getElementById('account-form');
       try {
@@ -959,11 +1057,15 @@
       status.textContent = 'Memeriksa akun…';
       try {
         const credentials = {email: form.elements.email.value.trim(), password: form.elements.password.value};
-        const auth = client().auth;
+        const auth = signup?enrolAuth(credentials.email):client().auth;
         const result = signup
           ? await auth.signUp({...credentials, options:{emailRedirectTo:location.origin + '/',data:{signup_target:nativeEntry()?'apk':'web',display_name:byId('join-name').value.trim().slice(0,42)}}})
           : await auth.signInWithPassword(credentials);
         if (result.error) throw result.error;
+        if(signup&&result.data.session){
+          await auth.signOut({scope:'local'});
+          throw Object.assign(Error('Confirmation required'),{code:'confirmation_required'});
+        }
         if (!result.data.session) {
           localStorage.setItem('pingme_pending_email',credentials.email);
           pendingEntry(credentials);
@@ -975,6 +1077,7 @@
           status.textContent='Akun berbeda. Masuk dengan email pemilik PIN di browser ini.';return;
         }
         localStorage.removeItem('pingme_pending_email');
+        localStorage.removeItem(proofKey);
         try{
           if(!signup)sessionStorage.setItem('pm-fresh-transfer',JSON.stringify({uid:result.data.session.user.id,at:Date.now()}));
         }catch{}
@@ -989,6 +1092,8 @@
           over_request_rate_limit: 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
           invalid_credentials: 'Belum bisa masuk. Pastikan pendaftaran berhasil dan email sudah dikonfirmasi. Cek ejaan email dan sandi dengan tombol mata. Jika lupa, pilih Lupa kata sandi.',
           weak_password: 'Gunakan kata sandi yang lebih kuat.',
+          secure_required:'Gunakan PingMe melalui HTTPS di browser atau aplikasi terbaru.',
+          confirmation_required:'Konfirmasi email tidak tersedia. Hubungi admin PingMe.',
           signup_disabled: 'Pendaftaran sedang ditutup.'
         };
         status.textContent = !window.supabase ? 'Layanan akun belum dimuat. Periksa koneksi lalu muat ulang halaman.'
@@ -6046,6 +6151,8 @@
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
+      if(window.takeEnrolment)return enrolReturn(window.takeEnrolment());
+      pendingProof();
       if(window.takeRecovery)return recover(window.takeRecovery());
       if(window.takeConfirmation){
         // Close only the short-lived email callback session, never the app session.
