@@ -77,37 +77,15 @@ begin
    if data ? 'attachment' and (coalesce(data->'attachment'->>'path','') !~ ('^'||me||'/'||g.id::text||'/[a-f0-9-]{36}$')
      or length((data->'attachment')::text)>1500) then raise exception 'Invalid file';end if;
    obj:=coalesce(data->'attachment'->>'path',data->>'object_path');
-   if obj is not null and (obj !~ ('^'||me||'/'||g.id::text||'/[a-f0-9-]{36} values(g.id,me,msg,left(coalesce(data->>'quote',''),500),seq,g.members,obj,data->'attachment');
+   if obj is not null and (obj !~ ('^'||me||'/'||g.id::text||'/[a-f0-9-]{36}$')
+      or not exists(select from storage.objects o where o.bucket_id='pingme-files' and o.name=obj))
+     then raise exception 'Invalid group object';end if;
+   insert into pingme_private.posts(room,author,body,quote,rev,audience,object_key,attachment) values(g.id,me,msg,left(coalesce(data->>'quote',''),500),seq,g.members,obj,data->'attachment');
  elsif op in ('edit','delete') then
    select * into strict m from pingme_private.posts where room=g.id and me=any(audience) and id=(data->>'id')::bigint and body<>'[Pesan dihapus]';
    if op='delete' and (admin or m.author=me) then
      update pingme_private.posts set body='[Pesan dihapus]',attachment=null,quote='',edited=false,rev=seq where id=m.id;
    elsif op='edit' and m.author=me and m.object_key is null and m.attachment is null and (admin or not g.locked) then
-     update pingme_private.posts set body=msg,edited=true,rev=seq where id=m.id;
-   else raise exception 'Not allowed'; end if;
- elsif not admin then raise exception 'Admin required';
- elsif op='lock' then g.locked:=(data->>'locked')::boolean;
- elsif op='logo' then g.logo:=picture;
- elsif op='rename' then g.title:=msg;
- elsif op='add' and exists(select from public.pingme_accounts where pin=peer) then
-   if not peer=any(g.members) then g.members:=array_append(g.members,peer);end if;
- elsif op in ('promote','demote','remove') and me=g.creator and peer<>g.creator and peer=any(g.members) then
-   g.admins:=array_remove(g.admins,peer);
-   if op='promote' then g.admins:=array_append(g.admins,peer);
-   elsif op='remove' then g.members:=array_remove(g.members,peer);end if;
- else raise exception 'Not allowed';end if;
- update pingme_private.rooms set title=g.title,admins=g.admins,members=g.members,locked=g.locked,logo=g.logo,rev=seq where id=g.id;
- return 'true'::jsonb;
-end $$;
-)
-      or not exists(select from storage.objects o where o.bucket_id='pingme-files' and o.name=obj))
-     then raise exception 'Invalid group object';end if;
-   insert into pingme_private.posts(room,author,body,quote,rev,audience,object_key,attachment) values(g.id,me,msg,left(coalesce(data->>'quote',''),500),seq,g.members,obj,data->'attachment');
- elsif op in ('edit','delete') then
-   select * into strict m from pingme_private.posts where room=g.id and id=(data->>'id')::bigint and body<>'[Pesan dihapus]';
-   if op='delete' and (admin or m.author=me) then
-     update pingme_private.posts set body='[Pesan dihapus]',attachment=null,quote='',edited=false,rev=seq where id=m.id;
-   elsif op='edit' and m.author=me and m.attachment is null and (admin or not g.locked) then
      update pingme_private.posts set body=msg,edited=true,rev=seq where id=m.id;
    else raise exception 'Not allowed'; end if;
  elsif not admin then raise exception 'Admin required';
