@@ -139,7 +139,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.5</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.6</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -161,6 +161,7 @@
         <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Masuk atau daftar untuk terhubung dengan akun terverifikasi</button>
         <button id="finish-protection" hidden class="rounded-xl bg-amber-950 text-amber-200 text-xs p-3 mx-3 mb-2" onclick="threadSettings(null)">🔒 Enkripsi belum aktif · Aktifkan sekarang</button>
         <button hidden id="restore-suggestion" onclick="moveScreen(true)" class="text-sm text-emerald-300 p-2">Pulihkan riwayat dari berkas .pingme</button>
+        <button hidden id="desk-notice" onclick="deskScreen()" class="text-left truncate bg-emerald-950 text-emerald-200 p-3 text-xs font-bold"></button>
         <button hidden id="help-inbox" class="bg-indigo-950 text-indigo-100 p-3 text-xs font-bold" onclick="openHelpInbox()"></button>
         <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
       </section>
@@ -379,7 +380,9 @@
           <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di browser tanpa enkripsi lokal tambahan. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
           <p><b>Apakah ada jaminan mutlak?</b><br>Tidak. Gunakan sandi unik dan amankan email. Jangan bagikan sandi, OTP atau tautan pemulihan. Jika merasa akun diambil alih, gunakan Lupa kata sandi dan hubungi admin. Perpindahan akun memerlukan verifikasi ulang.</p>
         </details>
-        <button type="button" id="admin-access" hidden onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Pusat Admin</button>
+        <button type="button" onclick="deskScreen()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Layanan informasi · FAQ dan keluhan</button>
+        <button type="button" hidden id="desk-access" onclick="deskScreen(true)" class="w-full bg-emerald-400 text-slate-950 text-sm font-bold py-3 rounded-2xl">Pusat Admin Informasi</button>
+        <button type="button" id="admin-access" hidden onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Pusat Admin · Pembayaran</button>
       </section>
 
       <!-- RUANG OBROLAN AKTIF -->
@@ -718,6 +721,7 @@
       <div id="ai-chat-box" class="h-52 overflow-y-auto bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2 text-xs">
         <div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl">Ada yang ingin ditanyakan? Misalnya, bagaimana cara mengatasi lupa password, pindah HP, atau menelepon grup?</div>
       </div>
+      <button type="button" onclick="closeModal('ai-modal');deskScreen()" class="text-xs text-emerald-300 font-bold">FAQ dan keluhan · AdminPingMe</button>
       <form onsubmit="askPingMeAI(event)" class="flex space-x-2">
         <input id="ai-prompt-input" type="text" required placeholder="Tanyakan fitur PingMe…" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
         <button type="submit" class="px-3.5 py-2 rounded-xl bg-indigo-500 text-white font-bold text-xs cursor-pointer">Tanya</button>
@@ -768,7 +772,7 @@
   <div id="admin-server-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-3 max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-white">⚙️ Pusat Admin</h3>
+        <h3 class="text-sm font-extrabold text-white">⚙️ Pusat Admin · Pembayaran</h3>
         <button type="button" onclick="closeModal('admin-server-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
       <div id="admin-server-content" class="space-y-3 text-xs text-slate-300"></div>
@@ -1527,7 +1531,7 @@
           : 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer';
       });
       if (tabName === 'privasi') {
-        if(account)shop('role').then(ok=>byId('admin-access').hidden=ok!==true).catch(()=>byId('admin-access').hidden=true);
+        void refreshDesk();
         document.getElementById('ping-vibrate').checked = state.pingVibrate !== false;
         document.getElementById('profile-name-input').value = state.myName || '';
         document.getElementById('profile-bio-input').value = state.myBio || '';
@@ -3387,7 +3391,7 @@
         const view=await shop('view');
         if(!Array.isArray(view?.products))throw Error();
         shopView=view;
-        byId('admin-access').hidden=!view.admin;
+        if(view.admin!==true)byId('admin-access').hidden=true;
         renderEtalase();
         return view;
       }catch(_){showToast('Etalase belum tersambung. Coba lagi.');}
@@ -3574,7 +3578,7 @@
     }
     async function openAdminServerModal(orderId){
       const v=await loadStore();
-      if(!v?.admin)return;
+      if(v?.admin!==true||await shop('role')!==true)return;
       const box=byId('admin-server-content');box.replaceChildren();
       if(typeof orderId==='string'){
         const o=v.orders.find(x=>x.id===orderId);
@@ -5466,6 +5470,129 @@
         if(select)select.value=state.tones?.[type]||defaults.tones[type];
       }
     }
+    const desk=(op,data={})=>rpcValue('pingme_desk',op,data);
+    let deskFAQ=[],deskEpoch=0;
+    async function refreshDesk(){
+      const epoch=++deskEpoch,owner=account;
+      const pay=byId('admin-access'),panel=byId('desk-access'),notice=byId('desk-notice');
+      pay.hidden=panel.hidden=notice.hidden=true;
+      deskFAQ=[];
+      if(!owner)return;
+      const [summary,role]=await Promise.all([desk('summary').catch(()=>null),shop('role').catch(()=>false)]);
+      if(owner!==account||epoch!==deskEpoch)return;
+      pay.hidden=role!==true||summary?.staff===true;
+      panel.hidden=summary?.staff!==true||role===true;
+      if(!summary)return;
+      deskFAQ=summary.faq||[];
+      if(summary.notice){
+        notice.textContent='Pengumuman PingMe · '+summary.notice;
+        notice.hidden=false;
+      }
+    }
+    function deskField(box,label,value,max){
+      const el=document.createElement('textarea');
+      el.className='w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-sm text-white';
+      el.placeholder=label;el.setAttribute('aria-label',label);el.maxLength=max;
+      el.rows=max<200?2:4;el.value=value;box.append(el);return el;
+    }
+    function deskTitle(box,label){
+      return shopText(box,label,'text-sm font-bold text-emerald-300 break-words');
+    }
+    async function deskScreen(admin=false){
+      if(!account)return showAccountLogin();
+      const owner=account;
+      try{
+        const s=await desk(admin?'panel':'summary');
+        if(account!==owner)return;
+        const box=settingScreen(admin?'Pusat Admin Informasi':'Layanan informasi');
+        box.scrollTop=0;
+        const back=()=>deskScreen(admin);
+        function page(title){
+          box.replaceChildren();box.scrollTop=0;
+          actionButton(box,'‹ Kembali',back);deskTitle(box,title);
+        }
+        async function save(field,data){
+          try{await desk('save',{field,rev:s.rev,...data})}
+          catch(_){return showToast('Belum tersimpan. Periksa koneksi atau buka ulang panel.')}
+          showToast('Perubahan tersimpan');void refreshDesk();await back();
+        }
+        if(admin){
+          deskTitle(box,'AdminPingMe · PIN PingMe');
+          shopText(box,s.users+' akun terdaftar · '+s.pending+' keluhan menunggu');
+          actionButton(box,'Pengumuman resmi',()=>{
+            page('Pengumuman resmi');
+            shopText(box,'Tampil di Obrolan semua pengguna saat membuka aplikasi. Kosongkan untuk menarik pengumuman.');
+            const el=deskField(box,'Isi pengumuman',s.notice,800);
+            primary(box,'Perbarui pengumuman',()=>{
+              if(confirm(el.value.trim()?'Tampilkan kepada semua pengguna?':'Tarik pengumuman?'))return save('notice',{body:el.value.trim()});
+            });
+          });
+          actionButton(box,'Balasan otomatis',()=>{
+            page('Balasan saat keluhan diterima');
+            const el=deskField(box,'Balasan otomatis',s.auto_reply,500);
+            primary(box,'Simpan balasan',()=>el.value.trim()?save('auto_reply',{body:el.value.trim()}):showToast('Isi balasan dahulu.'));
+          });
+          actionButton(box,'Kelola FAQ · '+s.faq.length+'/20',()=>{
+            page('Pertanyaan dan panduan');
+            function edit(i){
+              page('FAQ untuk semua pengguna');
+              const q=deskField(box,'Pertanyaan',s.faq[i]?.q||'',140),a=deskField(box,'Jawaban',s.faq[i]?.a||'',900);
+              primary(box,'Terbitkan FAQ',()=>{
+                if(!q.value.trim()||!a.value.trim())return showToast('Lengkapi pertanyaan dan jawaban.');
+                const items=s.faq.slice();items[i]={q:q.value.trim(),a:a.value.trim()};
+                return save('faq',{items});
+              });
+              if(s.faq[i])actionButton(box,'Hapus FAQ',()=>confirm('Hapus FAQ ini?')&&save('faq',{items:s.faq.filter((_,n)=>n!==i)}));
+            }
+            if(s.faq.length<20)primary(box,'+ Tambah FAQ',()=>edit(s.faq.length));
+            s.faq.forEach((item,i)=>actionButton(box,item.q,()=>edit(i)));
+          });
+          actionButton(box,'Keluhan masuk · '+s.pending,()=>{
+            page('Keluhan menunggu jawaban');
+            if(!s.pending)shopText(box,'Belum ada keluhan.');
+            for(const t of s.tickets){
+              actionButton(box,'PIN '+t.pin+' · '+new Date(t.created).toLocaleString('id-ID'),()=>{
+                page('Keluhan PIN '+t.pin);shopText(box,t.body);
+                const el=deskField(box,'Jawaban untuk pengguna','',1200);
+                primary(box,'Kirim jawaban dan selesaikan',async()=>{
+                  if(!el.value.trim())return showToast('Tulis jawaban dahulu.');
+                  await desk('answer',{id:t.id,body:el.value.trim()});showToast('Jawaban terkirim');await back();
+                });
+              });
+            }
+          });
+          actionButton(box,'Muat ulang statistik dan keluhan',back);
+          return;
+        }
+        if(s.notice){deskTitle(box,'Pengumuman resmi');shopText(box,s.notice)}
+        deskTitle(box,'FAQ dan panduan');
+        if(!s.faq.length)shopText(box,'Belum ada FAQ tambahan. Gunakan tombol Bantuan untuk panduan aplikasi.');
+        for(const item of s.faq){
+          const d=document.createElement('details'),q=document.createElement('summary');
+          q.textContent=item.q;q.className='cursor-pointer text-sm font-bold break-words';d.append(q);shopText(d,item.a);box.append(d);
+        }
+        if(s.staff)return actionButton(box,'Pusat Admin Informasi',()=>deskScreen(true));
+        primary(box,'Keluhan dan jawaban saya',async()=>{
+          const list=await desk('mine');
+          page('Keluhan dan jawaban saya');
+          if(!list.some(t=>!t.answered)){
+            shopText(box,'AdminPingMe dapat membaca PIN dan isi keluhan ini. Keluhan disimpan di server tanpa enkripsi ujung ke ujung. Jangan sertakan sandi, OTP atau kode pemulihan.');
+            const el=deskField(box,'Jelaskan kendala Anda','',1200);
+            primary(box,'Kirim keluhan',async()=>{
+              if(!el.value.trim())return showToast('Tulis keluhan dahulu.');
+              try{await desk('report',{body:el.value.trim()})}
+              catch(_){return showToast('Periksa koneksi dan keluhan aktif. Tunggu satu menit sebelum mengirim lagi.')}
+              el.value='';el.disabled=true;
+              const latest=await desk('mine');page('Keluhan terkirim');shopText(box,latest[0]?.answer||latest[0]?.ack||'Diterima');
+            });
+          }
+          for(const t of list){
+            deskTitle(box,new Date(t.created).toLocaleString('id-ID')+(t.answered?' · Selesai':' · Menunggu'));
+            shopText(box,t.body);shopText(box,(t.answered?'AdminPingMe · ':'Otomatis · ')+(t.answer||t.ack));
+          }
+        });
+      }catch(_){showToast('Layanan belum terbuka. Periksa akses dan koneksi.')}
+    }
     function askPingMeAI(e){
       e.preventDefault();
       const inp=byId('ai-prompt-input'),box=byId('ai-chat-box'),q=inp.value.trim();
@@ -5500,7 +5627,7 @@
         [/pin|kontak|teman|qr/i,'Pilih + PIN lalu isi enam angka teman atau pilih Scan QR. Tekan QR di perangkat teman untuk menampilkan kodenya.']
       ];
       shopText(box,q,'bg-slate-800 p-2.5 rounded-xl ml-6 break-words');
-      shopText(box,topics.find(([re])=>re.test(q))?.[1]||'Fitur mana yang dimaksud? Coba “lupa password”, “pindah HP”, “notifikasi”, “panggilan grup”, “status”, “jual produk”, “PIN cantik” atau “enkripsi”.','bg-indigo-500/20 text-indigo-200 p-2.5 rounded-xl mr-6');
+      shopText(box,deskFAQ.find(t=>t.q.toLowerCase()===q.toLowerCase())?.a||topics.find(([re])=>re.test(q))?.[1]||'Fitur mana yang dimaksud? Coba “lupa password”, “pindah HP”, “notifikasi”, “panggilan grup”, “status”, “jual produk”, “PIN cantik” atau “enkripsi”.','bg-indigo-500/20 text-indigo-200 p-2.5 rounded-xl mr-6');
       inp.value='';box.scrollTop=box.scrollHeight;
     }
 
@@ -5791,7 +5918,7 @@
         void prepareNewAccount(moved).catch(()=>showToast('Cek koneksi lalu buka Keamanan obrolan di Privasi.'));
         void saveState();
         void fillChatDates().catch(()=>{});
-        void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},15000);
+        void refreshDesk();void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},15000);
         window.addEventListener('focus',()=>{if(helpRole)void checkHelp()});
         const refresh=()=>refreshGroups();
         window.addEventListener('online',refresh);
