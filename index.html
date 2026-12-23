@@ -103,12 +103,12 @@
         <section hidden id="apk-welcome" class="rounded-2xl border border-emerald-700 bg-emerald-950 p-4 space-y-3 text-sm">
           <h2 class="font-bold text-lg text-emerald-200" id="install-title">Gunakan aplikasi Android</h2>
           <p id="install-note">Sudah punya APK? Buka PingMe di HP dan pilih Masuk. Jika belum, unduh lalu buka berkas APK dan pilih Instal.</p>
-          <a class="block rounded-xl p-3 bg-emerald-400 font-bold text-center text-slate-950" download href="/PingMe-23.0.12.apk">Unduh APK Android · 5,4 MB</a>
+          <a class="block rounded-xl p-3 bg-emerald-400 font-bold text-center text-slate-950" download href="/PingMe-23.0.13.apk">Unduh APK Android · 5,4 MB</a>
           <button class="text-emerald-200 underline py-2" type="button" onclick="webEntry()">Lanjut di web tanpa instalasi</button>
           <button type="button" class="block text-sm py-2" onclick="webEntry();entryMode(true)">Kembali ke pendaftaran</button>
         </section>
         <div id="welcome-form"></div>
-        <a hidden id="apk-direct" class="text-center text-sm font-bold text-emerald-300 py-2" download href="/PingMe-23.0.12.apk">Unduh APK Android lebih dulu</a>
+        <a hidden id="apk-direct" class="text-center text-sm font-bold text-emerald-300 py-2" download href="/PingMe-23.0.13.apk">Unduh APK Android lebih dulu</a>
         <button type="button" class="text-emerald-300 text-xs py-2" onclick="closeWelcome()">Lihat aplikasi tanpa masuk</button>
       </div>
     </section>
@@ -151,7 +151,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.7</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.7.1</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -315,7 +315,8 @@
             </div>
             <div id="android-message-settings" hidden class="rounded-xl p-3 bg-slate-950 text-slate-300 space-y-2">
               <a href="pingme-settings://messages" class="block text-center rounded-xl bg-emerald-400 text-slate-950 font-bold p-3">Terapkan dan cek suara Android</a>
-              <p>Pilih PingMe · Kartun, lalu buka setelan suara Android di atas. Jika masih terdengar nada HP, simpan MP3 di bawah lalu pilih berkas tersebut di Suara → Tambah nada.</p>
+              <button type="button" onclick="testPush(this)" class="block w-full p-3 bg-slate-800 text-emerald-200 font-bold rounded-xl">Tes notifikasi Android</button>
+              <p>APK 23.0.13 · Pilih PingMe · Kartun lalu ketuk Terapkan. Di setelan Android, pastikan Suara dan Lencana diizinkan. Jika nada belum berubah, pilih PingMe dari daftar suara. Kembali ke sini untuk mengetes.</p>
             </div>
             <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
               <span class="text-slate-300">Nada Voice Call</span>
@@ -388,7 +389,7 @@
           <summary>Pindah akun dan setujui perangkat</summary>
           <p class="text-sm font-bold text-white">Bisa membaca pesan di sini? Setujui perpindahan dengan 8 angka.</p>
           <div hidden id="apk-move" class="space-y-2">
-            <a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.12.apk">Pindah ke APK · Unduh 5,4 MB</a>
+            <a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.13.apk">Pindah ke APK · Unduh 5,4 MB</a>
             <p class="text-sm">HP yang sama? Pasang dan buka APK. Ikuti langkah di bawah dengan browser ini sebagai perangkat lama. Jangan pilih Daftar lagi.</p>
           </div>
           <ol class="list-decimal pl-5 text-sm space-y-2">
@@ -498,7 +499,7 @@
     <!-- BILAH NAVIGASI BAWAH -->
     <nav class="bg-slate-900 border-t border-slate-800 px-2 py-2 grid grid-cols-5 gap-1 shrink-0">
       <button type="button" data-tab="chats" onclick="switchTab('chats')" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-emerald-400 cursor-pointer">
-        <span class="text-lg leading-none">💬</span>
+        <span class="relative text-lg leading-none">💬<span hidden id="message-count" class="absolute -right-4 -top-1 bg-emerald-400 text-slate-950 rounded-full text-[10px] font-bold px-1.5 py-0.5"></span></span>
         <span class="text-[11px] font-bold mt-1">Obrolan</span>
       </button>
       <button type="button" data-tab="etalase" onclick="switchTab('etalase')" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer">
@@ -2480,6 +2481,12 @@
     function updateAppBadgeCount() {
       const calls=state.callRecords||[],missed=calls.filter(c=>c.unread).map(c=>c.id);
       const total=[...state.contacts,...state.groups].reduce((n,c)=>n+(c.unread||0),missed.length);
+      const badge=byId('message-count'),messages=total-missed.length;
+      if(badge){
+        badge.hidden=messages<=0;
+        badge.textContent=messages>0?String(messages):'';
+        badge.title=messages+' pesan belum dibaca';
+      }
       const historyButton=byId('missed-calls');
       if(historyButton){
         historyButton.hidden=!account;
@@ -4364,7 +4371,7 @@
           return;
         }
         byId('repair-push').hidden=true;
-        byId('push-state').textContent='Tes dikirim. Pastikan notifikasi “Tes PingMe berhasil” muncul di HP.';
+        byId('push-state').textContent='Tes dikirim. Periksa suara dan notifikasi di HP.';
       }catch(_){byId('repair-push').hidden=false;byId('push-state').textContent='Tes belum terkirim. Ketuk Periksa lagi dan ulangi setelah 10 detik.';}
       finally{setTimeout(()=>button.disabled=false,10000);}
     }

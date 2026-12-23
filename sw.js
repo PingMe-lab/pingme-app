@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pingme-pwa-v237';
+const CACHE_NAME = 'pingme-pwa-v2371';
 const ASSETS_TO_CACHE=['./','./index.html','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json','./pingme.mp3'];
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -152,7 +152,7 @@ self.addEventListener('message',event=>{
     Object.assign(s,{total:m.total,dm:m.dm,groups:m.groups,calls:m.calls})
     for(const [key,d] of Object.entries(s.pending))if(synced(s,d)||Date.now()>d.until+86400000)delete s.pending[key]
     for(const n of await self.registration.getNotifications()){
-      if(n.tag==='pm-summary'&&!m.total)n.close()
+      if((n.tag==='pm-summary'&&!m.total)||n.tag==='pm-test')n.close()
       const d=n.data
       if(!d||!synced(s,d))continue
       if(d.kind==='message'&&!m.unreadDM.includes(d.seq)||
