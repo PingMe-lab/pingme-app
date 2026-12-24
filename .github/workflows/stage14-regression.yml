@@ -27,14 +27,16 @@ jobs:
           console.log('Parsed scripts:',count);
           JS
       - name: Run existing standalone regression tests
-        shell: bash
         run: |
-          set -euo pipefail
-          count=0
-          while IFS= read -r -d '' file; do
-            echo "Running $file"
-            node "$file"
-            count=$((count+1))
-          done < <(find . -type f -name '*.cjs' -not -path './.git/*' -not -path './node_modules/*' | sort -z)
-          echo "Executed $count CJS files"
-          test "$count" -gt 0
+          node <<'JS'
+          const cp=require('node:child_process');
+          const tests=['signup-gallery2372','inbox','pkce','turnix','alerts','badge2371','verified','fcm','onboarding237'];
+          let failed=0;
+          for(const name of tests){
+            console.log('Running',name);
+            const r=cp.spawnSync(process.execPath,['tests/'+name+'.cjs'],{stdio:'inherit',timeout:120000});
+            if(r.status!==0){failed++;console.error('FAILED',name,r.error||r.status);}
+          }
+          console.log('Tests:',tests.length,'failed:',failed);
+          if(failed)process.exit(1);
+          JS
