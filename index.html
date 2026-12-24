@@ -4133,6 +4133,7 @@
           actionButton(card,'Edit iklan',()=>productEditor(p)).className='rounded-xl bg-emerald-400 text-slate-950 font-bold px-4 py-3 mr-2';
           actionButton(card,'Hapus produk',async()=>{if(confirm('Hapus produk ini?')){await shop('remove',{id:p.id});await loadStore();}});
         }else actionButton(card,'Hubungi penjual',async()=>{
+          if(!confirm('PingMe hanya menyediakan ruang iklan. Utamakan transaksi langsung di tempat aman, periksa barang sebelum membayar, dan hindari uang muka kepada pihak yang belum dipercaya. Lanjutkan ke chat penjual?'))return;
           const found=await resolveContact(p.contact_pin);
           if(!state.contacts.some(c=>c.pin===found.pin))state.contacts.unshift({pin:found.pin,contactPin:p.contact_pin,name:'Penjual '+p.contact_pin,messages:[],unread:0});
           switchTab('chats');openChatRoom(found.pin,false);
