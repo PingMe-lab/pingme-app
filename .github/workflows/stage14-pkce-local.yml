@@ -1,0 +1,33 @@
+name: Stage 14 local Supabase PKCE
+on:
+  push:
+    branches: [test/pingme-stage-14]
+permissions:
+  contents: read
+jobs:
+  auth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.54.11
+      - run: npm install --no-save --package-lock=false
+      - name: Start isolated Supabase
+        run: |
+          mkdir -p "$RUNNER_TEMP/pingme-auth"
+          cd "$RUNNER_TEMP/pingme-auth"
+          supabase init
+          sed -i 's/enable_confirmations = false/enable_confirmations = true/' supabase/config.toml
+          supabase start
+          supabase status -o env | grep '^ANON_KEY=' | sed 's/^ANON_KEY=/LOCAL_ANON=/' | tr -d '"' >> "$GITHUB_ENV"
+      - run: node tests/pkce-local.cjs
+      - name: Stop isolated Supabase
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/pingme-auth"
+          supabase stop --no-backup
