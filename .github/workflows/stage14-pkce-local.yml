@@ -25,7 +25,28 @@ jobs:
           sed -i 's/enable_confirmations = false/enable_confirmations = true/' supabase/config.toml
           supabase start
           supabase status -o env | grep '^ANON_KEY=' | sed 's/^ANON_KEY=/LOCAL_ANON=/' | tr -d '"' >> "$GITHUB_ENV"
+          supabase status -o env | grep '^SERVICE_ROLE_KEY=' | sed 's/^SERVICE_ROLE_KEY=/LOCAL_SERVICE=/' | tr -d '"' >> "$GITHUB_ENV"
       - run: node tests/pkce-local.cjs
+      - name: Install local payment fixtures and drafts
+        run: |
+          export PGURI=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          psql "$PGURI" -v ON_ERROR_STOP=1 <<'SQL'
+          create schema pingme_private;
+          grant usage on schema pingme_private to authenticated;
+          create table pingme_private.test_active(owner_id uuid primary key);
+          create function pingme_private.is_current() returns boolean language sql security definer set search_path='' as $select exists(select 1 from pingme_private.test_active where owner_id=auth.uid())$;
+          create table pingme_private.store_admins(owner_id uuid primary key);
+          create table pingme_private.orders(id uuid primary key,destination text not null);
+          create table pingme_private.number_orders(id uuid primary key,destination text not null);
+          insert into pingme_private.orders values('00000000-0000-0000-0000-000000000010',E'Bank: Test\\nNo. rekening: 123\\nAtas nama: Old');
+          insert into pingme_private.number_orders values('00000000-0000-0000-0000-000000000020',E'Bank: Test\\nNo. rekening: 123\\nAtas nama: Old');
+          SQL
+          for f in payment-correction-draft payment-correction-api-draft payment-correction-history-draft; do
+            psql "$PGURI" -v ON_ERROR_STOP=1 -f "audit/stage14/$f.sql"
+          done
+          psql "$PGURI" -c "notify pgrst, 'reload schema';"
+          sleep 3
+      - run: node tests/stage14-payment-local.cjs
       - name: Stop isolated Supabase
         if: always()
         run: |
