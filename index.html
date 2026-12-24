@@ -366,6 +366,7 @@
             <button type="button" id="entry-signup" onclick="entryMode(true)">Daftar akun</button>
             <button type="button" id="entry-login" onclick="chooseLogin()">Masuk / Pindah</button>
           </div>
+          <ol id="signup-progress" hidden aria-label="Tahapan pendaftaran" class="space-y-2 text-sm"></ol>
           <button id="continue-entry" hidden type="button" class="w-full bg-emerald-400 rounded-xl py-3 text-slate-950 font-bold">Sudah konfirmasi · Masuk</button>
           <p id="account-status" role="status" class="text-xs text-slate-300">Isi email dan buat sandi, lalu pilih Daftar baru. Sudah punya akun? Pilih Masuk.</p>
           <form id="account-form" method="post" onsubmit="event.preventDefault();accountForm(event)" class="space-y-2">
@@ -1055,6 +1056,9 @@
       }
       form.dataset.busy = 'yes';
       status.textContent = 'Memeriksa akun…';
+      const submit=form.querySelector('[value='+ (signup?'signup':'signin') +']');
+      if(submit)submit.disabled=true;
+      if(signup)signupProgress(2);
       try {
         const credentials = {email: form.elements.email.value.trim(), password: form.elements.password.value};
         const auth = signup?enrolAuth(credentials.email):client().auth;
@@ -1100,7 +1104,7 @@
           : mailError(err) || reasons[err.code] || 'Belum berhasil. Periksa koneksi dan coba lagi.';
         if(err.code==='email_not_confirmed')status.textContent+=' Jika belum menerima email, pilih Kirim ulang email konfirmasi.';
         if(err.code==='over_email_send_rate_limit')byId('forgot-panel').open=true;
-      } finally { form.elements.password.value = ''; delete form.dataset.busy; }
+      } finally { form.elements.password.value = ''; delete form.dataset.busy; if(submit)submit.disabled=submit.value!==form.dataset.mode; if(signup&&form.dataset.mode==='signup')signupProgress(1); }
     }
     const resetMail=email=>client().auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'});
     async function askHelp(admin){
@@ -1209,6 +1213,15 @@
       const f=byId('account-form');
       entryMode(false);f.elements.email.focus();
     }
+    function signupProgress(stage){
+      const list=byId('signup-progress');
+      list.hidden=!stage;
+      const labels=['Isi nama, email dan sandi','Kirim email konfirmasi','Konfirmasi email','Dapatkan PIN 6 angka','Masuk ke PingMe'];
+      list.innerHTML=labels.map((label,i)=>{
+        const done=i+1<stage,active=i+1===stage;
+        return '<li class="rounded-lg p-2 '+(active?'bg-emerald-900 text-white':done?'text-emerald-300':'text-slate-400')+'"'+(active?' aria-current="step"':'')+'>'+ (done?'✓ ':active?'→ ':'🔒 ')+label+'</li>';
+      }).join('');
+    }
     function entryMode(create){
       const f=byId('account-form');
       if(f.dataset.busy)return;
@@ -1220,6 +1233,7 @@
       const name=byId('join-name');
       name.hidden=name.disabled=!create;name.required=create;
       f.dataset.mode=create?'signup':'signin';
+      signupProgress(create?1:0);
       for(const b of f.querySelectorAll('button[type=submit]'))b.disabled=b.hidden=b.value!==f.dataset.mode;
       const active=f.querySelector('[value='+f.dataset.mode+']');
       active.parentElement.prepend(active);
@@ -1239,6 +1253,7 @@
     function pendingEntry(credentials){
       const f=byId('account-form'),go=byId('continue-entry');
       f.dataset.mode='signin';byId('join-name').disabled=byId('join-name').hidden=true;
+      signupProgress(3);
       byId('entry-modes').hidden=true;f.hidden=true;byId('forgot-panel').hidden=true;byId('resend-email').hidden=false;
       const status=byId('account-status');
       status.textContent='Buka email di '+credentials.email+' dan ketuk “Konfirmasi email saya”. Kembali ke sini untuk masuk. Cek Spam bila perlu.';
