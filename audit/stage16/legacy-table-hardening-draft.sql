@@ -4,7 +4,7 @@ ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pin_identities ENABLE ROW LEVEL SECURITY;
 REVOKE ALL PRIVILEGES ON TABLE public.messages, public.pin_identities FROM PUBLIC, anon, authenticated;
 DROP POLICY IF EXISTS "Allow public read write" ON public.messages;
-DO $
+DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename IN ('messages','pin_identities')) THEN
     RAISE EXCEPTION 'Unexpected policies: review before proceeding';
