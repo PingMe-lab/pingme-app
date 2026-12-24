@@ -1,0 +1,53 @@
+name: Stage 15 legacy table isolation
+on:
+  push:
+    branches: [test/pingme-stage-15]
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: test-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Seed disposable database
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon;
+          CREATE ROLE authenticated;
+          CREATE TABLE public.messages(id int primary key, body text);
+          CREATE TABLE public.pin_identities(id int primary key);
+          INSERT INTO public.messages SELECT i, md5(i::text) FROM generate_series(1,3796) i;
+          GRANT ALL ON public.messages,public.pin_identities TO anon,authenticated;
+          CREATE PUBLICATION supabase_realtime FOR TABLE public.messages;
+          CREATE TABLE public.expected AS SELECT * FROM public.messages;
+          SQL
+      - name: Apply draft and verify
+        run: |
+          psql -v ON_ERROR_STOP=1 -f audit/stage15/legacy-table-hardening-draft.sql
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF (SELECT count(*) FROM public.messages) <> 3796 OR EXISTS (SELECT * FROM public.messages EXCEPT SELECT * FROM public.expected) OR EXISTS (SELECT * FROM public.expected EXCEPT SELECT * FROM public.messages) THEN RAISE EXCEPTION 'Data changed'; END IF;
+            IF (SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename IN ('messages','pin_identities') AND rowsecurity) <> 2 THEN RAISE EXCEPTION 'RLS missing'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname='supabase_realtime' AND tablename='messages') THEN RAISE EXCEPTION 'Publication changed'; END IF;
+          END $$;
+          SQL
+          for role in anon authenticated; do
+            for table in messages pin_identities; do
+              for statement in "SELECT * FROM public.$table" "DELETE FROM public.$table" "UPDATE public.$table SET id=0" "INSERT INTO public.$table(id) VALUES(0)"; do
+                if psql -v ON_ERROR_STOP=1 -c "SET ROLE $role; $statement"; then echo "Unexpected access"; exit 1; fi
+              done
+            done
+          done
+          echo "PASS synthetic data preservation, RLS, publication and 16 denied operations"
