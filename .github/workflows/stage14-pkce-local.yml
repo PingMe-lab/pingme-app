@@ -34,7 +34,7 @@ jobs:
           create schema pingme_private;
           grant usage on schema pingme_private to authenticated;
           create table pingme_private.test_active(owner_id uuid primary key);
-          create function pingme_private.is_current() returns boolean language sql security definer set search_path='' as $select exists(select 1 from pingme_private.test_active where owner_id=auth.uid())$;
+          create function pingme_private.is_current() returns boolean language sql security definer set search_path='' as 'select exists(select 1 from pingme_private.test_active where owner_id=auth.uid())';
           create table pingme_private.store_admins(owner_id uuid primary key);
           create table pingme_private.orders(id uuid primary key,destination text not null);
           create table pingme_private.number_orders(id uuid primary key,destination text not null);
