@@ -93,3 +93,29 @@ jobs:
             assert (select destination from pingme_private.orders limit 1)=E'Bank: Test\nNo. rekening: 123\nAtas nama: Old';
           end$$;
           SQL
+      - run: |
+          psql -v ON_ERROR_STOP=1 -f audit/stage14/payment-correction-history-draft.sql
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          set role authenticated;
+          set test.uid='00000000-0000-0000-0000-000000000001';
+          set test.active='yes';
+          do $$declare h jsonb; begin
+            h:=public.pingme_payment_correction_history('ad','00000000-0000-0000-0000-000000000010');
+            assert jsonb_array_length(h)=2;
+            assert h->0->>'original'=E'Bank: Test\nNo. rekening: 123\nAtas nama: Old';
+            assert h->0->>'admin'='00000000-0000-0000-0000-000000000001';
+            assert jsonb_array_length(public.pingme_payment_correction_history('pin','00000000-0000-0000-0000-000000000020'))=0;
+          end$$;
+          set test.uid='00000000-0000-0000-0000-000000000002';
+          do $$declare denied boolean:=false; begin
+            begin
+              perform public.pingme_payment_correction_history('ad','00000000-0000-0000-0000-000000000010');
+            exception when raise_exception then denied:=true;
+            end;
+            assert denied;
+          end$$;
+          reset role;
+          do $$begin
+            assert not has_function_privilege('anon','public.pingme_payment_correction_history(text,uuid)','EXECUTE');
+          end$$;
+          SQL
