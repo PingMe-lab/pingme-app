@@ -1,0 +1,42 @@
+name: Stage 14 signup guidance
+on:
+  push:
+    branches: [test/pingme-stage-14]
+permissions:
+  contents: read
+jobs:
+  signup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node <<'NODE'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const html=fs.readFileSync('index.html','utf8');
+          const start=html.indexOf('    function signupProgress(stage)');
+          const end=html.indexOf('    function entryMode(create)',start);
+          assert(start>=0&&end>start);
+          const list={};
+          const ctx={byId:()=>list,account:null,sixPin:/^\d{6}$/};
+          vm.createContext(ctx);
+          vm.runInContext(html.slice(start,end),ctx);
+          for(let stage=0;stage<=5;stage++){
+            ctx.account=stage===5?{number:'123456'}:null;
+            ctx.signupProgress(stage);
+            assert.equal(list.hidden,!stage);
+            assert.equal((list.innerHTML.match(/aria-current="step"/g)||[]).length,stage?1:0);
+            assert.equal((list.innerHTML.match(/✓ /g)||[]).length,Math.max(0,stage-1));
+            assert.equal(list.innerHTML.includes('123456'),stage===5);
+          }
+          ctx.account={number:'invalid'};
+          ctx.signupProgress(5);
+          assert(!list.innerHTML.includes('invalid'));
+          const resume=html.slice(html.indexOf('    async function resumeAccount()'),html.indexOf('    async function requestMove('));
+          assert(resume.indexOf('!user?.email_confirmed_at')<resume.indexOf('signupProgress(4)'));
+          assert(resume.indexOf('!sixPin.test(number)')<resume.indexOf('signupProgress(5)'));
+          assert(resume.indexOf('if (!active.data)')<resume.indexOf('signupProgress(5)'));
+          console.log('Progress rendering and static verification boundaries passed');
+          NODE
