@@ -548,6 +548,7 @@
       <p class="text-sm">✓ Data pendaftaran · ✓ Email terverifikasi · ✓ PIN diterbitkan</p>
       <p class="text-sm">PIN PingMe Anda</p>
       <p id="signup-success-pin" class="text-3xl font-bold tracking-widest"></p>
+      <div id="signup-apk-next" hidden class="space-y-2"><a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.13.apk">Unduh APK PingMe Android</a><p class="text-sm">Pasang APK dan masuk dengan email dan sandi yang sama. Jika PIN sudah aktif di web, setujui perpindahan melalui Privasi. Jangan daftar ulang atau hapus data web.</p></div>
       <button type="button" id="signup-success-enter" class="w-full rounded-xl bg-emerald-600 text-white p-3 font-bold" onclick="closeModal('signup-success')">Masuk ke PingMe</button>
     </div>
   </div>
@@ -6332,6 +6333,7 @@
         void prepareNewAccount(moved).catch(()=>showToast('Cek koneksi lalu buka Keamanan obrolan di Privasi.'));
         if(account.firstRegistration&&!moved&&sixPin.test(account.number)){
           byId('signup-success-pin').textContent=account.number;
+          byId('signup-apk-next').hidden=!apkBrowser();
           openModal('signup-success');
           byId('signup-success-enter').focus();
         }
