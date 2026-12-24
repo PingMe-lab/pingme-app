@@ -1,7 +1,7 @@
 name: Stage 14 Chrome integration
 on:
   push:
-    branches: [test/pingme-stage-14]
+    branches: [test/pingme-stage-14, test/pingme-stage-15]
   workflow_dispatch:
 permissions:
   contents: read
