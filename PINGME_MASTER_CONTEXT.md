@@ -27,3 +27,8 @@ Baseline branch revisions verified on GitHub. Stage 14 implementation and tests 
 - Stage 15 index.html blob matches the tested Stage 14 application. Candidate label proposed: 23.8.0-UJI; runtime version not yet changed.
 - Owner reports local database archives readable and storage copies completed. Full recovery remains unverified; keep private backup files outside GitHub.
 - Physical three-device tests and complete recovery remain open. Payment correction SQL and group migration must not be applied to production until separately reviewed and approved. No production deployment.
+
+### Stage 15 automated candidate checkpoint
+- Web display label 23.8.0-UJI applied; APK not rebuilt.
+- Commit b07c4c82b88aa7ec289b4bf2e96acd53556f8472: all seven push workflows successful (51594701975, 51594701950, 51594701993, 51594702011, 51594701972, 51594701952, 51594701956).
+- Automated checkpoint passed; physical device testing, isolated preview configuration and complete recovery remain open. No production release approval.
