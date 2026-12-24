@@ -1,7 +1,7 @@
 name: Stage 14 signup guidance
 on:
   push:
-    branches: [test/pingme-stage-14]
+    branches: [test/pingme-stage-14, test/pingme-stage-15]
 permissions:
   contents: read
 jobs:
