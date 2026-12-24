@@ -542,6 +542,15 @@
       <div id="guide-body" class="space-y-4"></div>
     </section>
   </div>
+  <div id="signup-success" role="dialog" aria-modal="true" aria-labelledby="signup-success-title" class="hidden fixed inset-0 z-50 items-center justify-center bg-black/80 p-4">
+    <div class="rounded-3xl w-full max-w-sm bg-slate-900 p-5 space-y-4">
+      <h2 id="signup-success-title" class="text-xl font-bold text-emerald-300">Pendaftaran berhasil</h2>
+      <p class="text-sm">✓ Data pendaftaran · ✓ Email terverifikasi · ✓ PIN diterbitkan</p>
+      <p class="text-sm">PIN PingMe Anda</p>
+      <p id="signup-success-pin" class="text-3xl font-bold tracking-widest"></p>
+      <button type="button" id="signup-success-enter" class="w-full rounded-xl bg-emerald-600 text-white p-3 font-bold" onclick="closeModal('signup-success')">Masuk ke PingMe</button>
+    </div>
+  </div>
   <div id="msg-actions" class="hidden fixed inset-0 z-50 items-center justify-center bg-black/80 p-4">
     <div class="rounded-3xl w-full max-w-sm bg-slate-900 p-4">
       <div class="flex justify-between items-center mb-3"><b id="action-title" class="text-sm"></b><button class="p-2" onclick="closeModal('msg-actions')">✕</button></div>
@@ -6372,6 +6381,11 @@
         const moved=sessionStorage.getItem('restore-after-transfer')===account.uid;
         if(moved)sessionStorage.removeItem('restore-after-transfer');
         void prepareNewAccount(moved).catch(()=>showToast('Cek koneksi lalu buka Keamanan obrolan di Privasi.'));
+        if(account.firstRegistration&&!moved&&sixPin.test(account.number)){
+          byId('signup-success-pin').textContent=account.number;
+          openModal('signup-success');
+          byId('signup-success-enter').focus();
+        }
         void saveState();
         void fillChatDates().catch(()=>{});
         void refreshDesk();void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},15000);
