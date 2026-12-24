@@ -3869,6 +3869,28 @@
       });
       div.append(img);
     }
+    async function paymentCorrectionForm(parent,kind,order){
+      // Disabled until the separately tested API is available.
+      const form=document.createElement('form');form.className='space-y-2';
+      parent.append(form);
+      shopText(form,'Koreksi catatan rekening, bukan instruksi transfer baru.');
+      const corrected=document.createElement('textarea');
+      corrected.required=true;corrected.maxLength=250;corrected.value=order.destination;
+      corrected.setAttribute('aria-label','Rekening koreksi');corrected.className='w-full rounded-xl p-3 bg-slate-900';form.append(corrected);
+      const reason=document.createElement('textarea');reason.required=true;reason.minLength=10;reason.maxLength=500;
+      reason.placeholder='Alasan koreksi (minimal 10 karakter)';reason.setAttribute('aria-label','Alasan koreksi');reason.className=corrected.className;form.append(reason);
+      const save=document.createElement('button');save.type='submit';save.textContent='Catat koreksi';save.className='w-full rounded-xl p-3 bg-emerald-700 text-white';form.append(save);
+      form.onsubmit=async e=>{
+        e.preventDefault();if(save.disabled)return;
+        if(!confirm('Catat koreksi historis tanpa mengubah transaksi asli?'))return;
+        save.disabled=true;
+        try{
+          const r=await client().rpc('pingme_payment_correction',{kind,order_id:order.id,corrected:corrected.value.trim(),explanation:reason.value.trim()});
+          if(r.error||!r.data)throw Error('Correction failed');
+          form.replaceChildren();shopText(form,'Koreksi tercatat. Transaksi asli dipertahankan.');
+        }catch(_){showToast('Koreksi belum terkonfirmasi. Periksa status sebelum mencoba lagi.');save.disabled=false;}
+      };
+    }
     function orderHistory(box,v,admin){
       shopText(box,admin?'Pesanan sewa · Rp50.000 per slot':'Pesanan saya','font-bold text-white');
       if(!v.orders.length)shopText(box,'Belum ada pesanan.');
@@ -3878,6 +3900,7 @@
         shopText(div,(admin?'PIN '+o.contact_pin+' · ':'')+(o.expires&&!o.active?'Berakhir':o.status)+' · '+new Date(o.created).toLocaleString('id-ID'),'text-amber-300 font-bold');
         shopText(div,'Ref. '+o.reference);
         shopText(div,'Rekening saat pesanan dibuat · '+o.destination);
+        // Correction controls remain gated pending full API and history integration.
         if(o.expires)shopText(div,'Berlaku hingga '+new Date(o.expires).toLocaleString('id-ID'));
         if(o.has_proof)showProof(div,o);
         else if(o.status==='Menunggu'){
