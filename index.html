@@ -3807,6 +3807,7 @@
         if(o.has_proof)showProof(card,o,pretty);
         if(v.admin&&o.stage==='pending'){
           shopText(card,'Rekening saat pesanan dibuat · '+o.destination);
+          if(!o.promo)paymentCorrectionControls(card,'pin',o);
           for(const [op,label] of [['approve','Aktifkan PIN'],['reject','Tolak']]){
             actionButton(card,label,async()=>{
               if(!confirm(op==='approve'?'Rp10.000 sudah masuk? Pensiunkan '+o.old_code+' dan aktifkan '+o.code+'?':'Tolak pesanan '+o.code+'?'))return;
@@ -3869,6 +3870,31 @@
       });
       div.append(img);
     }
+    async function paymentCorrectionHistory(parent,kind,order){
+      const r=await client().rpc('pingme_payment_correction_history',{kind,order_id:order.id});
+      if(r.error||!Array.isArray(r.data))throw Error('History unavailable');
+      const history=document.createElement('div');history.className='space-y-2';parent.append(history);
+      shopText(history,'Riwayat koreksi rekening','font-bold text-white');
+      if(!r.data.length)shopText(history,'Belum ada koreksi.');
+      for(const entry of r.data){
+        const card=document.createElement('div');card.className='rounded-xl bg-slate-900 p-3 space-y-1';history.append(card);
+        shopText(card,'Asli: '+entry.original,'whitespace-pre-wrap');
+        shopText(card,'Koreksi: '+entry.corrected,'whitespace-pre-wrap');
+        shopText(card,'Alasan: '+entry.reason);
+        shopText(card,'Admin: '+entry.admin+' · '+new Date(entry.time).toLocaleString('id-ID'),'text-xs text-slate-400');
+      }
+      return history;
+    }
+    function paymentCorrectionControls(parent,kind,order){
+      actionButton(parent,'Riwayat dan koreksi rekening',async()=>{
+        const panel=document.createElement('div');panel.className='space-y-2';
+        try{
+          await paymentCorrectionHistory(panel,kind,order);
+          await paymentCorrectionForm(panel,kind,order);
+          parent.append(panel);
+        }catch(_){showToast('Riwayat koreksi belum tersedia.');}
+      });
+    }
     async function paymentCorrectionForm(parent,kind,order){
       // Disabled until the separately tested API is available.
       const form=document.createElement('form');form.className='space-y-2';
@@ -3900,7 +3926,7 @@
         shopText(div,(admin?'PIN '+o.contact_pin+' · ':'')+(o.expires&&!o.active?'Berakhir':o.status)+' · '+new Date(o.created).toLocaleString('id-ID'),'text-amber-300 font-bold');
         shopText(div,'Ref. '+o.reference);
         shopText(div,'Rekening saat pesanan dibuat · '+o.destination);
-        // Correction controls remain gated pending full API and history integration.
+        if(admin)paymentCorrectionControls(div,'ad',o);
         if(o.expires)shopText(div,'Berlaku hingga '+new Date(o.expires).toLocaleString('id-ID'));
         if(o.has_proof)showProof(div,o);
         else if(o.status==='Menunggu'){
