@@ -1217,6 +1217,7 @@
       const list=byId('signup-progress');
       list.hidden=!stage;
       const labels=['Isi nama, email dan sandi','Kirim email konfirmasi','Konfirmasi email','Dapatkan PIN 6 angka','Masuk ke PingMe'];
+      if(stage===5&&account&&sixPin.test(account.number))labels[3]+=' · '+account.number;
       list.innerHTML=labels.map((label,i)=>{
         const done=i+1<stage,active=i+1===stage;
         return '<li class="rounded-lg p-2 '+(active?'bg-emerald-900 text-white':done?'text-emerald-300':'text-slate-400')+'"'+(active?' aria-current="step"':'')+'>'+ (done?'✓ ':active?'→ ':'🔒 ')+label+'</li>';
@@ -1233,7 +1234,7 @@
       const name=byId('join-name');
       name.hidden=name.disabled=!create;name.required=create;
       f.dataset.mode=create?'signup':'signin';
-      signupProgress(create?1:0);
+      signupProgress(create?1:(!bound&&localStorage.getItem('pingme_pending_email')?3:0));
       for(const b of f.querySelectorAll('button[type=submit]'))b.disabled=b.hidden=b.value!==f.dataset.mode;
       const active=f.querySelector('[value='+f.dataset.mode+']');
       active.parentElement.prepend(active);
@@ -1357,6 +1358,7 @@
       const {data:{user},error} = await api.auth.getUser();
       if (error || !user?.email_confirmed_at) throw Error('Confirmation required');
       if(otherOwner(user.id))throw Error('DifferentOwner');
+      if(!localStorage.getItem(bindingKey))signupProgress(4);
       const lookup = () => api.from('pingme_accounts').select('pin,contact_pin').eq('owner_id',user.id).maybeSingle();
       let result = await lookup();
       if (result.error) throw result.error;
@@ -1386,6 +1388,7 @@
       }
       if (saved.myPin && saved.myPin !== pin) throw Error('PIN mismatch');
       account = {pin, number, key, uid:user.id,large:marked,marked,firstRegistration};
+      if(firstRegistration)signupProgress(5);else signupProgress(0);
       window.state = {...structuredClone(defaults), ...saved, myPin:pin, activeChatId:null, activeIsGroup:false, replyTo:null};
       if(!saved.myName&&typeof user.user_metadata?.display_name==='string'){
         state.myName=user.user_metadata.display_name.trim().slice(0,42)||defaults.myName;
