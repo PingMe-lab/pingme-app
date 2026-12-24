@@ -1288,7 +1288,7 @@
           f.requestSubmit(f.querySelector('[value=signin]'));
         };
       }
-      const edit=actionButton(status.parentElement,'Ganti email atau masuk manual',()=>{clearTimeout(timer);credentials.password='';reset();edit.remove()});
+      const edit=actionButton(status.parentElement,'Perbaiki email pendaftaran',()=>{clearTimeout(timer);credentials.password='';reset();edit.remove();if(localStorage.getItem(bindingKey)||localStorage.getItem('pingme_verified_mode'))return;if(localStorage.getItem('pingme_pending_email')!==credentials.email)return;localStorage.removeItem('pingme_pending_email');localStorage.removeItem(proofKey);f.elements.password.value='';entryMode(true);status.textContent='Perbaiki alamat email, isi sandi, lalu kirim konfirmasi baru. Tautan pendaftaran lama tidak digunakan.';f.elements.email.focus()});
       const resume=go.onclick;
       go.onclick=()=>{edit.remove();resume()};
       if(nativeEntry()){
