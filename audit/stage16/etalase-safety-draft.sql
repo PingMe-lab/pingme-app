@@ -24,7 +24,7 @@ declare
 begin
  if pingme_private.is_current() is not true then raise exception 'Inactive';end if;
  select exists(select from pingme_private.store_admins where owner_id=me) into manager;
- select active into strict enabled from pingme_private.etalase_control where singleton;
+ select active into strict enabled from pingme_private.etalase_control where singleton for share;
  if op in ('publish','edit_product','order') and not enabled then raise exception 'Etalase suspended'; end if;
  if op in ('publish','edit_product') and (data->>'terms_version') is distinct from '2026-12-25-v1' then raise exception 'Terms required'; end if;
  if op='etalase_toggle' and manager then
@@ -36,9 +36,11 @@ begin
   insert into pingme_private.etalase_blocks(product_id) select id from pingme_private.products where id=(data->>'id')::uuid on conflict do nothing;
   if not found then raise exception 'Product unavailable'; end if;
   insert into pingme_private.etalase_events(actor,action,product_id,reason) values(me,op,(data->>'id')::uuid,btrim(data->>'reason'));
+ elsif op='reports' and manager then
+  return (select coalesce(jsonb_agg(to_jsonb(r) order by r.created desc),'[]'::jsonb) from (select product_id,reason,created from pingme_private.etalase_reports order by created desc limit 100) r);
  elsif op='report_product' then
   if length(btrim(coalesce(data->>'reason',''))) not between 5 and 500 then raise exception 'Reason required'; end if;
-  insert into pingme_private.etalase_reports(product_id,reporter,reason) select id,me,btrim(data->>'reason') from pingme_private.products where id=(data->>'id')::uuid and seller<>me on conflict do nothing;
+  insert into pingme_private.etalase_reports(product_id,reporter,reason) select id,me,btrim(data->>'reason') from pingme_private.products where id=(data->>'id')::uuid and seller<>me and enabled and not exists(select from pingme_private.etalase_blocks b where b.product_id=products.id) on conflict do nothing;
   if not found then raise exception 'Report unavailable or already submitted'; end if;
  elsif op='bank' and manager then
   insert into pingme_private.payee(details) values(btrim(data->>'details')) on conflict(singleton) do update set details=excluded.details,version=gen_random_uuid();
@@ -93,7 +95,7 @@ begin
   with ranked as (
    select p.*,row_number() over(partition by seller order by created,id) as pos from pingme_private.products p
   ), shown as (
-   select p.id,p.title,p.price,p.description,p.image,p.extra_images,p.revision,p.created,a.contact_pin,p.seller=me as mine,
+   select p.id,p.title,p.price,p.description,p.image,p.extra_images,p.revision,p.created,a.contact_pin,p.seller=me as mine, exists(select from pingme_private.etalase_blocks b where b.product_id=p.id) as moderated,
     p.pos<=1+(select count(*) from pingme_private.orders where buyer=p.seller and expires>now()) as live
    from ranked p join public.pingme_accounts a on a.owner_id=p.seller
   ) select coalesce(jsonb_agg(s order by s.mine desc,s.created desc),'[]') into catalog from shown s where (enabled and s.live and not exists(select from pingme_private.etalase_blocks b where b.product_id=s.id)) or s.mine or manager;
