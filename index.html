@@ -3762,7 +3762,10 @@
       const promo=v.remaining>0;
       shopText(box,promo?'🎁 Gratis untuk 100 akun pertama · Sisa '+v.remaining+' dari 100':'PIN Cantik · Rp10.000 sekali bayar','rounded-xl p-3 bg-emerald-950 text-emerald-200 font-bold');
       if(promo)shopText(box,'Satu kesempatan per akun. Kuota berkurang saat PIN berhasil diaktifkan. Setelah kuota habis, tarif Rp10.000 berlaku.');
-      if(v.admin)shopText(box,'Pesanan gratis langsung aktif. Periksa struk dan mutasi untuk pesanan berbayar.');
+      if(v.admin){
+        shopText(box,'Pesanan gratis langsung aktif. Periksa struk dan mutasi untuk pesanan berbayar.');
+        actionButton(box,'Kelola rekening aktif di Pusat Admin',()=>{closeModal('pretty-modal');return openAdminServerModal()});
+      }
       else shopText(box,'Akun dan chat tetap sama. PIN lama dinonaktifkan permanen saat PIN baru aktif.');
       if(!v.admin&&!current){
         if(promo&&v.redeemed)shopText(box,'Akun ini sudah menggunakan promo.');
@@ -3797,13 +3800,13 @@
         shopText(card,o.email+' · '+new Date(o.created).toLocaleString('id-ID'));
         if(o.stage==='reserved'){
           shopText(card,'Transfer Rp10.000 lalu unggah struk sebelum '+new Date(o.deadline).toLocaleString('id-ID')+'. Jika waktu habis setelah transfer, hubungi admin. Jangan bayar ulang.','text-amber-200');
-          shopText(card,o.destination);
+          shopText(card,'Rekening saat pesanan dibuat · '+o.destination);
           receiptForm(card,v,o,true);
           actionButton(card,'Batalkan reservasi',async()=>{if(confirm('Batalkan hanya jika belum transfer?')){await pretty('cancel',{id:o.id});await openPretty();}});
         }
         if(o.has_proof)showProof(card,o,pretty);
         if(v.admin&&o.stage==='pending'){
-          shopText(card,o.destination);
+          shopText(card,'Rekening saat pesanan dibuat · '+o.destination);
           for(const [op,label] of [['approve','Aktifkan PIN'],['reject','Tolak']]){
             actionButton(card,label,async()=>{
               if(!confirm(op==='approve'?'Rp10.000 sudah masuk? Pensiunkan '+o.old_code+' dan aktifkan '+o.code+'?':'Tolak pesanan '+o.code+'?'))return;
@@ -3873,7 +3876,8 @@
         const div=document.createElement('div');
         div.className='rounded-xl p-3 space-y-2 bg-slate-950 break-words';box.append(div);
         shopText(div,(admin?'PIN '+o.contact_pin+' · ':'')+(o.expires&&!o.active?'Berakhir':o.status)+' · '+new Date(o.created).toLocaleString('id-ID'),'text-amber-300 font-bold');
-        shopText(div,'Ref. '+o.reference+' · '+o.destination);
+        shopText(div,'Ref. '+o.reference);
+        shopText(div,'Rekening saat pesanan dibuat · '+o.destination);
         if(o.expires)shopText(div,'Berlaku hingga '+new Date(o.expires).toLocaleString('id-ID'));
         if(o.has_proof)showProof(div,o);
         else if(o.status==='Menunggu'){
@@ -3905,7 +3909,8 @@
         openModal('admin-server-modal');box.parentElement.scrollTop=0;return;
       }
       actionButton(box,'📩 Bantuan akun dan lupa sandi',openHelpInbox);
-      shopText(box,'Rekening tujuan pembayaran iklan akan terlihat oleh pengguna terverifikasi.');
+      shopText(box,'Rekening aktif untuk pembayaran iklan','font-bold text-white');
+      shopText(box,'Perubahan rekening berlaku untuk pesanan baru. Rekening pada riwayat pesanan tetap tercatat sesuai saat pesanan dibuat.');
       const raw=v.bank||'';
       const old=raw.match(/^Bank: (.+)\nNo\. rekening: (\d+)\nAtas nama: (.+)$/);
       if(raw&&!old)shopText(box,'Data sebelumnya · '+raw,'text-amber-300 break-words');
@@ -3927,7 +3932,7 @@
       number.inputMode='numeric';
       const owner=input('bank-owner','Nama pemilik rekening','Sesuai nama di rekening',old?.[3],100);
       const save=document.createElement('button');
-      save.type='submit';save.textContent='Simpan rekening';
+      save.type='submit';save.textContent='Simpan perubahan rekening aktif';
       save.className='w-full rounded-xl bg-emerald-500 text-slate-950 font-bold p-3';form.append(save);
       form.onsubmit=async e=>{
         e.preventDefault();if(save.disabled)return;
