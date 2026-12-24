@@ -160,7 +160,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.7.4</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.0</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -366,6 +366,7 @@
             <button type="button" id="entry-signup" onclick="entryMode(true)">Daftar akun</button>
             <button type="button" id="entry-login" onclick="chooseLogin()">Masuk / Pindah</button>
           </div>
+          <ol id="signup-progress" hidden aria-label="Tahapan pendaftaran" class="space-y-2 text-sm"></ol>
           <button id="continue-entry" hidden type="button" class="w-full bg-emerald-400 rounded-xl py-3 text-slate-950 font-bold">Sudah konfirmasi · Masuk</button>
           <p id="account-status" role="status" class="text-xs text-slate-300">Isi email dan buat sandi, lalu pilih Daftar baru. Sudah punya akun? Pilih Masuk.</p>
           <form id="account-form" method="post" onsubmit="event.preventDefault();accountForm(event)" class="space-y-2">
@@ -540,6 +541,15 @@
       <h2 id="guide-title" class="font-bold text-xl pt-3 pb-2"></h2>
       <div id="guide-body" class="space-y-4"></div>
     </section>
+  </div>
+  <div id="signup-success" role="dialog" aria-modal="true" aria-labelledby="signup-success-title" class="hidden fixed inset-0 z-50 items-center justify-center bg-black/80 p-4">
+    <div class="rounded-3xl w-full max-w-sm bg-slate-900 p-5 space-y-4">
+      <h2 id="signup-success-title" class="text-xl font-bold text-emerald-300">Pendaftaran berhasil</h2>
+      <p class="text-sm">✓ Data pendaftaran · ✓ Email terverifikasi · ✓ PIN diterbitkan</p>
+      <p class="text-sm">PIN PingMe Anda</p>
+      <p id="signup-success-pin" class="text-3xl font-bold tracking-widest"></p>
+      <button type="button" id="signup-success-enter" class="w-full rounded-xl bg-emerald-600 text-white p-3 font-bold" onclick="closeModal('signup-success')">Masuk ke PingMe</button>
+    </div>
   </div>
   <div id="msg-actions" class="hidden fixed inset-0 z-50 items-center justify-center bg-black/80 p-4">
     <div class="rounded-3xl w-full max-w-sm bg-slate-900 p-4">
@@ -1055,6 +1065,9 @@
       }
       form.dataset.busy = 'yes';
       status.textContent = 'Memeriksa akun…';
+      const submit=form.querySelector('[value='+ (signup?'signup':'signin') +']');
+      if(submit)submit.disabled=true;
+      if(signup)signupProgress(2);
       try {
         const credentials = {email: form.elements.email.value.trim(), password: form.elements.password.value};
         const auth = signup?enrolAuth(credentials.email):client().auth;
@@ -1100,7 +1113,7 @@
           : mailError(err) || reasons[err.code] || 'Belum berhasil. Periksa koneksi dan coba lagi.';
         if(err.code==='email_not_confirmed')status.textContent+=' Jika belum menerima email, pilih Kirim ulang email konfirmasi.';
         if(err.code==='over_email_send_rate_limit')byId('forgot-panel').open=true;
-      } finally { form.elements.password.value = ''; delete form.dataset.busy; }
+      } finally { form.elements.password.value = ''; delete form.dataset.busy; if(submit)submit.disabled=submit.value!==form.dataset.mode; if(signup&&form.dataset.mode==='signup')signupProgress(1); }
     }
     const resetMail=email=>client().auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'});
     async function askHelp(admin){
@@ -1209,6 +1222,16 @@
       const f=byId('account-form');
       entryMode(false);f.elements.email.focus();
     }
+    function signupProgress(stage){
+      const list=byId('signup-progress');
+      list.hidden=!stage;
+      const labels=['Isi nama, email dan sandi','Kirim email konfirmasi','Konfirmasi email','Dapatkan PIN 6 angka','Masuk ke PingMe'];
+      if(stage===5&&account&&sixPin.test(account.number))labels[3]+=' · '+account.number;
+      list.innerHTML=labels.map((label,i)=>{
+        const done=i+1<stage,active=i+1===stage;
+        return '<li class="rounded-lg p-2 '+(active?'bg-emerald-900 text-white':done?'text-emerald-300':'text-slate-400')+'"'+(active?' aria-current="step"':'')+'>'+ (done?'✓ ':active?'→ ':'🔒 ')+label+'</li>';
+      }).join('');
+    }
     function entryMode(create){
       const f=byId('account-form');
       if(f.dataset.busy)return;
@@ -1220,6 +1243,7 @@
       const name=byId('join-name');
       name.hidden=name.disabled=!create;name.required=create;
       f.dataset.mode=create?'signup':'signin';
+      signupProgress(create?1:(!bound&&localStorage.getItem('pingme_pending_email')?3:0));
       for(const b of f.querySelectorAll('button[type=submit]'))b.disabled=b.hidden=b.value!==f.dataset.mode;
       const active=f.querySelector('[value='+f.dataset.mode+']');
       active.parentElement.prepend(active);
@@ -1239,6 +1263,7 @@
     function pendingEntry(credentials){
       const f=byId('account-form'),go=byId('continue-entry');
       f.dataset.mode='signin';byId('join-name').disabled=byId('join-name').hidden=true;
+      signupProgress(3);
       byId('entry-modes').hidden=true;f.hidden=true;byId('forgot-panel').hidden=true;byId('resend-email').hidden=false;
       const status=byId('account-status');
       status.textContent='Buka email di '+credentials.email+' dan ketuk “Konfirmasi email saya”. Kembali ke sini untuk masuk. Cek Spam bila perlu.';
@@ -1342,6 +1367,7 @@
       const {data:{user},error} = await api.auth.getUser();
       if (error || !user?.email_confirmed_at) throw Error('Confirmation required');
       if(otherOwner(user.id))throw Error('DifferentOwner');
+      if(!localStorage.getItem(bindingKey))signupProgress(4);
       const lookup = () => api.from('pingme_accounts').select('pin,contact_pin').eq('owner_id',user.id).maybeSingle();
       let result = await lookup();
       if (result.error) throw result.error;
@@ -1371,6 +1397,7 @@
       }
       if (saved.myPin && saved.myPin !== pin) throw Error('PIN mismatch');
       account = {pin, number, key, uid:user.id,large:marked,marked,firstRegistration};
+      if(firstRegistration)signupProgress(5);else signupProgress(0);
       window.state = {...structuredClone(defaults), ...saved, myPin:pin, activeChatId:null, activeIsGroup:false, replyTo:null};
       if(!saved.myName&&typeof user.user_metadata?.display_name==='string'){
         state.myName=user.user_metadata.display_name.trim().slice(0,42)||defaults.myName;
@@ -3249,6 +3276,7 @@
         <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
           ${groupAvatar(m,idx)}
           <div onclick="selectMsgAction(${idx})" class="max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
+            ${m.text!=='[Pesan dihapus]'&&!m.unreadable&&!m.numberOrder&&!m.adOrder?`<div class="flex justify-end"><button type="button" aria-label="Tindakan pesan" title="Tindakan pesan" class="inline-flex items-center justify-center rounded-md opacity-80 hover:opacity-100 focus-visible:outline focus-visible:outline-2" style="min-width:44px;min-height:44px;margin-top:-6px;margin-right:-8px" onclick="event.stopPropagation();selectMsgAction(${idx})"><span aria-hidden="true">⌄</span></button></div>`:''}
             ${productCard(m.product)}
             ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${escapeText(m.replyText)}</div>` : ''}
             ${!m.mine && state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${escapeText(m.author?nameOf(item,m.author):m.sender || 'Anggota')}</div>` : ''}
@@ -3743,7 +3771,10 @@
       const promo=v.remaining>0;
       shopText(box,promo?'🎁 Gratis untuk 100 akun pertama · Sisa '+v.remaining+' dari 100':'PIN Cantik · Rp10.000 sekali bayar','rounded-xl p-3 bg-emerald-950 text-emerald-200 font-bold');
       if(promo)shopText(box,'Satu kesempatan per akun. Kuota berkurang saat PIN berhasil diaktifkan. Setelah kuota habis, tarif Rp10.000 berlaku.');
-      if(v.admin)shopText(box,'Pesanan gratis langsung aktif. Periksa struk dan mutasi untuk pesanan berbayar.');
+      if(v.admin){
+        shopText(box,'Pesanan gratis langsung aktif. Periksa struk dan mutasi untuk pesanan berbayar.');
+        actionButton(box,'Kelola rekening aktif di Pusat Admin',()=>{closeModal('pretty-modal');return openAdminServerModal()});
+      }
       else shopText(box,'Akun dan chat tetap sama. PIN lama dinonaktifkan permanen saat PIN baru aktif.');
       if(!v.admin&&!current){
         if(promo&&v.redeemed)shopText(box,'Akun ini sudah menggunakan promo.');
@@ -3778,13 +3809,13 @@
         shopText(card,o.email+' · '+new Date(o.created).toLocaleString('id-ID'));
         if(o.stage==='reserved'){
           shopText(card,'Transfer Rp10.000 lalu unggah struk sebelum '+new Date(o.deadline).toLocaleString('id-ID')+'. Jika waktu habis setelah transfer, hubungi admin. Jangan bayar ulang.','text-amber-200');
-          shopText(card,o.destination);
+          shopText(card,'Rekening saat pesanan dibuat · '+o.destination);
           receiptForm(card,v,o,true);
           actionButton(card,'Batalkan reservasi',async()=>{if(confirm('Batalkan hanya jika belum transfer?')){await pretty('cancel',{id:o.id});await openPretty();}});
         }
         if(o.has_proof)showProof(card,o,pretty);
         if(v.admin&&o.stage==='pending'){
-          shopText(card,o.destination);
+          shopText(card,'Rekening saat pesanan dibuat · '+o.destination);
           for(const [op,label] of [['approve','Aktifkan PIN'],['reject','Tolak']]){
             actionButton(card,label,async()=>{
               if(!confirm(op==='approve'?'Rp10.000 sudah masuk? Pensiunkan '+o.old_code+' dan aktifkan '+o.code+'?':'Tolak pesanan '+o.code+'?'))return;
@@ -3854,7 +3885,8 @@
         const div=document.createElement('div');
         div.className='rounded-xl p-3 space-y-2 bg-slate-950 break-words';box.append(div);
         shopText(div,(admin?'PIN '+o.contact_pin+' · ':'')+(o.expires&&!o.active?'Berakhir':o.status)+' · '+new Date(o.created).toLocaleString('id-ID'),'text-amber-300 font-bold');
-        shopText(div,'Ref. '+o.reference+' · '+o.destination);
+        shopText(div,'Ref. '+o.reference);
+        shopText(div,'Rekening saat pesanan dibuat · '+o.destination);
         if(o.expires)shopText(div,'Berlaku hingga '+new Date(o.expires).toLocaleString('id-ID'));
         if(o.has_proof)showProof(div,o);
         else if(o.status==='Menunggu'){
@@ -3886,7 +3918,8 @@
         openModal('admin-server-modal');box.parentElement.scrollTop=0;return;
       }
       actionButton(box,'📩 Bantuan akun dan lupa sandi',openHelpInbox);
-      shopText(box,'Rekening tujuan pembayaran iklan akan terlihat oleh pengguna terverifikasi.');
+      shopText(box,'Rekening aktif untuk pembayaran iklan dan PIN cantik','font-bold text-white');
+      shopText(box,'Perubahan rekening berlaku untuk pesanan baru. Rekening pada riwayat pesanan tetap tercatat sesuai saat pesanan dibuat.');
       const raw=v.bank||'';
       const old=raw.match(/^Bank: (.+)\nNo\. rekening: (\d+)\nAtas nama: (.+)$/);
       if(raw&&!old)shopText(box,'Data sebelumnya · '+raw,'text-amber-300 break-words');
@@ -3908,7 +3941,7 @@
       number.inputMode='numeric';
       const owner=input('bank-owner','Nama pemilik rekening','Sesuai nama di rekening',old?.[3],100);
       const save=document.createElement('button');
-      save.type='submit';save.textContent='Simpan rekening';
+      save.type='submit';save.textContent='Simpan perubahan rekening aktif';
       save.className='w-full rounded-xl bg-emerald-500 text-slate-950 font-bold p-3';form.append(save);
       form.onsubmit=async e=>{
         e.preventDefault();if(save.disabled)return;
@@ -6297,6 +6330,11 @@
         const moved=sessionStorage.getItem('restore-after-transfer')===account.uid;
         if(moved)sessionStorage.removeItem('restore-after-transfer');
         void prepareNewAccount(moved).catch(()=>showToast('Cek koneksi lalu buka Keamanan obrolan di Privasi.'));
+        if(account.firstRegistration&&!moved&&sixPin.test(account.number)){
+          byId('signup-success-pin').textContent=account.number;
+          openModal('signup-success');
+          byId('signup-success-enter').focus();
+        }
         void saveState();
         void fillChatDates().catch(()=>{});
         void refreshDesk();void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},15000);
