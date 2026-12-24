@@ -1,0 +1,40 @@
+name: Stage 14 regression
+on:
+  push:
+    branches: [test/pingme-stage-14]
+  workflow_dispatch:
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Parse inline scripts
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm');
+          const html=fs.readFileSync('index.html','utf8');
+          let count=0;
+          for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){
+            if(/\bsrc\s*=/.test(m[1])||/type\s*=\s*["'](?:application\/json|importmap)/i.test(m[1])||!m[2].trim())continue;
+            if(/type\s*=\s*["']module/i.test(m[1])){fs.writeFileSync('/tmp/pingme-'+count+'.mjs',m[2]);require('node:child_process').execFileSync('node',['--check','/tmp/pingme-'+count+'.mjs']);}
+            else new vm.Script(m[2]);
+            count++;
+          }
+          if(!count)throw Error('No scripts checked');
+          console.log('Parsed scripts:',count);
+          JS
+      - name: Run existing standalone regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r -d '' file; do
+            echo "Running $file"
+            node "$file"
+            count=$((count+1))
+          done < <(find . -type f -name '*.cjs' -not -path './.git/*' -not -path './node_modules/*' | sort -z)
+          echo "Executed $count CJS files"
+          test "$count" -gt 0
