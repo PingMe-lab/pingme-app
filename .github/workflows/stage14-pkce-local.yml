@@ -38,8 +38,8 @@ jobs:
           create table pingme_private.store_admins(owner_id uuid primary key);
           create table pingme_private.orders(id uuid primary key,destination text not null);
           create table pingme_private.number_orders(id uuid primary key,destination text not null);
-          insert into pingme_private.orders values('00000000-0000-0000-0000-000000000010',E'Bank: Test\\nNo. rekening: 123\\nAtas nama: Old');
-          insert into pingme_private.number_orders values('00000000-0000-0000-0000-000000000020',E'Bank: Test\\nNo. rekening: 123\\nAtas nama: Old');
+          insert into pingme_private.orders values('00000000-0000-0000-0000-000000000010',E'Bank: Test\nNo. rekening: 123\nAtas nama: Old');
+          insert into pingme_private.number_orders values('00000000-0000-0000-0000-000000000020',E'Bank: Test\nNo. rekening: 123\nAtas nama: Old');
           SQL
           for f in payment-correction-draft payment-correction-api-draft payment-correction-history-draft; do
             psql "$PGURI" -v ON_ERROR_STOP=1 -f "audit/stage14/$f.sql"
