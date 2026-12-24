@@ -39,4 +39,16 @@ jobs:
           assert(resume.indexOf('!sixPin.test(number)')<resume.indexOf('signupProgress(5)'));
           assert(resume.indexOf('if (!active.data)')<resume.indexOf('signupProgress(5)'));
           console.log('Progress rendering and static verification boundaries passed');
+          const dialogStart=html.indexOf('        if(account.firstRegistration&&!moved&&sixPin.test(account.number))');
+          assert(dialogStart>=0);
+          const dialogEnd=html.indexOf('\n        }',dialogStart)+10;
+          const block=html.slice(dialogStart,dialogEnd);
+          const nodes={'signup-success-pin':{},'signup-success-enter':{focus(){this.focused=true}}};
+          for(const [firstRegistration,moved,number,expected] of [[true,false,'123456',true],[false,false,'123456',false],[true,true,'123456',false],[true,false,'invalid',false]]){
+            let opened=false;nodes['signup-success-pin'].textContent='';nodes['signup-success-enter'].focused=false;
+            vm.runInNewContext(block,{account:{firstRegistration,number},moved,sixPin:/^\d{6}$/,byId:id=>nodes[id],openModal:id=>{assert.equal(id,'signup-success');opened=true}});
+            assert.equal(opened,expected);assert.equal(nodes['signup-success-pin'].textContent,expected?number:'');assert.equal(nodes['signup-success-enter'].focused,expected);
+          }
+          assert(html.includes("onclick=\"closeModal('signup-success')\""));
+          console.log('PASS signup completion first registration, existing account, transfer and invalid PIN');
           NODE
