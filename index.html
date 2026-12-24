@@ -3886,17 +3886,18 @@
       return history;
     }
     function paymentCorrectionControls(parent,kind,order){
+      let opened=null;
       actionButton(parent,'Riwayat dan koreksi rekening',async()=>{
+        if(opened){opened.remove();opened=null;return;}
         const panel=document.createElement('div');panel.className='space-y-2';
         try{
           await paymentCorrectionHistory(panel,kind,order);
           await paymentCorrectionForm(panel,kind,order);
-          parent.append(panel);
+          parent.append(panel);opened=panel;
         }catch(_){showToast('Riwayat koreksi belum tersedia.');}
       });
     }
     async function paymentCorrectionForm(parent,kind,order){
-      // Disabled until the separately tested API is available.
       const form=document.createElement('form');form.className='space-y-2';
       parent.append(form);
       shopText(form,'Koreksi catatan rekening, bukan instruksi transfer baru.');
@@ -3914,6 +3915,7 @@
           const r=await client().rpc('pingme_payment_correction',{kind,order_id:order.id,corrected:corrected.value.trim(),explanation:reason.value.trim()});
           if(r.error||!r.data)throw Error('Correction failed');
           form.replaceChildren();shopText(form,'Koreksi tercatat. Transaksi asli dipertahankan.');
+          try{const fresh=document.createElement('div');await paymentCorrectionHistory(fresh,kind,order);parent.firstElementChild.replaceWith(fresh.firstElementChild);}catch(_){shopText(form,'Buka ulang riwayat untuk memuat koreksi terbaru.');}
         }catch(_){showToast('Koreksi belum terkonfirmasi. Periksa status sebelum mencoba lagi.');save.disabled=false;}
       };
     }
@@ -3958,7 +3960,7 @@
         openModal('admin-server-modal');box.parentElement.scrollTop=0;return;
       }
       actionButton(box,'📩 Bantuan akun dan lupa sandi',openHelpInbox);
-      shopText(box,'Rekening aktif untuk pembayaran iklan','font-bold text-white');
+      shopText(box,'Rekening aktif untuk pembayaran iklan dan PIN cantik','font-bold text-white');
       shopText(box,'Perubahan rekening berlaku untuk pesanan baru. Rekening pada riwayat pesanan tetap tercatat sesuai saat pesanan dibuat.');
       const raw=v.bank||'';
       const old=raw.match(/^Bank: (.+)\nNo\. rekening: (\d+)\nAtas nama: (.+)$/);
