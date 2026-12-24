@@ -4092,7 +4092,7 @@
       const form=e.currentTarget,btn=byId('prod-send'),status=byId('prod-feedback'),pick=byId('prod-img');
       if(btn.disabled)return;
       if(!byId('prod-terms').checked){status.textContent='Setujui ketentuan pengiklan sebelum menyimpan.';return;}
-      const payload={title:byId('prod-title').value.trim(),price:byId('prod-price').value.trim(),description:byId('prod-desc').value.trim(),image:productImages[0]||'',extra_images:productImages.slice(1)};
+      const payload={terms_version:'2026-12-25-v1',title:byId('prod-title').value.trim(),price:byId('prod-price').value.trim(),description:byId('prod-desc').value.trim(),image:productImages[0]||'',extra_images:productImages.slice(1)};
       if(!payload.title||!payload.price){status.textContent='Isi nama produk dan harga.';return;}
       if(pick.files.length&&!payload.image){status.textContent='Silakan pilih ulang foto.';return;}
       btn.disabled=pick.disabled=byId('prod-clear').disabled=true;
@@ -4117,6 +4117,11 @@
     function renderEtalase(){
       const v=shopView,box=byId('etalase-list');if(!v)return;
       box.replaceChildren();
+      if(v.etalase_enabled===false)shopText(box,'Etalase sedang dinonaktifkan oleh Admin PingMe.','text-amber-200 text-sm');
+      if(v.admin&&typeof v.etalase_enabled==='boolean'){
+        actionButton(box,v.etalase_enabled?'Nonaktifkan Etalase':'Aktifkan Etalase',async()=>{if(!confirm('Ubah status seluruh Etalase?'))return;try{await shop('etalase_toggle',{active:!v.etalase_enabled});await loadStore();}catch(e){showToast('Status gagal diubah.');}});
+        actionButton(box,'Laporan iklan',async()=>{try{const reports=await shop('reports');const panel=document.createElement('div');panel.className='space-y-2';for(const report of reports)shopText(panel,report.product_id+' · '+report.reason+' · '+report.created);if(!reports.length)shopText(panel,'Belum ada laporan.');box.prepend(panel);}catch(e){showToast('Laporan gagal dimuat.');}});
+      }
       byId('my-ad-slots').textContent=v.products.filter(p=>p.mine&&p.live).length+' / '+v.slots+' slot terpakai';
       if(!v.admin&&v.orders.some(o=>o.status==='Menunggu'&&!o.has_proof)){
         shopText(box,'Pesanan sewa sebelumnya belum memiliki struk. Tidak perlu transfer ulang.','text-xs text-amber-200');
@@ -4129,10 +4134,13 @@
         productGallery(card,p);
         shopText(card,p.title,'text-white text-sm font-bold');shopText(card,p.price,'text-emerald-300 text-sm font-bold');
         shopText(card,p.description);shopText(card,'PIN penjual '+p.contact_pin+(p.live?'':' · Disembunyikan karena kuota habis'));
+        if(p.moderated)shopText(card,'Iklan dinonaktifkan admin.','text-amber-200 text-xs');
+        if(v.admin&&typeof v.etalase_enabled==='boolean'&&!p.moderated)actionButton(card,'Nonaktifkan iklan',async()=>{const reason=prompt('Alasan penonaktifan (5–500 karakter)');if(!reason||reason.trim().length<5||reason.length>500)return;try{await shop('moderate',{id:p.id,reason});await loadStore();}catch(e){showToast('Moderasi gagal.');}});
+        if(!p.mine&&v.etalase_enabled===true&&!p.moderated)actionButton(card,'Laporkan iklan',async()=>{const reason=prompt('Alasan laporan (5–500 karakter)');if(!reason||reason.trim().length<5||reason.length>500)return;try{await shop('report_product',{id:p.id,reason});showToast('Laporan diterima.');}catch(e){showToast('Laporan gagal atau sudah dikirim.');}});
         if(p.mine){
           actionButton(card,'Edit iklan',()=>productEditor(p)).className='rounded-xl bg-emerald-400 text-slate-950 font-bold px-4 py-3 mr-2';
           actionButton(card,'Hapus produk',async()=>{if(confirm('Hapus produk ini?')){await shop('remove',{id:p.id});await loadStore();}});
-        }else actionButton(card,'Hubungi penjual',async()=>{
+        }else if(v.etalase_enabled!==false&&!p.moderated)actionButton(card,'Hubungi penjual',async()=>{
           if(!confirm('PingMe hanya menyediakan ruang iklan. Utamakan transaksi langsung di tempat aman, periksa barang sebelum membayar, dan hindari uang muka kepada pihak yang belum dipercaya. Lanjutkan ke chat penjual?'))return;
           const found=await resolveContact(p.contact_pin);
           if(!state.contacts.some(c=>c.pin===found.pin))state.contacts.unshift({pin:found.pin,contactPin:p.contact_pin,name:'Penjual '+p.contact_pin,messages:[],unread:0});
