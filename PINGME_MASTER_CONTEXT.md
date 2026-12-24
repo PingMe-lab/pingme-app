@@ -21,3 +21,9 @@ Run existing regression suite and targeted tests using synthetic accounts. Verif
 
 ## Current status
 Baseline branch revisions verified on GitHub. Stage 14 implementation and tests pending. Production deployment and database not verified in this session. No production changes authorized by this document.
+
+## Stage 15 — release readiness (24 December 2026)
+- Stage 14 reference commit: 7a4f5319e30c9f807eda3aec1525259627d74ae3. All six push workflows completed successfully (51538821255, 51538821673, 51538821272, 51538821307, 51538821376, 51538821371).
+- Stage 15 index.html blob matches the tested Stage 14 application. Candidate label proposed: 23.8.0-UJI; runtime version not yet changed.
+- Owner reports local database archives readable and storage copies completed. Full recovery remains unverified; keep private backup files outside GitHub.
+- Physical three-device tests and complete recovery remain open. Payment correction SQL and group migration must not be applied to production until separately reviewed and approved. No production deployment.
