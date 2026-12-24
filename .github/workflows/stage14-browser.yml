@@ -14,7 +14,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
       - run: npm install --no-save --package-lock=false playwright-core@1.51.1
       - run: npx playwright-core install --with-deps chrome
       - run: node tests/browser.cjs
