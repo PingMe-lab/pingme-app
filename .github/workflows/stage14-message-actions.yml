@@ -1,0 +1,36 @@
+name: Stage 14 message actions
+on:
+  push:
+    branches: [test/pingme-stage-14]
+permissions:
+  contents: read
+jobs:
+  message-actions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const assert = require('node:assert/strict');
+          const html = fs.readFileSync('index.html','utf8');
+          const start = html.indexOf('    function renderMessages() {');
+          const end = html.indexOf('    async function sendTextMessage(',start);
+          assert(start >= 0 && end > start);
+          const render = html.slice(start,end);
+          for (const group of [false,true]) {
+            const messages = ['text','image','video','audio','file'].flatMap((mediaType,i)=>[false,true].map(mine=>({mine,mediaType,text:'sample',sentAt:100-i,mediaUrl:mediaType==='text'?'':'data:test'})));
+            messages.push({text:'[Pesan dihapus]'},{text:'locked',unreadable:true},{text:'order',adOrder:true},{text:'order',numberOrder:true});
+            const item={id:'g',pin:'123456',messages};
+            const box={innerHTML:'',scrollHeight:0,scrollTop:0,clientHeight:0};
+            const ctx={document:{getElementById:()=>box},state:{activeIsGroup:group,activeChatId:group?'g':'123456',groups:[item],contacts:[item]},renderedRoom:null,roomWindow:100,previousCount:0,chatStamp:()=>({day:'today',clock:'12:00'}),groupAvatar:()=>'',productCard:()=>'',escapeText:s=>String(s??''),nameOf:()=>'',thumbSlot:()=>'',safePath:()=>false,observeChatThumbs:()=>{}};
+            vm.runInNewContext(render+'\nrenderMessages();',ctx);
+            const indices=[...box.innerHTML.matchAll(/aria-label="Tindakan pesan"[^>]*onclick="event.stopPropagation\(\);selectMsgAction\((\d+)\)"/g)].map(m=>Number(m[1]));
+            assert.deepEqual(indices.sort((a,b)=>a-b),Array.from({length:10},(_,i)=>i));
+            console.log(group?'Group: 10 eligible messages passed':'Private: 10 eligible messages passed');
+          }
+          NODE
