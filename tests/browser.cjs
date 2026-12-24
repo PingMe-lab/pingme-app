@@ -143,6 +143,12 @@ async function main(){
     await B.locator('#chat-list > div').first().click()
     assert.equal(await B.locator('#chat-messages').getByText('Halo PingMe').count(),1)
     console.log('PASS message and reload')
+    const arrow=B.locator('#chat-messages button[aria-label="Tindakan pesan"]').first()
+    await arrow.click()
+    await B.locator('#action-list').getByText('Balas',{exact:true}).waitFor()
+    await B.locator('#action-list').getByText('Salin',{exact:true}).waitFor()
+    await B.evaluate(()=>closeModal('msg-actions'))
+    console.log('PASS stage14 incoming message arrow opens permitted actions')
     assert.deepEqual(await B.evaluate(()=>{
       const contact=currentChat(),messages=contact.messages,groups=state.groups;
       const today=new Date(),y=new Date(today);y.setDate(y.getDate()-1);
