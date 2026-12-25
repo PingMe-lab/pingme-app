@@ -1,7 +1,7 @@
 {
   "id": "/?source=pwa",
-  "name": "PingMe — Komunikasi Berbasis PIN Tanpa Nomor HP",
-  "short_name": "PingMe",
+  "name": "PingMe Web — Komunikasi Berbasis PIN",
+  "short_name": "PingMe Web",
   "description": "Komunikasi berbasis PIN dengan enkripsi opsional untuk obrolan pribadi dan grup.",
   "start_url": "./index.html",
   "scope": "./",
