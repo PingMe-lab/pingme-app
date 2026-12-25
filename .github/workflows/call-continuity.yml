@@ -1,0 +1,34 @@
+name: Call continuity regression
+on:
+  push:
+    branches: [fix/call-continuity-2380]
+  workflow_dispatch:
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node <<'NODE'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const html=fs.readFileSync('index.html','utf8');
+          for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) if(m[1].trim())new vm.Script(m[1]);
+          const code=html.slice(html.indexOf('    function stopRingback(c)'),html.indexOf('    function stopRing(c)'));
+          let timers=new Map(),seq=0,started=0,stopped=0;
+          const c={};
+          const ctx={resume:()=>Promise.resolve(),currentTime:0,destination:{},createGain:()=>({gain:{},connect(){},disconnect(){}}),createOscillator:()=>({frequency:{},connect(){},disconnect(){},start(){started++},stop(){stopped++}})};
+          const sandbox={call:c,unlockedTone:ctx,setTimeout:f=>{timers.set(++seq,f);return seq},clearTimeout:i=>timers.delete(i)};
+          vm.createContext(sandbox);vm.runInContext(code,sandbox);
+          sandbox.startRingback(c);assert.equal(started,1);assert.equal(timers.size,1);
+          sandbox.stopRingback(c);assert.equal(timers.size,0);assert.equal(stopped,2);
+          c.offer=true;sandbox.startRingback(c);assert.equal(started,1);
+          c.offer=false;c.answered=true;sandbox.startRingback(c);assert.equal(started,1);
+          assert.ok(html.includes('stopRingback(c);c.answered=true'));
+          assert.ok(html.includes('stopRingback(c);c.connectedAt='));
+          assert.ok(html.includes('function stopRing(c){\n      stopRingback(c);'));
+          assert.ok(html.includes('preview.play().catch'));
+          console.log('Syntax and mocked ringback lifecycle passed');
+          NODE
