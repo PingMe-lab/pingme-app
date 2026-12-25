@@ -24,7 +24,11 @@ declare
 begin
  if pingme_private.is_current() is not true then raise exception 'Inactive';end if;
  select exists(select from pingme_private.store_admins where owner_id=me) into manager;
- select active into strict enabled from pingme_private.etalase_control where singleton for share;
+ if op='etalase_toggle' and manager then
+  select active into strict enabled from pingme_private.etalase_control where singleton for update;
+ else
+  select active into strict enabled from pingme_private.etalase_control where singleton for share;
+ end if;
  if op in ('publish','edit_product','order') and not enabled then raise exception 'Etalase suspended'; end if;
  if op in ('publish','edit_product') and (data->>'terms_version') is distinct from '2026-12-25-v1' then raise exception 'Terms required'; end if;
  if op='etalase_toggle' and manager then
