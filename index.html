@@ -99,6 +99,25 @@
     #prefs-nav{position:sticky;top:0;z-index:2}
     #tab-privasi select{max-width:42vw;font-size:13px}
     </style>
+<style>
+@media (orientation: landscape) and (max-height: 600px) {
+#live-camera-modal {padding: 6px 10px;display:grid;grid-template-columns:minmax(0,1fr) 116px;grid-template-rows:auto minmax(0,1fr) auto auto;gap:4px;}
+#live-camera-modal.hidden {display:none;}
+#live-camera-modal > div:first-child {grid-column:1 / -1;}
+#live-cam-video {grid-column:1;grid-row:2 / 5;height:100% !important;min-height:0;width:100%;object-fit:contain;}
+#flip-camera {grid-column:2;grid-row:2;align-self:start;padding:8px;}
+#clip-state {grid-column:2;grid-row:3;padding:0;}
+#live-camera-modal > div:last-child {grid-column:2;grid-row:4;flex-direction:column;padding:0;}
+#live-camera-modal > div:last-child button {padding:8px;}
+#photo-review {padding:6px;}
+#photo-review form {display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,30%);grid-template-rows:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;}
+#photo-review form > div:first-child {grid-column:1 / -1;}
+#review-img {grid-column:1;grid-row:2 / 5;max-height:76dvh;width:100%;height:auto;object-fit:contain;}
+#photo-result {grid-column:2;grid-row:2;}
+#photo-review #caption {grid-column:2;grid-row:3;}
+#photo-review form > div:last-child {grid-column:2;grid-row:4;}
+}
+</style>
 </head>
 <body class="bg-slate-950 text-slate-100 flex justify-center min-h-[100dvh] overflow-hidden">
 
@@ -160,7 +179,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.4</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.5</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -686,9 +705,9 @@
   </div>
 
   <div id="photo-review" class="hidden fixed inset-0 z-[65] bg-slate-950/95 items-center justify-center p-4">
-    <form onsubmit="confirmPhoto(event)" class="w-full max-w-sm max-h-[90dvh] overflow-auto bg-slate-900 rounded-2xl p-4 space-y-3">
+    <form onsubmit="confirmPhoto(event)" class="w-full max-h-[96dvh] overflow-auto bg-slate-900 rounded-2xl p-3 space-y-2" style="max-width: min(100%,960px)">
       <div class="flex items-center gap-2"><img id="photo-person" hidden class="w-10 h-10 rounded-full object-cover"><b id="photo-to" class="block text-sm break-all"></b></div>
-      <img id="review-img" alt="Pratinjau foto" class="max-h-[50dvh] mx-auto rounded-xl object-contain">
+      <img id="review-img" alt="Pratinjau foto" class="w-full max-h-[65dvh] mx-auto rounded-xl object-contain">
       <p id="photo-result" class="text-xs text-amber-200" role="status"></p>
       <textarea id="caption" rows="2" maxlength="1000" placeholder="Tambahkan keterangan (opsional)" class="bg-slate-950 rounded-xl p-3 text-sm w-full"></textarea>
       <div class="flex gap-2"><button type="button" id="photo-cancel" onclick="discardPhoto()" class="flex-1 p-3 rounded-xl bg-slate-800">Batal</button>
@@ -708,13 +727,13 @@
   </div>
 
   <!-- KAMERA LANGSUNG -->
-  <div id="live-camera-modal" class="hidden fixed inset-0 bg-black/95 z-50 flex-col justify-between p-4">
+  <div id="live-camera-modal" class="hidden fixed inset-0 bg-black/95 z-50 flex-col justify-between p-4" style="gap:4px">
     <div class="flex items-center justify-between">
       <span class="text-xs font-extrabold text-white">📸 Kamera Langsung</span>
       <button type="button" onclick="closeLiveCameraModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">✕ Tutup</button>
     </div>
     <button id="flip-camera" type="button" onclick="flipPhoto()" class="p-3 rounded-xl bg-slate-800">🔄 Balik kamera</button>
-    <video id="live-cam-video" muted autoplay playsinline class="w-full min-h-0 flex-1 object-contain rounded-2xl bg-black"></video>
+    <video id="live-cam-video" muted autoplay playsinline class="w-full min-h-0 flex-1 object-contain rounded-2xl bg-black" style="height:0;flex:1 1 0;width:100%;object-fit:contain"></video>
     <p id="clip-state" role="status" class="text-center text-sm py-3 font-bold text-white"></p>
     <div class="flex gap-2 pb-3">
       <button id="take-photo" type="button" onclick="captureAndSendLivePhoto()" class="flex-1 bg-emerald-500 text-slate-950 font-bold text-sm py-4 rounded-2xl">📸 Foto</button>
