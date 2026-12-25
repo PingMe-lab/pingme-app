@@ -71,9 +71,11 @@ begin
    where id=(data->>'id')::uuid and status='Menunggu' and buyer<>me and (op='reject' or exists(select from pingme_private.receipts where order_id=(data->>'id')::uuid));
   if not found then raise exception 'Invalid order';end if;
  elsif op='remove' then
+  if exists(select from pingme_private.etalase_blocks where product_id=(data->>'id')::uuid) or exists(select from pingme_private.etalase_reports where product_id=(data->>'id')::uuid) then raise exception 'Product under review'; end if;
   delete from pingme_private.products where id=(data->>'id')::uuid and seller=me;
   if not found then raise exception 'Not yours';end if;
  elsif op='edit_product' then
+  if exists(select from pingme_private.etalase_blocks where product_id=(data->>'id')::uuid) then raise exception 'Product under review'; end if;
   update pingme_private.products
    set title=btrim(data->>'title'),price=btrim(data->>'price'),
        description=data->>'description',image=data->>'image',extra_images=data->'extra_images',revision=revision+1
