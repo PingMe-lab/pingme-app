@@ -6428,6 +6428,23 @@
           }).catch(()=>{});
         }
         window.addEventListener('online',wakePush);
+        // APK WebView and PWA share the same network-first release check.
+        let releaseChecked=0;
+        const checkRelease=async()=>{
+          if(document.hidden||!navigator.onLine||Date.now()-releaseChecked<60000)return;
+          releaseChecked=Date.now();
+          try{
+            const response=await fetch('/release.json?check='+releaseChecked,{cache:'no-store'});
+            if(!response.ok)return;
+            const release=await response.json();
+            const current=document.querySelector('meta[name="pingme-release"]')?.content;
+            if(current&&/^[a-f0-9]{64}$/.test(release.id)&&release.id!==current)byId('pwa-update').hidden=false;
+          }catch{}
+        };
+        document.addEventListener('visibilitychange',checkRelease);
+        window.addEventListener('online',checkRelease);
+        setInterval(checkRelease,60000);
+        void checkRelease();
         const sw=navigator.serviceWorker;
         if(sw){
           let controlled=!!sw.controller;
