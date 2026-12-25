@@ -207,7 +207,7 @@ async function main(){
       try{
         contact.messages=Array.from({length:260},(_,i)=>({text:'entry_'+i,sentAt:Date.now()+i}))
         renderedRoom=null;renderMessages()
-        const count=()=>byId('chat-messages').querySelectorAll('[onclick^="selectMsgAction"]').length
+        const count=()=>byId('chat-messages').querySelectorAll('button[aria-label="Tindakan pesan"]').length
         if(count()!==100)throw Error('first page')
         olderMessages();olderMessages()
         if(count()!==260||!byId('chat-messages').textContent.includes('entry_0'))throw Error('older messages')
