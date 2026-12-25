@@ -4944,6 +4944,13 @@
             c.disconnect = setTimeout(() => finishCall(c,'Koneksi terputus.',true),10000);
           } else if (pc.connectionState === 'failed') finishCall(c,'Sambungan gagal. Coba lagi melalui Wi-Fi atau data seluler lain.',true);
         };
+        const backlog=[];
+        pc.onicecandidate=({candidate})=>{
+          if (candidate && call===c) {
+            if (c.sent) void signal(c,'ice',candidate.toJSON());
+            else backlog.push(candidate.toJSON());
+          }
+        };
         if (c.offer) await applyRemote(c,c.offer);
         await pc.setLocalDescription(c.offer ? await pc.createAnswer() : await pc.createOffer());
         // Include early local candidates in the SDP, then trickle later candidates.
@@ -4958,13 +4965,6 @@
           $call('call-status-text').textContent = c.offer ? 'Menghubungkan suara…' : 'Memanggil…';
         }
         const description=pc.localDescription;
-        const backlog=[];
-        pc.onicecandidate=({candidate})=>{
-          if (candidate && call===c) {
-            if (c.sent) void signal(c,'ice',candidate.toJSON());
-            else backlog.push(candidate.toJSON());
-          }
-        };
         if (!await signal(c,c.offer ? 'answer' : 'offer',description)) throw Error();
         c.sent=true;
         accelerateSignals(c);
