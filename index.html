@@ -160,7 +160,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.3</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.4</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -172,7 +172,7 @@
           <button type="button" onclick="openNewGroupModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs px-3 py-2 rounded-xl border border-slate-700 shrink-0 cursor-pointer">+ Grup</button>
         </div>
 
-        <button type="button" hidden id="pwa-update" class="mx-3 mt-2 p-3 text-xs font-bold text-emerald-200 bg-emerald-950 rounded-xl" onclick="location.reload()">Pembaruan siap · Ketuk untuk memuat ulang</button>
+        <div hidden id="pwa-update" class="mx-3 mt-2 p-3 text-xs text-emerald-200 bg-emerald-950 rounded-xl space-y-2"><div class="font-bold">Pembaruan PingMe tersedia</div><div id="update-version"></div><div id="update-notes" class="space-y-1"></div><button type="button" class="w-full p-3 rounded-xl bg-emerald-600 text-white font-bold" onclick="location.reload()">Perbarui Sekarang</button></div>
         <div id="push-prompt" hidden class="mx-3 mt-2 flex items-center gap-2 rounded-xl bg-slate-800 text-xs">
           <button id="push-entry" hidden type="button" onclick="requestNotifPerm()" class="flex-1 min-w-0 p-3 text-left text-emerald-200 font-semibold"></button>
           <button id="push-later" type="button" onclick="dismissPush()" class="text-slate-300 px-3 py-3">Nanti</button>
@@ -704,7 +704,7 @@
         <button type="button" onclick="closeModal('image-viewer-modal')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white font-bold text-xs cursor-pointer">✕ Tutup</button>
       </div>
     </div>
-    <div id="lightbox-stage" style="flex:1;min-height:0;overflow:auto;touch-action:pan-x pan-y;display:block;text-align:center"><img id="lightbox-img" src="" alt="Foto" style="width:100%;height:100%;object-fit:contain;max-width:none;max-height:none" /></div><div class="flex justify-center gap-3"><button type="button" onclick="zoomPhoto(-0.5)" class="p-3">−</button><button type="button" onclick="zoomPhoto(0,true)" class="p-3">100%</button><button type="button" onclick="zoomPhoto(0.5)" class="p-3">+</button></div>
+    <div id="lightbox-stage" style="flex:1;min-height:0;overflow:auto;touch-action:pan-x pan-y;display:block;text-align:center"><img id="lightbox-img" src="" alt="Foto" style="width:100%;height:100%;object-fit:contain;max-width:none;max-height:none" /></div><div class="flex justify-center gap-3"><button type="button" onclick="zoomPhoto(-0.5)" class="p-3">−</button><button type="button" id="photo-zoom-label" onclick="zoomPhoto(0,true)" class="p-3">100%</button><button type="button" onclick="zoomPhoto(0.5)" class="p-3">+</button></div>
   </div>
 
   <!-- KAMERA LANGSUNG -->
@@ -4261,6 +4261,7 @@
       photoZoom=reset?1:Math.max(1,Math.min(4,photoZoom+delta));
       const img=byId('lightbox-img');
       img.style.width=(photoZoom*100)+'%';img.style.height=(photoZoom*100)+'%';
+      byId('photo-zoom-label').textContent=Math.round(photoZoom*100)+'%';
       if(reset){byId('lightbox-stage').scrollTop=0;byId('lightbox-stage').scrollLeft=0;}
     }
     let photoPinch=null;
@@ -4311,7 +4312,7 @@
       openModal('live-camera-modal');
       try {
         const stream=await navigator.mediaDevices.getUserMedia({
-          video:{facingMode:{ideal:side},...(video?{width:{ideal:960},height:{ideal:540},frameRate:{ideal:24,max:30}}:{})},
+          video:{facingMode:{ideal:side},...(video?{width:{ideal:960},height:{ideal:540},frameRate:{ideal:24,max:30}}:{width:{ideal:1920},height:{ideal:1080}})},
           audio:video?{echoCancellation:true,noiseSuppression:true}:false
         });
         if(generation!==photoGeneration){stream.getTracks().forEach(t=>t.stop());return;}
@@ -4405,7 +4406,7 @@
       c.toBlob(blob=>{
         if (!blob || state.activeChatId!==target) return showToast('Foto belum dikirim. Coba kembali.');
         previewPhoto(new File([blob],'kamera.jpg',{type:'image/jpeg'}),'📸 Foto Kamera',route);
-      },'image/jpeg',0.85);
+      },'image/jpeg',0.92);
     }
 
     async function toggleVoiceNote(){
@@ -6412,7 +6413,16 @@
             if(!response.ok)return;
             const release=await response.json();
             const current=document.querySelector('meta[name="pingme-release"]')?.content;
-            if(current&&/^[a-f0-9]{64}$/.test(release.id)&&release.id!==current)byId('pwa-update').hidden=false;
+            if(current&&/^[a-f0-9]{64}$/.test(release.id)&&release.id!==current){
+              const version=typeof release.version==='string'&&/^\d+\.\d+\.\d+$/.test(release.version)?release.version:'';
+              byId('update-version').textContent=version?(document.querySelector('[class*="tracking-wider"][class*="uppercase"]')?.textContent.match(/v[\d.]+/i)?.[0]||'Versi saat ini')+' → V'+version:'Versi baru tersedia';
+              const notes=byId('update-notes');notes.replaceChildren();
+              for(const note of (Array.isArray(release.notes)?release.notes:[]).slice(0,10)){
+                if(typeof note!=='string')continue;
+                const line=document.createElement('div');line.textContent='• '+note.slice(0,250);notes.append(line);
+              }
+              byId('pwa-update').hidden=false;
+            }
           }catch{}
         };
         document.addEventListener('visibilitychange',checkRelease);
