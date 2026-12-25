@@ -160,7 +160,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.2</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.3</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -704,7 +704,7 @@
         <button type="button" onclick="closeModal('image-viewer-modal')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white font-bold text-xs cursor-pointer">✕ Tutup</button>
       </div>
     </div>
-    <img id="lightbox-img" src="" class="max-h-[82vh] max-w-full mx-auto my-auto rounded-xl object-contain" />
+    <div id="lightbox-stage" style="flex:1;min-height:0;overflow:auto;touch-action:pan-x pan-y;display:block;text-align:center"><img id="lightbox-img" src="" alt="Foto" style="width:100%;height:100%;object-fit:contain;max-width:none;max-height:none" /></div><div class="flex justify-center gap-3"><button type="button" onclick="zoomPhoto(-0.5)" class="p-3">−</button><button type="button" onclick="zoomPhoto(0,true)" class="p-3">100%</button><button type="button" onclick="zoomPhoto(0.5)" class="p-3">+</button></div>
   </div>
 
   <!-- KAMERA LANGSUNG -->
@@ -4256,7 +4256,29 @@
       sendTextMessage();
     }
 
+    let photoZoom=1;
+    function zoomPhoto(delta,reset=false){
+      photoZoom=reset?1:Math.max(1,Math.min(4,photoZoom+delta));
+      const img=byId('lightbox-img');
+      img.style.width=(photoZoom*100)+'%';img.style.height=(photoZoom*100)+'%';
+      if(reset){byId('lightbox-stage').scrollTop=0;byId('lightbox-stage').scrollLeft=0;}
+    }
+    let photoPinch=null;
+    function photoDistance(touches){
+      return Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY);
+    }
+    const photoStage=document.getElementById('lightbox-stage');
+    photoStage.addEventListener('touchstart',e=>{
+      if(e.touches.length===2){const distance=photoDistance(e.touches);if(distance>0){photoPinch={distance,zoom:photoZoom};e.preventDefault();}}
+    },{passive:false});
+    photoStage.addEventListener('touchmove',e=>{
+      if(photoPinch&&e.touches.length===2){e.preventDefault();zoomPhoto(photoPinch.zoom*photoDistance(e.touches)/photoPinch.distance-photoZoom);}
+    },{passive:false});
+    for(const event of ['touchend','touchcancel'])photoStage.addEventListener(event,()=>{photoPinch=null;});
+    photoStage.addEventListener('dblclick',()=>zoomPhoto(photoZoom===1?1:0,photoZoom!==1));
     function openImageLightbox(src) {
+      photoPinch=null;
+      zoomPhoto(0,true);
       document.getElementById('lightbox-img').src = src;
       document.getElementById('lightbox-download-btn').href = src;
       openModal('image-viewer-modal');
