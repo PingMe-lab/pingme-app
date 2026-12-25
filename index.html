@@ -172,7 +172,7 @@
           <button type="button" onclick="openNewGroupModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs px-3 py-2 rounded-xl border border-slate-700 shrink-0 cursor-pointer">+ Grup</button>
         </div>
 
-        <button type="button" hidden id="pwa-update" class="mx-3 mt-2 p-3 text-xs font-bold text-emerald-200 bg-emerald-950 rounded-xl" onclick="location.reload()">Pembaruan siap · Ketuk untuk memuat ulang</button>
+        <button type="button" hidden id="pwa-update" class="mx-3 mt-2 p-3 text-xs font-bold text-emerald-200 bg-emerald-950 rounded-xl" onclick="applyAppUpdate()">Pembaruan siap · Ketuk untuk memuat ulang</button>
         <div id="push-prompt" hidden class="mx-3 mt-2 flex items-center gap-2 rounded-xl bg-slate-800 text-xs">
           <button id="push-entry" hidden type="button" onclick="requestNotifPerm()" class="flex-1 min-w-0 p-3 text-left text-emerald-200 font-semibold"></button>
           <button id="push-later" type="button" onclick="dismissPush()" class="text-slate-300 px-3 py-3">Nanti</button>
@@ -1782,6 +1782,17 @@
       historyWrite=write;
       write.then(()=>{if(historyWrite===write)historyWrite=null;});
       return write;
+    }
+    async function applyAppUpdate(){
+      const button=byId('pwa-update');
+      if(button.disabled)return;
+      if(!account||call||sendingQueue||polling){showToast('Tunggu aktivitas selesai sebelum memperbarui.');return;}
+      button.disabled=true;
+      try{
+        if(!await saveState()||storageProblem){showToast('Data belum tersimpan. Pembaruan ditunda.');return;}
+        if(call||sendingQueue||polling){showToast('Tunggu aktivitas selesai sebelum memperbarui.');return;}
+        location.reload();
+      }finally{button.disabled=false;}
     }
     function showToast(msg) {
       const t = document.getElementById('toast-box');
