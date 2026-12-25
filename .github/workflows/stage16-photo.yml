@@ -13,7 +13,7 @@ jobs:
           const s=fs.readFileSync('index.html','utf8');
           const events={}; const nodes={'lightbox-img':{style:{}},'lightbox-stage':{scrollTop:50,scrollLeft:50,addEventListener:(name,fn)=>events[name]=fn}};
           const code=s.slice(s.indexOf('    let photoZoom=1;'),s.indexOf('    function openImageLightbox(src)'));
-          const c=vm.createContext({byId:id=>nodes[id]});
+          const c=vm.createContext({byId:id=>nodes[id],document:{getElementById:id=>nodes[id]}});
           vm.runInContext(code,c);
           vm.runInContext('zoomPhoto(0.5)',c);
           assert.equal(nodes['lightbox-img'].style.width,'150%');
