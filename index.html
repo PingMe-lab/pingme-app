@@ -180,7 +180,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.9</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.10</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -710,6 +710,7 @@
       <div class="flex items-center gap-2"><img id="photo-person" hidden class="w-10 h-10 rounded-full object-cover"><b id="photo-to" class="block text-sm break-all"></b></div>
       <img id="review-img" alt="Pratinjau foto" class="w-full max-h-[65dvh] mx-auto rounded-xl object-contain">
       <div id="photo-batch" hidden class="flex flex-wrap gap-2"></div>
+      <button type="button" id="photo-add" onclick="chooseAttachment('image')" class="w-full p-2 rounded-xl bg-slate-800 text-sm">＋ Tambah Foto</button>
       <p id="photo-result" class="text-xs text-amber-200" role="status"></p>
       <textarea id="caption" rows="2" maxlength="1000" placeholder="Tambahkan keterangan (opsional)" class="bg-slate-950 rounded-xl p-3 text-sm w-full"></textarea>
       <div class="flex gap-2"><button type="button" id="photo-cancel" onclick="discardPhoto()" class="flex-1 p-3 rounded-xl bg-slate-800">Batal</button>
@@ -3428,6 +3429,7 @@
       const original=byId('chat-input').value;
       photoDraft={route,file,title,src,target:currentChat(),original,carry:original.length<=1000};
       byId('photo-cancel').disabled=false;
+      byId('photo-add').disabled=false;
       byId('caption').readOnly=false;
       byId('caption').value=photoDraft.carry?original:'';
       byId('photo-result').textContent=photoDraft.carry?'':'Teks lebih dari 1.000 karakter tetap di kolom chat. Isi keterangan singkat di sini.';
@@ -3442,12 +3444,17 @@
       img.onerror=()=>{if(photoDraft?.src===src){discardPhoto();fileNote('Foto tidak terbaca. Pilih foto lain.');}};
       img.src=src;openModal('photo-review');
     }
-    function previewPhotoBatch(files,route){
+    function previewPhotoBatch(files,route,append=false){
       if(files.length>10||files.some(f=>!f.type.startsWith('image/')||!f.size||f.size>25*1024*1024))return fileNote('Pilih maksimal 10 foto, masing-masing maksimal 25 MB.');
-      previewPhoto(files[0],undefined,route);
-      if(!photoDraft||photoDraft.file!==files[0])return;
+      if(append){
+        if(!photoDraft||photoDraft.busy||photoDraft.batchTotal||!sameDestination(photoDraft.route)||photoDraft.route.id!==route.id)return;
+        if(1+(photoDraft.extra?.length||0)+files.length>10){byId('photo-result').textContent='Maksimal 10 foto.';return;}
+      }else{
+        previewPhoto(files[0],undefined,route);
+        if(!photoDraft||photoDraft.file!==files[0])return;
+      }
       const d=photoDraft;
-      d.extra=files.slice(1).map(file=>({file,src:URL.createObjectURL(file)}));
+      d.extra=[...(append?d.extra||[]:[]),...files.slice(append?0:1).map(file=>({file,src:URL.createObjectURL(file)}))];
       const strip=byId('photo-batch');
       const render=()=>{
         strip.replaceChildren();strip.hidden=!d.extra.length;
@@ -3473,7 +3480,7 @@
       if(navigator.onLine===false){note.textContent='Belum ada internet. Tekan Kirim setelah tersambung.';return;}
       const caption=field.value.trim();
       byId('photo-cancel').disabled=true;
-      d.busy=true;btn.disabled=true;field.readOnly=true;btn.textContent='Mengirim…';
+      d.busy=true;byId('photo-add').disabled=true;btn.disabled=true;field.readOnly=true;btn.textContent='Mengirim…';
       note.textContent='Foto dan keterangan sedang dikirim…';
       field.blur();
       try{
@@ -3511,6 +3518,7 @@
       if(!sameDestination(route)){e.target.value='';return fileNote('Chat berubah. Berkas tidak dikirim.');}
       const files=Array.from(e.target.files||[]),file=files[0];
       e.target.value='';
+      if(type==='image'&&files.length&&photoDraft)return previewPhotoBatch(files,route,true);
       if(type==='image'&&files.length>1)return previewPhotoBatch(files,route);
       if(file&&type==='file'&&/^image\/(jpeg|png|webp|gif|avif)$/i.test(file.type))type='image';
       if(file&&(type==='image'||file.type.startsWith('image/')))return previewPhoto(file,undefined,route);
