@@ -1,0 +1,19 @@
+name: Call fix Chrome regression
+on:
+  push:
+    branches: [fix/call-continuity-2380]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false playwright-core@1.51.1
+      - run: npx playwright-core install --with-deps chrome
+      - run: node tests/call-browser.cjs
