@@ -160,7 +160,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.1</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.2</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -6380,6 +6380,23 @@
           }).catch(()=>{});
         }
         window.addEventListener('online',wakePush);
+        // APK WebView and PWA share the same network-first release check.
+        let releaseChecked=0;
+        const checkRelease=async()=>{
+          if(document.hidden||!navigator.onLine||Date.now()-releaseChecked<3000)return;
+          releaseChecked=Date.now();
+          try{
+            const response=await fetch('/release.json?check='+releaseChecked,{cache:'no-store'});
+            if(!response.ok)return;
+            const release=await response.json();
+            const current=document.querySelector('meta[name="pingme-release"]')?.content;
+            if(current&&/^[a-f0-9]{64}$/.test(release.id)&&release.id!==current)byId('pwa-update').hidden=false;
+          }catch{}
+        };
+        document.addEventListener('visibilitychange',checkRelease);
+        for(const event of ['online','focus','pageshow'])window.addEventListener(event,checkRelease);
+        setInterval(checkRelease,60000);
+        void checkRelease();
         const sw=navigator.serviceWorker;
         if(sw){
           let controlled=!!sw.controller;
