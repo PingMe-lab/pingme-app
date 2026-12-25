@@ -3829,8 +3829,12 @@
     }
     const pretty=(op,data)=>rpcValue('pingme_pretty',op,data);
     async function refreshPin(contact){
-      const p=await resolveContact(contact?.pin||state.myPin);
+      const owner=account?.uid, pin=contact?.pin||state.myPin;
+      if(!owner)return;
+      const p=await resolveContact(pin);
+      if(account?.uid!==owner||p.pin!==pin)return;
       if(contact){
+        if(!state.contacts.includes(contact)||contact.pin!==pin)return;
         if(contact.contactPin===p.contact_pin)return;
         contact.contactPin=p.contact_pin;saveState();renderChatList();
         if(currentChat()===contact)byId('room-subtitle').textContent='PIN: '+labelPin(contact);
@@ -6427,9 +6431,20 @@
         }
         setInterval(checkDevice,10000);
         document.addEventListener('visibilitychange',()=>{if(!document.hidden) checkDevice();});
-        for (const c of state.contacts) if (!c.contactPin && verifiedPin.test(c.pin)) {
-          resolveContact(c.pin).then(data=>{c.contactPin=data.contact_pin;saveState();renderChatList();}).catch(()=>{});
+        let pinSyncRunning=false;
+        async function syncContactNumbers(){
+          if(pinSyncRunning||!account||document.hidden||!navigator.onLine)return;
+          pinSyncRunning=true;
+          const owner=account.uid;
+          try{
+            for(const c of [...state.contacts]){
+              if(account?.uid!==owner)break;
+              if(verifiedPin.test(c.pin))await refreshPin(c).catch(()=>{});
+            }
+          }finally{pinSyncRunning=false;}
         }
+        void syncContactNumbers();
+        document.addEventListener('visibilitychange',()=>{if(!document.hidden)void syncContactNumbers();});
       }
       const scanned=sessionStorage.getItem('pingme_scanned_contact');
       if (account && scanned && (sixPin.test(scanned) || verifiedPin.test(scanned))) {
