@@ -4304,7 +4304,7 @@
     function photoDistance(touches){
       return Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY);
     }
-    const photoStage=byId('lightbox-stage');
+    const photoStage=document.getElementById('lightbox-stage');
     photoStage.addEventListener('touchstart',e=>{
       if(e.touches.length===2){const distance=photoDistance(e.touches);if(distance>0){photoPinch={distance,zoom:photoZoom};e.preventDefault();}}
     },{passive:false});
