@@ -3,7 +3,8 @@
 const { chromium } = require('playwright-core')
 const fs = require('node:fs')
 const assert = require('node:assert/strict')
-const html = fs.readFileSync('index.html','utf8')
+const releaseId='a'.repeat(64)
+const html = fs.readFileSync('index.html','utf8').replace('<head>','<head><meta name="pingme-release" content="'+releaseId+'">')
 const bundle22=require('../build.cjs')()
 const messages = [], errors = []
 const alice = 'PM-111111111111', bob = 'PM-222222222222'
@@ -13,6 +14,7 @@ async function device(browser,pin) {
     const req = route.request()
     const u = new URL(req.url())
     if (u.href === 'https://pingme.test/') return route.fulfill({contentType:'text/html',body:html})
+    if(u.pathname==='/release.json')return route.fulfill({json:{id:pin===alice?'b'.repeat(64):releaseId}})
     if(u.pathname==='/pingme.mp3')return route.fulfill({contentType:'audio/mpeg',body:fs.readFileSync('android/res/raw/pingme.mp3')})
     if(u.pathname==='/secure.js')return route.fulfill({contentType:'text/javascript',body:bundle22})
     if(u.pathname.endsWith('/jsQR.js')) return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('node_modules/jsqr/dist/jsQR.js')})
@@ -86,6 +88,9 @@ async function main(){
   ]})
   try {
     const A=await device(browser,alice),B=await device(browser,bob)
+    await A.locator('#pwa-update').waitFor({state:'visible'})
+    assert(await B.locator('#pwa-update').isHidden())
+    console.log('PASS release fingerprint detects newer build without forced reload')
     await A.evaluate(()=>sessionStorage.setItem('test-auth-offline','1'))
     await A.reload()
     await A.getByText('Koneksi sementara terganggu.',{exact:false}).waitFor()
