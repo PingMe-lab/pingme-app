@@ -3455,7 +3455,7 @@
           const tile=document.createElement('div'),img=document.createElement('img'),remove=document.createElement('button');
           img.src=item.src;img.alt=item.file.name;img.className='w-16 h-16 object-contain';
           remove.type='button';remove.textContent='Hapus';remove.className='text-xs p-2';
-          remove.onclick=()=>{if(d.busy)return;URL.revokeObjectURL(item.src);d.extra=d.extra.filter(x=>x!==item);render();};
+          remove.onclick=()=>{if(d.busy||d.sentCount)return;URL.revokeObjectURL(item.src);d.extra=d.extra.filter(x=>x!==item);render();};
           tile.append(img,remove);strip.append(tile);
         }
         byId('photo-to').textContent=recipientLabel(route)+' · '+route.name+' · '+(1+d.extra.length)+' foto';
@@ -3466,7 +3466,7 @@
       e.preventDefault();
       const d=photoDraft,btn=byId('confirm-photo'),field=byId('caption'),note=byId('photo-result');
       if(!d||d.busy||btn.disabled)return;
-      if(d.extra?.length){note.textContent='Pratinjau beberapa foto tersedia di versi uji. Pengiriman batch belum aktif.';return;}
+      
       if(d.target!==currentChat()||!mayPost(d.target)){
         note.textContent='Tujuan atau izin berubah. Batal lalu buka ulang obrolan.';return;
       }
@@ -3477,13 +3477,28 @@
       note.textContent='Foto dan keterangan sedang dikirim…';
       field.blur();
       try{
-        const ok=await sendAttachment(d.file,'image',caption?'📷 '+caption:d.title,d);
+        const total=d.batchTotal??(1+(d.extra?.length||0));
+        d.batchTotal=total;d.sentCount??=0;
+        let ok=false;
+        while(d===photoDraft){
+          note.textContent='Mengirim foto '+(d.sentCount+1)+' dari '+total+'…';
+          ok=await sendAttachment(d.file,'image',d.sentCount===0&&caption?'📷 '+caption:d.title,d);
+          if(!ok||d!==photoDraft)break;
+          d.sentCount++;
+          if(!d.extra?.length)break;
+          URL.revokeObjectURL(d.src);
+          const next=d.extra.shift();
+          d.file=next.file;d.src=next.src;delete d.key;delete d.uploaded;delete d.error;
+          byId('review-img').onload=null;byId('review-img').onerror=null;byId('review-img').src=d.src;
+          byId('photo-batch').replaceChildren();
+          for(const item of d.extra){const img=document.createElement('img');img.src=item.src;img.alt=item.file.name;img.className='w-16 h-16 object-contain';byId('photo-batch').append(img);}
+        }
         if(d!==photoDraft)return;
         if(ok){
           const input=byId('chat-input');
           if(d.carry&&currentChat()===d.target&&input.value===d.original){input.value='';roomDrafts.delete(state.activeChatId);}
           discardPhoto();
-        }else note.textContent=d.error||'Foto belum terkirim. Periksa ukuran, izin, dan koneksi.';
+        }else note.textContent=(d.sentCount||0)+' dari '+(d.batchTotal||1)+' foto terkirim. '+(d.error||'Tekan Coba lagi untuk melanjutkan foto yang belum terkirim.');
       }catch{if(d===photoDraft)note.textContent='Foto belum terkirim. Periksa koneksi dan coba lagi.';}
       finally{
         d.busy=false;
