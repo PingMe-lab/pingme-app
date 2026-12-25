@@ -136,7 +136,7 @@
         <div id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 font-black flex items-center justify-center text-sm shadow overflow-hidden shrink-0">PM</div>
         <div class="min-w-0">
           <div class="flex items-center space-x-1.5">
-            <h1 id="header-name" class="font-extrabold text-sm text-white truncate">CEO Fresh</h1>
+            <h1 id="header-name" class="font-extrabold text-sm text-white truncate">PingMe</h1>
             <span id="cloud-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">MEMERIKSA</span>
           </div>
           <div class="flex items-center space-x-1.5 mt-0.5">
@@ -160,7 +160,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.0</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.1-UJI</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -204,6 +204,16 @@
           <span id="my-ad-slots" class="font-extrabold text-emerald-400">Masuk untuk melihat</span>
         </div>
         <button type="button" id="pretty-open" onclick="openPretty()" class="w-full text-left p-3 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-sm font-bold text-indigo-200">💎 PIN cantik · Cek kuota gratis</button>
+        <details id="etalase-safety" class="rounded-xl bg-slate-900 border border-amber-500/40 p-3 text-xs text-slate-300 space-y-2">
+          <summary class="font-bold text-amber-300 cursor-pointer py-1">Panduan transaksi aman &amp; tanggung jawab PingMe</summary>
+          <p>PingMe hanya menyediakan ruang iklan untuk membantu Anda menemukan produk dan terhubung langsung dengan penjual atau produsen. PingMe bukan penjual, perantara pembayaran, maupun penjamin transaksi jual beli produk.</p>
+          <p>Utamakan transaksi langsung (offline) di tempat yang aman. Periksa identitas penjual, keaslian, kondisi, jumlah dan harga barang sebelum membayar. Transaksi langsung tidak menjamin keaslian barang.</p>
+          <p>Hindari transfer uang muka kepada pihak yang belum dipercaya. Jangan bagikan sandi, OTP, PIN rahasia atau kode pemulihan. Simpan bukti komunikasi dan transaksi.</p>
+          <p>Pengiklan wajib memberikan informasi yang benar, jelas dan jujur serta memastikan barang yang ditawarkan sah untuk diperdagangkan. Dilarang memasang iklan palsu, menyesatkan, melanggar hak pihak lain atau menawarkan barang ilegal.</p>
+          <p>Kesepakatan jual beli, pembayaran barang, penyerahan, garansi dan penyelesaian sengketa produk merupakan hubungan antara pembeli dan penjual. PingMe tidak memberikan jaminan keaslian barang atau keberhasilan transaksi. Kerugian akibat tindakan penjual atau pembeli menjadi tanggung jawab pihak yang secara hukum bertanggung jawab. Ketentuan ini tidak menghapus tanggung jawab PingMe atas tindakan, kelalaian atau pelanggaran kewajibannya sendiri, maupun hak konsumen berdasarkan hukum yang berlaku.</p>
+          <p>Jika menemukan iklan mencurigakan, hubungi Admin PingMe melalui menu Bantuan. Ketentuan ini khusus jual beli produk antar pengguna, bukan pembayaran layanan resmi PingMe.</p>
+        </details>
+        <p class="text-xs text-amber-200">Utamakan transaksi langsung. Periksa barang sebelum membayar.</p>
         <div id="etalase-list" class="space-y-3 pb-4"></div>
       </section>
 
@@ -688,7 +698,7 @@
   <div id="photo-review" class="hidden fixed inset-0 z-[65] bg-slate-950/95 items-center justify-center p-4">
     <form onsubmit="confirmPhoto(event)" class="w-full max-w-sm max-h-[90dvh] overflow-auto bg-slate-900 rounded-2xl p-4 space-y-3">
       <div class="flex items-center gap-2"><img id="photo-person" hidden class="w-10 h-10 rounded-full object-cover"><b id="photo-to" class="block text-sm break-all"></b></div>
-      <img id="review-img" alt="Pratinjau foto" class="max-h-[50dvh] mx-auto rounded-xl object-contain">
+      <img id="review-img" alt="Pratinjau foto" class="w-full max-h-[65dvh] mx-auto rounded-xl object-contain">
       <p id="photo-result" class="text-xs text-amber-200" role="status"></p>
       <textarea id="caption" rows="2" maxlength="1000" placeholder="Tambahkan keterangan (opsional)" class="bg-slate-950 rounded-xl p-3 text-sm w-full"></textarea>
       <div class="flex gap-2"><button type="button" id="photo-cancel" onclick="discardPhoto()" class="flex-1 p-3 rounded-xl bg-slate-800">Batal</button>
@@ -704,7 +714,7 @@
         <button type="button" onclick="closeModal('image-viewer-modal')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white font-bold text-xs cursor-pointer">✕ Tutup</button>
       </div>
     </div>
-    <img id="lightbox-img" src="" class="max-h-[82vh] max-w-full mx-auto my-auto rounded-xl object-contain" />
+    <div id="lightbox-stage" style="flex:1;min-height:0;overflow:auto;touch-action:pan-x pan-y;display:block;text-align:center"><img id="lightbox-img" src="" alt="Foto" style="width:100%;height:100%;object-fit:contain;max-width:none;max-height:none" /></div><div class="flex justify-center gap-3"><button type="button" onclick="zoomPhoto(-0.5)" class="p-3">−</button><button type="button" onclick="zoomPhoto(0,true)" class="p-3">100%</button><button type="button" onclick="zoomPhoto(0.5)" class="p-3">+</button></div>
   </div>
 
   <!-- KAMERA LANGSUNG -->
@@ -800,6 +810,7 @@
         <input multiple id="prod-img" onchange="prepareProductPhoto()" type="file" accept="image/*" class="text-xs text-slate-300" />
         <div hidden id="prod-preview" class="flex gap-2 flex-wrap"></div>
         <button hidden id="prod-clear" type="button" onclick="prepareProductPhoto(true)" class="text-rose-300 text-xs py-2">Hapus semua foto</button>
+        <label class="flex items-start gap-2 text-xs text-slate-200 p-3 rounded-xl border border-amber-500/40"><input id="prod-terms" type="checkbox" required class="mt-1 shrink-0"><span>Saya menyatakan informasi iklan benar, barang sah untuk diperdagangkan, tidak palsu atau menyesatkan, dan saya bertanggung jawab atas transaksi saya. Saya memahami ketentuan Etalase PingMe.</span></label>
         <p id="prod-feedback" role="status" class="text-xs text-amber-200"></p>
         <button id="prod-send" type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">📢 Tayangkan di Etalase</button>
       </form>
@@ -1288,7 +1299,7 @@
           f.requestSubmit(f.querySelector('[value=signin]'));
         };
       }
-      const edit=actionButton(status.parentElement,'Ganti email atau masuk manual',()=>{clearTimeout(timer);credentials.password='';reset();edit.remove()});
+      const edit=actionButton(status.parentElement,'Perbaiki email pendaftaran',()=>{clearTimeout(timer);credentials.password='';reset();edit.remove();if(localStorage.getItem(bindingKey)||localStorage.getItem('pingme_verified_mode'))return;if(localStorage.getItem('pingme_pending_email')!==credentials.email)return;localStorage.removeItem('pingme_pending_email');localStorage.removeItem(proofKey);f.elements.password.value='';entryMode(true);status.textContent='Perbaiki alamat email, isi sandi, lalu kirim konfirmasi baru. Tautan pendaftaran lama tidak digunakan.';f.elements.email.focus()});
       const resume=go.onclick;
       go.onclick=()=>{edit.remove();resume()};
       if(nativeEntry()){
@@ -3297,8 +3308,8 @@
         return `${divider}
         <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
           ${groupAvatar(m,idx)}
-          <div onclick="selectMsgAction(${idx})" class="max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
-            ${m.text!=='[Pesan dihapus]'&&!m.unreadable&&!m.numberOrder&&!m.adOrder?`<div class="flex justify-end"><button type="button" aria-label="Tindakan pesan" title="Tindakan pesan" class="inline-flex items-center justify-center rounded-md opacity-80 hover:opacity-100 focus-visible:outline focus-visible:outline-2" style="min-width:44px;min-height:44px;margin-top:-6px;margin-right:-8px" onclick="event.stopPropagation();selectMsgAction(${idx})"><span aria-hidden="true">⌄</span></button></div>`:''}
+          <div class="max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
+            ${m.text!=='[Pesan dihapus]'?`<div class="flex justify-end"><button type="button" aria-label="Tindakan pesan" title="Tindakan pesan" class="inline-flex items-center justify-center rounded-md opacity-80 hover:opacity-100 focus-visible:outline focus-visible:outline-2" style="min-width:44px;min-height:44px;margin-top:-6px;margin-right:-8px" onclick="event.stopPropagation();selectMsgAction(${idx})"><span aria-hidden="true">⌄</span></button></div>`:''}
             ${productCard(m.product)}
             ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${escapeText(m.replyText)}</div>` : ''}
             ${!m.mine && state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${escapeText(m.author?nameOf(item,m.author):m.sender || 'Anggota')}</div>` : ''}
@@ -3987,6 +3998,7 @@
       if(!account)return showAccountLogin();
       const v=await loadStore();if(!v)return;
       if(v.admin)return openAdminServerModal();
+      if(v.etalase_enabled===false)return showToast('Etalase dinonaktifkan. Jangan melakukan pembayaran sewa baru. Hubungi Admin untuk pesanan sebelumnya.');
       const box=byId('ad-rent-content');box.replaceChildren();
       shopText(box,'1 slot gratis · Tambahan Rp50.000 / 30 hari','text-amber-300 font-bold');
       if(v.orders.some(o=>o.status==='Menunggu'))shopText(box,'Pesanan sedang menunggu. Cek status di bawah.');
@@ -4020,11 +4032,11 @@
         const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
         const side=Math.min(img.width,img.height);
         if(!side)throw Error();
-        for(const edge of [420,320,240,180]){
+        for(const edge of [640,560,480,420,320,240,180]){
           canvas.width=canvas.height=edge;
           ctx.fillStyle='white';ctx.fillRect(0,0,edge,edge);
           ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,edge,edge);
-          const data=canvas.toDataURL('image/jpeg',0.78);
+          const data=canvas.toDataURL('image/jpeg',0.88);
           if(data.startsWith('data:image/jpeg;base64,')&&data.length<=64000)return data;
         }
         throw Error();
@@ -4033,6 +4045,8 @@
     let productImages=[],editingProduct=null;
     function productEditor(p=null){
       if(!account)return showAccountLogin();
+      if(shopView?.etalase_enabled===false)return showToast('Etalase sedang dinonaktifkan.');
+      if(p?.moderated)return showToast('Iklan dinonaktifkan admin. Hubungi Admin PingMe.');
       if(p&&(!p.mine||!p.id||!Number.isInteger(p.revision)))return showToast('Muat ulang Etalase terlebih dahulu.');
       if(byId('prod-send').disabled)return showToast('Tunggu sampai proses sebelumnya selesai.');
       editingProduct=p?{id:p.id,revision:p.revision}:null;
@@ -4040,6 +4054,7 @@
       byId('prod-send').textContent=p?'Simpan perubahan':'📢 Tayangkan di Etalase';
       for(const [id,key] of [['title','title'],['price','price'],['desc','description']])byId('prod-'+id).value=p?.[key]||'';
       byId('prod-img').value='';
+      byId('prod-terms').checked=false;
       productImages=p?.image?[p.image,...(p.extra_images||[])]:[];
       renderDraftImages();
       openModal('new-product-modal');
@@ -4100,7 +4115,8 @@
       if(!account){closeModal('new-product-modal');return showAccountLogin();}
       const form=e.currentTarget,btn=byId('prod-send'),status=byId('prod-feedback'),pick=byId('prod-img');
       if(btn.disabled)return;
-      const payload={title:byId('prod-title').value.trim(),price:byId('prod-price').value.trim(),description:byId('prod-desc').value.trim(),image:productImages[0]||'',extra_images:productImages.slice(1)};
+      if(!byId('prod-terms').checked){status.textContent='Setujui ketentuan pengiklan sebelum menyimpan.';return;}
+      const payload={terms_version:'2026-12-25-v1',title:byId('prod-title').value.trim(),price:byId('prod-price').value.trim(),description:byId('prod-desc').value.trim(),image:productImages[0]||'',extra_images:productImages.slice(1)};
       if(!payload.title||!payload.price){status.textContent='Isi nama produk dan harga.';return;}
       if(pick.files.length&&!payload.image){status.textContent='Silakan pilih ulang foto.';return;}
       btn.disabled=pick.disabled=byId('prod-clear').disabled=true;
@@ -4125,6 +4141,11 @@
     function renderEtalase(){
       const v=shopView,box=byId('etalase-list');if(!v)return;
       box.replaceChildren();
+      if(v.etalase_enabled===false)shopText(box,'Etalase sedang dinonaktifkan oleh Admin PingMe.','text-amber-200 text-sm');
+      if(v.admin&&typeof v.etalase_enabled==='boolean'){
+        actionButton(box,v.etalase_enabled?'Nonaktifkan Etalase':'Aktifkan Etalase',async()=>{if(!confirm('Ubah status seluruh Etalase?'))return;try{await shop('etalase_toggle',{active:!v.etalase_enabled});await loadStore();}catch(e){showToast('Status gagal diubah.');}});
+        actionButton(box,'Laporan iklan',async()=>{try{const reports=await shop('reports');const panel=document.createElement('div');panel.className='space-y-2';for(const report of reports)shopText(panel,report.product_id+' · '+report.reason+' · '+report.created);if(!reports.length)shopText(panel,'Belum ada laporan.');box.prepend(panel);}catch(e){showToast('Laporan gagal dimuat.');}});
+      }
       byId('my-ad-slots').textContent=v.products.filter(p=>p.mine&&p.live).length+' / '+v.slots+' slot terpakai';
       if(!v.admin&&v.orders.some(o=>o.status==='Menunggu'&&!o.has_proof)){
         shopText(box,'Pesanan sewa sebelumnya belum memiliki struk. Tidak perlu transfer ulang.','text-xs text-amber-200');
@@ -4137,10 +4158,14 @@
         productGallery(card,p);
         shopText(card,p.title,'text-white text-sm font-bold');shopText(card,p.price,'text-emerald-300 text-sm font-bold');
         shopText(card,p.description);shopText(card,'PIN penjual '+p.contact_pin+(p.live?'':' · Disembunyikan karena kuota habis'));
+        if(p.moderated)shopText(card,'Iklan dinonaktifkan admin.','text-amber-200 text-xs');
+        if(v.admin&&typeof v.etalase_enabled==='boolean'&&!p.moderated)actionButton(card,'Nonaktifkan iklan',async()=>{const reason=prompt('Alasan penonaktifan (5–500 karakter)');if(!reason||reason.trim().length<5||reason.length>500)return;try{await shop('moderate',{id:p.id,reason});await loadStore();}catch(e){showToast('Moderasi gagal.');}});
+        if(!p.mine&&v.etalase_enabled===true&&!p.moderated)actionButton(card,'Laporkan iklan',async()=>{const reason=prompt('Alasan laporan (5–500 karakter)');if(!reason||reason.trim().length<5||reason.length>500)return;try{await shop('report_product',{id:p.id,reason});showToast('Laporan diterima.');}catch(e){showToast('Laporan gagal atau sudah dikirim.');}});
         if(p.mine){
           actionButton(card,'Edit iklan',()=>productEditor(p)).className='rounded-xl bg-emerald-400 text-slate-950 font-bold px-4 py-3 mr-2';
           actionButton(card,'Hapus produk',async()=>{if(confirm('Hapus produk ini?')){await shop('remove',{id:p.id});await loadStore();}});
-        }else actionButton(card,'Hubungi penjual',async()=>{
+        }else if(v.etalase_enabled!==false&&!p.moderated)actionButton(card,'Hubungi penjual',async()=>{
+          if(!confirm('PingMe hanya menyediakan ruang iklan. Utamakan transaksi langsung di tempat aman, periksa barang sebelum membayar, dan hindari uang muka kepada pihak yang belum dipercaya. Lanjutkan ke chat penjual?'))return;
           const found=await resolveContact(p.contact_pin);
           if(!state.contacts.some(c=>c.pin===found.pin))state.contacts.unshift({pin:found.pin,contactPin:p.contact_pin,name:'Penjual '+p.contact_pin,messages:[],unread:0});
           switchTab('chats');openChatRoom(found.pin,false);
@@ -4268,7 +4293,29 @@
       sendTextMessage();
     }
 
+    let photoZoom=1;
+    function zoomPhoto(delta,reset=false){
+      photoZoom=reset?1:Math.max(1,Math.min(4,photoZoom+delta));
+      const img=byId('lightbox-img');
+      img.style.width=(photoZoom*100)+'%';img.style.height=(photoZoom*100)+'%';
+      if(reset){byId('lightbox-stage').scrollTop=0;byId('lightbox-stage').scrollLeft=0;}
+    }
+    let photoPinch=null;
+    function photoDistance(touches){
+      return Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY);
+    }
+    const photoStage=byId('lightbox-stage');
+    photoStage.addEventListener('touchstart',e=>{
+      if(e.touches.length===2){const distance=photoDistance(e.touches);if(distance>0){photoPinch={distance,zoom:photoZoom};e.preventDefault();}}
+    },{passive:false});
+    photoStage.addEventListener('touchmove',e=>{
+      if(photoPinch&&e.touches.length===2){e.preventDefault();zoomPhoto(photoPinch.zoom*photoDistance(e.touches)/photoPinch.distance-photoZoom);}
+    },{passive:false});
+    for(const event of ['touchend','touchcancel'])photoStage.addEventListener(event,()=>{photoPinch=null;});
+    photoStage.addEventListener('dblclick',()=>zoomPhoto(photoZoom===1?1:0,photoZoom!==1));
     function openImageLightbox(src) {
+      photoPinch=null;
+      zoomPhoto(0,true);
       document.getElementById('lightbox-img').src = src;
       document.getElementById('lightbox-download-btn').href = src;
       openModal('image-viewer-modal');
@@ -4301,7 +4348,7 @@
       openModal('live-camera-modal');
       try {
         const stream=await navigator.mediaDevices.getUserMedia({
-          video:{facingMode:{ideal:side},...(video?{width:{ideal:960},height:{ideal:540},frameRate:{ideal:24,max:30}}:{})},
+          video:{facingMode:{ideal:side},...(video?{width:{ideal:960},height:{ideal:540},frameRate:{ideal:24,max:30}}:{width:{ideal:1920},height:{ideal:1080}})},
           audio:video?{echoCancellation:true,noiseSuppression:true}:false
         });
         if(generation!==photoGeneration){stream.getTracks().forEach(t=>t.stop());return;}
@@ -4395,7 +4442,7 @@
       c.toBlob(blob=>{
         if (!blob || state.activeChatId!==target) return showToast('Foto belum dikirim. Coba kembali.');
         previewPhoto(new File([blob],'kamera.jpg',{type:'image/jpeg'}),'📸 Foto Kamera',route);
-      },'image/jpeg',0.85);
+      },'image/jpeg',0.92);
     }
 
     async function toggleVoiceNote(){

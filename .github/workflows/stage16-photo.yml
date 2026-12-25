@@ -1,0 +1,40 @@
+name: Stage 16 photo checks
+on:
+  push:
+    branches: [test/pingme-stage-16]
+jobs:
+  photo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node <<'NODE'
+          const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+          const s=fs.readFileSync('index.html','utf8');
+          const events={}; const nodes={'lightbox-img':{style:{}},'lightbox-stage':{scrollTop:50,scrollLeft:50,addEventListener:(name,fn)=>events[name]=fn}};
+          const code=s.slice(s.indexOf('    let photoZoom=1;'),s.indexOf('    function openImageLightbox(src)'));
+          const c=vm.createContext({byId:id=>nodes[id]});
+          vm.runInContext(code,c);
+          vm.runInContext('zoomPhoto(0.5)',c);
+          assert.equal(nodes['lightbox-img'].style.width,'150%');
+          vm.runInContext('zoomPhoto(99)',c);
+          assert.equal(nodes['lightbox-img'].style.width,'400%');
+          vm.runInContext('zoomPhoto(-99)',c);
+          assert.equal(nodes['lightbox-img'].style.width,'100%');
+          vm.runInContext('zoomPhoto(0,true)',c);
+          assert.equal(nodes['lightbox-stage'].scrollTop,0);
+          assert.equal(nodes['lightbox-stage'].scrollLeft,0);
+          const touch=n=>({touches:[{clientX:0,clientY:0},{clientX:n,clientY:0}],preventDefault(){}});
+          events.touchstart(touch(100));events.touchmove(touch(200));
+          assert.equal(nodes['lightbox-img'].style.width,'200%');
+          events.touchend();events.touchmove(touch(300));
+          assert.equal(nodes['lightbox-img'].style.width,'200%');
+          events.dblclick();assert.equal(nodes['lightbox-img'].style.width,'100%');
+          events.dblclick();assert.equal(nodes['lightbox-img'].style.width,'200%');
+          assert(s.includes('max-h-[65dvh]'));
+          assert(s.includes('width:{ideal:1920},height:{ideal:1080}'));
+          assert(s.includes("},'image/jpeg',0.92)"));
+          assert(s.includes('data.length<=64000'));
+          assert(s.includes("sendAttachment(d.file,'image'"));
+          console.log('Photo controls and source guards passed');
+          NODE
