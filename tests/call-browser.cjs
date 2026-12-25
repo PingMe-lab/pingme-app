@@ -42,7 +42,7 @@ async function device(browser,pin) {
         const n=args.code.startsWith('PM-')?args.code.slice(3,9):args.code
         return {data:{pin:'PM-'+n+n,contact_pin:n}}
       },
-    auth:{getUser:async()=>({data:{user}}),onAuthStateChange(){},
+    auth:{getUser:async()=>sessionStorage.getItem('test-auth-offline')?({data:{user:null},error:Object.assign(new Error('Failed to fetch'),{name:'AuthRetryableFetchError',status:0})}):({data:{user}}),onAuthStateChange(){},
         getSession:async()=>({data:{session:{user,access_token:'fake-'+pin}}})},
       from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{pin,contact_pin:pin.slice(3,9)}})})})})
     })}
@@ -86,6 +86,15 @@ async function main(){
   ]})
   try {
     const A=await device(browser,alice),B=await device(browser,bob)
+    await A.evaluate(()=>sessionStorage.setItem('test-auth-offline','1'))
+    await A.reload()
+    await A.getByText('Koneksi sementara terganggu.',{exact:false}).waitFor()
+    assert(await A.locator('#account-form').isHidden())
+    assert.equal(await A.evaluate(()=>localStorage.getItem('pingme_verified_mode')),'1')
+    await A.evaluate(()=>sessionStorage.removeItem('test-auth-offline'))
+    await A.getByText('Coba sambungkan kembali',{exact:true}).click()
+    await A.waitForFunction(()=>document.querySelector('#header-pin').textContent==='111111')
+    console.log('PASS temporary Auth failure retains verified mode and reconnects without login')
     await A.locator('[onclick="openQRModal()"]').click()
     const qr=await A.locator('#qr-canvas-box canvas').evaluate(canvas=>canvas.toDataURL())
     await A.locator('[onclick="closeModal(\'qr-modal\')"]').click()
