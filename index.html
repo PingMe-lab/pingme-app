@@ -4681,7 +4681,10 @@
       if(pendingAction?.id===c.id&&pendingAction.action!=='history'){
         const action=pendingAction.action;pendingAction=null;
         if(action==='reject')rejectOrEndCall();
-        if(action==='accept')void acceptIncomingCall();
+        if(action==='accept'){
+          if(c.mode==='video')$call('incoming-call-label').textContent='Buka kunci layar, lalu tekan Jawab untuk video.';
+          else void acceptIncomingCall();
+        }
       }
     }
     function stopRingback(c){
@@ -4718,7 +4721,9 @@
       }
       if(!data?.id||!['accept','reject'].includes(data.action))return;
       if(call?.id===data.id&&call.phase==='ringing'){
-        if(data.action==='reject')rejectOrEndCall();else void acceptIncomingCall();
+        if(data.action==='reject')rejectOrEndCall();
+        else if(call.mode==='video')$call('incoming-call-label').textContent='Buka kunci layar, lalu tekan Jawab untuk video.';
+        else void acceptIncomingCall();
       }else{pendingAction=data;void pollCloudIncoming();}
     }
     navigator.serviceWorker?.addEventListener('message',e=>{
@@ -5225,6 +5230,10 @@
     }
     function acceptIncomingCall() {
       if (call?.phase !== 'ringing') return;
+      if(call.mode==='video'&&document.visibilityState!=='visible'){
+        $call('incoming-call-label').textContent='Buka kunci layar, lalu tekan Jawab untuk mengaktifkan kamera.';
+        return;
+      }
       recordCall(call,false,'Diterima');
       stopRing(call);call.phase = 'answering';
       if(call.room){clearTimeout(call.timer);return enterGroup(call);}
