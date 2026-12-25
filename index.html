@@ -4076,14 +4076,19 @@
       const img=await readPhoto(file);
       try{
         const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
-        const side=Math.min(img.width,img.height);
-        if(!side)throw Error();
-        for(const edge of [420,320,240,180]){
-          canvas.width=canvas.height=edge;
-          ctx.fillStyle='white';ctx.fillRect(0,0,edge,edge);
-          ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,edge,edge);
-          const data=canvas.toDataURL('image/jpeg',0.78);
-          if(data.startsWith('data:image/jpeg;base64,')&&data.length<=64000)return data;
+        const side=Math.max(img.width,img.height);
+        if(!side||!img.width||!img.height)throw Error();
+        for(const edge of [960,800,640,480,420,320,240,180]){
+          const scale=Math.min(1,edge/side);
+          canvas.width=Math.max(1,Math.round(img.width*scale));
+          canvas.height=Math.max(1,Math.round(img.height*scale));
+          ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+          ctx.imageSmoothingQuality='high';
+          ctx.drawImage(img,0,0,canvas.width,canvas.height);
+          for(const quality of [0.92,0.85,0.78]){
+            const data=canvas.toDataURL('image/jpeg',quality);
+            if(data.startsWith('data:image/jpeg;base64,')&&data.length<=64000)return data;
+          }
         }
         throw Error();
       }finally{img.close?.();}
@@ -4110,7 +4115,7 @@
       productImages.forEach((src,i)=>{
         const cell=document.createElement('div'),image=new Image();
         image.src=src;image.alt=i?'Foto '+(i+1):'Sampul';
-        image.className='w-20 h-20 rounded-xl';cell.append(image);
+        image.className='w-20 h-20 rounded-xl object-contain bg-slate-950';cell.append(image);
         actionButton(cell,'Hapus '+(i+1),()=>{
           if(pick.disabled)return;
           productImages.splice(i,1);renderDraftImages();
@@ -4148,7 +4153,7 @@
       images.forEach((src,i)=>{
         const img=new Image(),open=document.createElement('button');
         img.src=src;img.alt='Foto '+(i+1)+' dari '+images.length;img.loading='lazy';
-        img.className='rounded-xl w-32 h-32';open.type='button';open.className='shrink-0';
+        img.className='rounded-xl w-32 h-32 object-contain bg-slate-950';open.type='button';open.className='shrink-0';
         open.onclick=()=>openImageLightbox(src);open.append(img);strip.append(open);
       });
       card.append(strip);
