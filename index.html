@@ -101,14 +101,15 @@
     </style>
 <style>
 @media (orientation: landscape) and (max-height: 600px) {
-#live-camera-modal {padding: 6px 10px;display:grid;grid-template-columns:minmax(0,1fr) 116px;grid-template-rows:auto minmax(0,1fr) auto auto;gap:4px;}
-#live-camera-modal.hidden {display:none;}
-#live-camera-modal > div:first-child {grid-column:1 / -1;}
-#live-cam-video {grid-column:1;grid-row:2 / 5;height:100% !important;min-height:0;width:100%;object-fit:contain;}
-#flip-camera {grid-column:2;grid-row:2;align-self:start;padding:8px;}
-#clip-state {grid-column:2;grid-row:3;padding:0;}
-#live-camera-modal > div:last-child {grid-column:2;grid-row:4;flex-direction:column;padding:0;}
-#live-camera-modal > div:last-child button {padding:8px;}
+#live-camera-modal:not(.hidden) {display:grid!important;padding:4px;grid-template-columns:minmax(0,1fr) 100px;grid-template-rows:auto auto minmax(0,1fr) auto;gap:4px;background:#000;}
+#live-camera-modal.hidden {display:none!important;}
+#live-camera-modal > div:first-child {grid-column:2;grid-row:1;justify-content:center;}
+#live-camera-modal > div:first-child > span {display:none;}
+#live-cam-video {grid-column:1;grid-row:1 / 5;height:100%!important;min-height:0;width:100%;object-fit:contain;}
+#flip-camera {grid-column:2;grid-row:2;padding:8px;font-size:12px;}
+#clip-state {grid-column:2;grid-row:3;padding:0;font-size:11px;align-self:center;}
+#live-camera-modal > div:last-child {grid-column:2;grid-row:4;flex-direction:column;padding:0;gap:6px;}
+#live-camera-modal > div:last-child button {padding:12px 4px;font-size:12px;min-height:44px;}
 #photo-review {padding:6px;}
 #photo-review form {display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,30%);grid-template-rows:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;}
 #photo-review form > div:first-child {grid-column:1 / -1;}
@@ -179,7 +180,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.6</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.7</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
