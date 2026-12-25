@@ -180,7 +180,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.11</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.12</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -380,6 +380,11 @@
           <div id="ring-slot"></div>
         </div>
         <div id="privacy-body" class="space-y-3">
+        <div id="privacy-apk-download" hidden class="bg-slate-900 border border-emerald-700 rounded-2xl p-4 space-y-2">
+          <p class="font-bold text-emerald-300">Aplikasi PingMe Android</p>
+          <a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.13.apk">Unduh APK PingMe</a>
+          <p class="text-xs text-slate-300">Pasang APK, lalu pilih Masuk / Pindah dengan email dan sandi akun yang sama. Jangan daftar ulang atau hapus data web sebelum perpindahan selesai.</p>
+        </div>
         <details id="account-details" class="bg-slate-900 p-4 rounded-2xl">
           <summary>Akun dan akses masuk</summary>
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
@@ -1204,6 +1209,7 @@
     }
     function nativeEntry(){return !!window.pmFileSetup||/; wv\)|Version\/4\.0.*Chrome/i.test(navigator.userAgent)}
     function prefsPage(settings){
+      byId('privacy-apk-download').hidden=!account||nativeEntry();
       byId('settings-body').hidden=!settings;byId('privacy-body').hidden=settings;
       byId('privacy-tab').setAttribute?.('aria-pressed',String(!settings));
       byId('settings-tab').setAttribute?.('aria-pressed',String(settings));
