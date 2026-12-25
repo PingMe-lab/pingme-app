@@ -1,0 +1,35 @@
+name: Etalase photo checks
+on: [push]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node <<'JS'
+          const assert=require('node:assert/strict');
+          const vm=require('node:vm');
+          const html=require('node:fs').readFileSync('index.html','utf8');
+          const source=html.slice(html.indexOf('async function productPhoto('),html.indexOf('    let productImages='));
+          let dimensions,closed=0,attempts=0;
+          const canvas={getContext:()=>({fillRect(){},drawImage(...args){dimensions=args.slice(1)}}),toDataURL(){return 'data:image/jpeg;base64,'+'A'.repeat(++attempts===1?65000:40000)}};
+          const context={document:{createElement:()=>canvas},readPhoto:async file=>({...file,close(){closed++}})};
+          vm.createContext(context);
+          vm.runInContext(source,context);
+          (async()=>{
+            for(const [width,height,w,h] of [[1920,1080,960,540],[1080,1920,540,960],[200,100,200,100]]){
+              attempts=0;
+              const result=await context.productPhoto({width,height});
+              assert.deepEqual(dimensions,[0,0,w,h]);
+              assert.ok(result.length<=64000);
+              assert.equal(attempts,2);
+            }
+            assert.equal(closed,3);
+            assert.ok(html.includes("if(!byId('prod-terms').checked)"));
+            assert.ok(html.includes("byId('prod-terms').checked=false;"));
+            console.log('PASS: dimensions, adaptive compression, cleanup, consent guards');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
