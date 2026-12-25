@@ -1,0 +1,38 @@
+name: Multi photo regression
+on:
+  push:
+    branches: [test/multi-photo-2389]
+  workflow_dispatch:
+jobs:
+  batch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node <<'NODE'
+          const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+          const html=fs.readFileSync('index.html','utf8');
+          const source=html.slice(html.indexOf('    async function confirmPhoto(e)'),html.indexOf('    function sendMediaFile(e,type)'));
+          const nodes=new Map();
+          const byId=id=>{if(!nodes.has(id))nodes.set(id,{value:'caption',disabled:false,blur(){},replaceChildren(){},append(){}});return nodes.get(id)};
+          const target={},calls=[],keys=[],revoked=[];
+          const d={file:{name:'a.jpg'},src:'a',extra:[{file:{name:'b.png'},src:'b'},{file:{name:'c.jpg'},src:'c'}],target,carry:false};
+          let fail=true;
+          const ctx=vm.createContext({photoDraft:d,byId,currentChat:()=>target,mayPost:()=>true,navigator:{onLine:true},URL:{revokeObjectURL:x=>revoked.push(x)},document:{createElement:()=>({})},discardPhoto:()=>{ctx.photoDraft=null},sendAttachment:async(file,type,title,draft)=>{calls.push(file.name);draft.key??='key-'+file.name;keys.push(draft.key);if(file.name==='b.png'&&fail){fail=false;return false}return true}});
+          vm.runInContext(source,ctx);
+          (async()=>{
+            await ctx.confirmPhoto({preventDefault(){}});
+            assert.deepEqual(calls,['a.jpg','b.png']);
+            assert.equal(d.sentCount,1);
+            assert.equal(d.file.name,'b.png');
+            await ctx.confirmPhoto({preventDefault(){}});
+            assert.deepEqual(calls,['a.jpg','b.png','b.png','c.jpg']);
+            assert.deepEqual(keys,['key-a.jpg','key-b.png','key-b.png','key-c.jpg']);
+            assert.equal(ctx.photoDraft,null);
+            assert.equal(d.sentCount,3);
+            console.log('PASS batch retry and per-file key');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
