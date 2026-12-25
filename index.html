@@ -2223,7 +2223,16 @@
       }
       const matches=local&&await P22.fp(local.bundle)===await P22.fp(key);
       if(account?.uid!==uid)return;
-      if(matches){completeSetup();if(moved)await restoreUnread();return;}
+      if(matches){
+        completeSetup();
+        if(moved){
+          await restoreUnread();
+          if(account?.uid!==uid)return;
+          const messages=[...state.contacts,...state.groups].flatMap(room=>room.messages||[]);
+          if(messages.length>0&&!messages.some(message=>message.unreadable))byId('restore-suggestion').hidden=true;
+        }
+        return;
+      }
       delete state.needsBackup;state.restoreNeeded=true;saveState();
       button.textContent='🔒 Chat terenkripsi terkunci · Periksa kunci atau pulihkan';
     }
