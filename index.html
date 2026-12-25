@@ -1366,7 +1366,8 @@
     async function resumeAccount() {
       const api = client();
       const {data:{user},error} = await api.auth.getUser();
-      if (error || !user?.email_confirmed_at) throw Error('Confirmation required');
+      if (error) throw error;
+      if (!user?.email_confirmed_at) throw Error('Confirmation required');
       if(otherOwner(user.id))throw Error('DifferentOwner');
       if(!localStorage.getItem(bindingKey))signupProgress(4);
       const lookup = () => api.from('pingme_accounts').select('pin,contact_pin').eq('owner_id',user.id).maybeSingle();
@@ -6299,6 +6300,9 @@
           if(navigator.onLine===false||error.status===0||/fetch|network|retryable/i.test(error.name+' '+error.message)){
             window.addEventListener('online',()=>location.reload(),{once:true});
             actionButton(panel,'Coba sambungkan kembali',()=>location.reload());
+            byId('account-status').textContent='Koneksi sementara terganggu. Sesi dan data di HP tetap disimpan. Coba sambungkan kembali tanpa daftar ulang.';
+            byId('account-form').hidden=true;
+            return;
           }
           document.getElementById('account-status').textContent = 'PIN terverifikasi belum dapat dimuat. Periksa koneksi dan konfirmasi email. Silakan masuk kembali.';
           return;
