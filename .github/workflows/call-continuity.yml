@@ -1,7 +1,7 @@
 name: Call continuity regression
 on:
   push:
-    branches: [fix/call-continuity-2380]
+    branches: [fix/call-continuity-2380, test/stage16-integrated]
   workflow_dispatch:
 jobs:
   regression:
