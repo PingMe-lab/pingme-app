@@ -3443,7 +3443,7 @@
       img.src=src;openModal('photo-review');
     }
     function previewPhotoBatch(files,route){
-      if(files.length>10||files.some(f=>!f.type.startsWith('image/')||f.size>25*1024*1024))return fileNote('Pilih maksimal 10 foto, masing-masing maksimal 25 MB.');
+      if(files.length>10||files.some(f=>!f.type.startsWith('image/')||!f.size||f.size>25*1024*1024))return fileNote('Pilih maksimal 10 foto, masing-masing maksimal 25 MB.');
       previewPhoto(files[0],undefined,route);
       if(!photoDraft||photoDraft.file!==files[0])return;
       const d=photoDraft;
@@ -3455,7 +3455,7 @@
           const tile=document.createElement('div'),img=document.createElement('img'),remove=document.createElement('button');
           img.src=item.src;img.alt=item.file.name;img.className='w-16 h-16 object-contain';
           remove.type='button';remove.textContent='Hapus';remove.className='text-xs p-2';
-          remove.onclick=()=>{if(d.busy||d.sentCount)return;URL.revokeObjectURL(item.src);d.extra=d.extra.filter(x=>x!==item);render();};
+          remove.onclick=()=>{if(d.busy||d.batchTotal)return;URL.revokeObjectURL(item.src);d.extra=d.extra.filter(x=>x!==item);render();};
           tile.append(img,remove);strip.append(tile);
         }
         byId('photo-to').textContent=recipientLabel(route)+' · '+route.name+' · '+(1+d.extra.length)+' foto';
@@ -3499,7 +3499,7 @@
           if(d.carry&&currentChat()===d.target&&input.value===d.original){input.value='';roomDrafts.delete(state.activeChatId);}
           discardPhoto();
         }else note.textContent=(d.sentCount||0)+' dari '+(d.batchTotal||1)+' foto terkirim. '+(d.error||'Tekan Coba lagi untuk melanjutkan foto yang belum terkirim.');
-      }catch{if(d===photoDraft)note.textContent='Foto belum terkirim. Periksa koneksi dan coba lagi.';}
+      }catch{if(d===photoDraft)note.textContent=(d.sentCount||0)+' foto berhasil dikirim. Periksa koneksi dan coba lagi untuk sisanya.';}
       finally{
         d.busy=false;
         if(d===photoDraft){byId('photo-cancel').disabled=false;btn.disabled=false;field.readOnly=false;btn.textContent='Coba lagi';}
