@@ -30,5 +30,15 @@ jobs:
           assert.ok(html.includes('stopRingback(c);c.connectedAt='));
           assert.ok(html.includes('function stopRing(c){\n      stopRingback(c);'));
           assert.ok(html.includes('preview.play().catch'));
-          console.log('Syntax and mocked ringback lifecycle passed');
+          const accept=html.slice(html.indexOf('    function acceptIncomingCall()'),html.indexOf('    function toggleMic()'));
+          let accepted=0,connected=0,label={};
+          const incoming={phase:'ringing',mode:'video'};
+          const env={call:incoming,document:{visibilityState:'hidden'},$call:()=>label,recordCall:()=>accepted++,stopRing(){},connectCall:()=>connected++,clearTimeout(){}};
+          vm.createContext(env);vm.runInContext(accept,env);
+          env.acceptIncomingCall();assert.equal(accepted,0);assert.equal(connected,0);assert.equal(incoming.phase,'ringing');assert.match(label.textContent,/Buka kunci/);
+          env.document.visibilityState='visible';env.acceptIncomingCall();assert.equal(accepted,1);assert.equal(connected,1);
+          incoming.phase='ringing';incoming.mode='voice';env.document.visibilityState='hidden';env.acceptIncomingCall();assert.equal(connected,2);
+          const direct=html.slice(html.indexOf('    async function connectCall(c)'),html.indexOf('    function groupPick(mode)'));
+          assert.ok(direct.indexOf('pc.onicecandidate=')<direct.indexOf('await pc.setLocalDescription'));
+          console.log('Syntax, ringback, foreground acceptance and ICE ordering passed');
           NODE
