@@ -114,7 +114,7 @@
           <p id="install-note">Sudah punya APK? Buka PingMe di HP dan pilih Masuk. Jika belum, unduh lalu buka berkas APK dan pilih Instal.</p>
           <a class="block rounded-xl p-3 bg-emerald-400 font-bold text-center text-slate-950" download href="/PingMe-23.0.13.apk">Unduh APK Android · 5,4 MB</a>
           <button class="text-emerald-200 underline py-2" type="button" onclick="webEntry()">Lanjut di web tanpa instalasi</button>
-          <button type="button" class="block text-sm py-2" onclick="webEntry();entryMode(true)">Kembali ke pendaftaran</button>
+          <button id="apk-back-register" type="button" class="block text-sm py-2" onclick="webEntry();entryMode(true)">Kembali ke pendaftaran</button>
         </section>
         <div id="welcome-form"></div>
         <a hidden id="apk-direct" class="text-center text-sm font-bold text-emerald-300 py-2" download href="/PingMe-23.0.13.apk">Unduh APK Android lebih dulu</a>
@@ -160,7 +160,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.0</span>
+            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.1</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -6316,8 +6316,9 @@
           : 'Silakan masuk dengan email yang sama di browser utama HP. PIN tetap sama.'+(window.confirmationCleanupFailed?' Sesi konfirmasi belum ditutup. Periksa jaringan.':'');
         if(window.pingmeConfirmation==='returned'){
           status.textContent='Email dikonfirmasi. Masuk dengan sandi PingMe yang dibuat saat daftar.';
-          if(apkBrowser()&&!localStorage.getItem(bindingKey)){
+          if(!nativeEntry()&&!localStorage.getItem(bindingKey)){
             byId('install-title').textContent='Lanjutkan di PingMe';
+            byId('apk-back-register').hidden=true;
             byId('install-note').textContent='Email sudah dikonfirmasi. Jika APK terpasang, kembali ke aplikasi dan ketuk Masuk. Jika belum, unduh APK, pilih Instal lalu Masuk. Jangan daftar ulang.';
             byId('welcome-form').hidden=true;byId('apk-welcome').hidden=false;
           }
@@ -6342,9 +6343,9 @@
         void prepareNewAccount(moved).catch(()=>showToast('Cek koneksi lalu buka Keamanan obrolan di Privasi.'));
         if(account.firstRegistration&&!moved&&sixPin.test(account.number)){
           byId('signup-success-pin').textContent=account.number;
-          byId('signup-apk-next').hidden=!apkBrowser();
+          byId('signup-apk-next').hidden=nativeEntry();
           openModal('signup-success');
-          byId('signup-success-enter').focus();
+          if(nativeEntry())byId('signup-success-enter').focus();else byId('signup-apk-next').querySelector('a').focus();
         }
         void saveState();
         void fillChatDates().catch(()=>{});
