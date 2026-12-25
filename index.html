@@ -1786,11 +1786,11 @@
     async function applyAppUpdate(){
       const button=byId('pwa-update');
       if(button.disabled)return;
-      if(!account||call||sendingQueue||polling){showToast('Tunggu aktivitas selesai sebelum memperbarui.');return;}
+      if(!account||call||sendingQueue||polling||byId('chat-input')?.value.trim()||byId('product-draft')?.hidden===false){showToast('Tunggu aktivitas selesai sebelum memperbarui.');return;}
       button.disabled=true;
       try{
         if(!await saveState()||storageProblem){showToast('Data belum tersimpan. Pembaruan ditunda.');return;}
-        if(call||sendingQueue||polling){showToast('Tunggu aktivitas selesai sebelum memperbarui.');return;}
+        if(call||sendingQueue||polling||byId('chat-input')?.value.trim()||byId('product-draft')?.hidden===false){showToast('Tunggu aktivitas selesai sebelum memperbarui.');return;}
         location.reload();
       }finally{button.disabled=false;}
     }
