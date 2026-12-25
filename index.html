@@ -224,6 +224,7 @@
           <span id="my-ad-slots" class="font-extrabold text-emerald-400">Masuk untuk melihat</span>
         </div>
         <button type="button" id="pretty-open" onclick="openPretty()" class="w-full text-left p-3 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-sm font-bold text-indigo-200">💎 PIN cantik · Cek kuota gratis</button>
+        <details class="rounded-xl border border-slate-700 p-3 text-xs space-y-2"><summary class="font-bold text-emerald-300 cursor-pointer">Aturan Etalase PingMe</summary><div class="space-y-2 mt-2"><p>PingMe menyediakan ruang iklan, bukan perantara pembayaran barang atau jasa. Transaksi dilakukan langsung antara penjual dan pembeli.</p><p>Penjual wajib memberikan informasi yang benar, harga yang jelas, dan menawarkan barang atau jasa yang sah. Iklan palsu, ilegal, menyesatkan, atau melanggar hak pihak lain dilarang.</p><p>Pembeli dianjurkan memeriksa identitas penjual, barang dan syarat transaksi sebelum membayar. Biaya slot iklan berbeda dari pembayaran barang.</p><p>Laporkan dugaan pelanggaran kepada Admin PingMe. Hak konsumen dan kewajiban hukum tetap berlaku.</p></div></details>
         <div id="etalase-list" class="space-y-3 pb-4"></div>
       </section>
 
@@ -822,6 +823,8 @@
         <input multiple id="prod-img" onchange="prepareProductPhoto()" type="file" accept="image/*" class="text-xs text-slate-300" />
         <div hidden id="prod-preview" class="flex gap-2 flex-wrap"></div>
         <button hidden id="prod-clear" type="button" onclick="prepareProductPhoto(true)" class="text-rose-300 text-xs py-2">Hapus semua foto</button>
+        <details class="rounded-xl border border-slate-700 p-3 text-xs space-y-2"><summary class="font-bold text-emerald-300 cursor-pointer">Aturan Etalase PingMe</summary><div class="space-y-2 mt-2"><p>PingMe menyediakan ruang iklan, bukan perantara pembayaran barang atau jasa. Transaksi dilakukan langsung antara penjual dan pembeli.</p><p>Penjual wajib memberikan informasi yang benar, harga yang jelas, dan menawarkan barang atau jasa yang sah. Iklan palsu, ilegal, menyesatkan, atau melanggar hak pihak lain dilarang.</p><p>Pembeli dianjurkan memeriksa identitas penjual, barang dan syarat transaksi sebelum membayar. Biaya slot iklan berbeda dari pembayaran barang.</p><p>Laporkan dugaan pelanggaran kepada Admin PingMe. Hak konsumen dan kewajiban hukum tetap berlaku.</p></div></details>
+        <label class="flex items-start gap-2 text-xs text-slate-200 p-3 rounded-xl border border-amber-500/40"><input id="prod-terms" type="checkbox" required class="mt-1 shrink-0"><span>Saya telah membaca dan menyetujui aturan Etalase PingMe serta bertanggung jawab atas informasi iklan dan transaksi saya.</span></label>
         <p id="prod-feedback" role="status" class="text-xs text-amber-200"></p>
         <button id="prod-send" type="submit" class="w-full bg-emerald-500 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">📢 Tayangkan di Etalase</button>
       </form>
@@ -4091,6 +4094,7 @@
       if(p&&(!p.mine||!p.id||!Number.isInteger(p.revision)))return showToast('Muat ulang Etalase terlebih dahulu.');
       if(byId('prod-send').disabled)return showToast('Tunggu sampai proses sebelumnya selesai.');
       editingProduct=p?{id:p.id,revision:p.revision}:null;
+      byId('prod-terms').checked=false;
       byId('prod-heading').textContent=p?'Edit iklan':'Pasang produk di Etalase';
       byId('prod-send').textContent=p?'Simpan perubahan':'📢 Tayangkan di Etalase';
       for(const [id,key] of [['title','title'],['price','price'],['desc','description']])byId('prod-'+id).value=p?.[key]||'';
@@ -4155,6 +4159,7 @@
       if(!account){closeModal('new-product-modal');return showAccountLogin();}
       const form=e.currentTarget,btn=byId('prod-send'),status=byId('prod-feedback'),pick=byId('prod-img');
       if(btn.disabled)return;
+      if(!byId('prod-terms').checked){status.textContent='Setujui aturan Etalase sebelum menyimpan.';return;}
       const payload={title:byId('prod-title').value.trim(),price:byId('prod-price').value.trim(),description:byId('prod-desc').value.trim(),image:productImages[0]||'',extra_images:productImages.slice(1)};
       if(!payload.title||!payload.price){status.textContent='Isi nama produk dan harga.';return;}
       if(pick.files.length&&!payload.image){status.textContent='Silakan pilih ulang foto.';return;}
