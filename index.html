@@ -180,7 +180,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.7</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.8</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -4301,7 +4301,33 @@
       photoPinch=null;
       zoomPhoto(0,true);
       document.getElementById('lightbox-img').src = src;
-      document.getElementById('lightbox-download-btn').href = src;
+      const download=document.getElementById('lightbox-download-btn');
+      download.href=src;
+      download.download='PingMe-Image';
+      download.onclick=async event=>{
+        event.preventDefault();
+        try{
+          const response=await fetch(src);
+          if(!response.ok)throw Error('Foto tidak tersedia');
+          let blob=await response.blob();
+          let ext=blob.type==='image/jpeg'?'jpg':blob.type==='image/png'?'png':'';
+          if(!ext){
+            const image=document.getElementById('lightbox-img');
+            if(image.src!==src&&image.getAttribute('src')!==src)throw Error('Foto berubah');
+            if(!image.naturalWidth||!image.naturalHeight)throw Error('Foto belum siap');
+            const canvas=document.createElement('canvas');
+            canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+            canvas.getContext('2d').drawImage(image,0,0);
+            blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+            if(!blob)throw Error('Foto tidak dapat disimpan');
+            ext='png';
+          }
+          const url=URL.createObjectURL(blob),link=document.createElement('a');
+          link.href=url;link.download='PingMe-'+Date.now()+'.'+ext;
+          document.body.append(link);link.click();link.remove();
+          setTimeout(()=>URL.revokeObjectURL(url),60000);
+        }catch{showToast('Foto belum dapat disimpan. Coba lagi.');}
+      };
       openModal('image-viewer-modal');
     }
 
