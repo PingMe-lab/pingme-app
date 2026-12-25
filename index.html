@@ -3977,6 +3977,7 @@
       if(!account)return showAccountLogin();
       const v=await loadStore();if(!v)return;
       if(v.admin)return openAdminServerModal();
+      if(v.etalase_enabled===false)return showToast('Etalase dinonaktifkan. Jangan melakukan pembayaran sewa baru. Hubungi Admin untuk pesanan sebelumnya.');
       const box=byId('ad-rent-content');box.replaceChildren();
       shopText(box,'1 slot gratis · Tambahan Rp50.000 / 30 hari','text-amber-300 font-bold');
       if(v.orders.some(o=>o.status==='Menunggu'))shopText(box,'Pesanan sedang menunggu. Cek status di bawah.');
@@ -4023,6 +4024,8 @@
     let productImages=[],editingProduct=null;
     function productEditor(p=null){
       if(!account)return showAccountLogin();
+      if(shopView?.etalase_enabled===false)return showToast('Etalase sedang dinonaktifkan.');
+      if(p?.moderated)return showToast('Iklan dinonaktifkan admin. Hubungi Admin PingMe.');
       if(p&&(!p.mine||!p.id||!Number.isInteger(p.revision)))return showToast('Muat ulang Etalase terlebih dahulu.');
       if(byId('prod-send').disabled)return showToast('Tunggu sampai proses sebelumnya selesai.');
       editingProduct=p?{id:p.id,revision:p.revision}:null;
