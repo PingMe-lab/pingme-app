@@ -155,7 +155,7 @@
         <div id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 font-black flex items-center justify-center text-sm shadow overflow-hidden shrink-0">PM</div>
         <div class="min-w-0">
           <div class="flex items-center space-x-1.5">
-            <h1 id="header-name" class="font-extrabold text-sm text-white truncate">CEO Fresh</h1>
+            <h1 id="header-name" class="font-extrabold text-sm text-white truncate">PingMe</h1>
             <span id="cloud-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">MEMERIKSA</span>
           </div>
           <div class="flex items-center space-x-1.5 mt-0.5">
@@ -179,7 +179,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.5</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.6</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -6434,7 +6434,7 @@
             const current=document.querySelector('meta[name="pingme-release"]')?.content;
             if(current&&/^[a-f0-9]{64}$/.test(release.id)&&release.id!==current){
               const version=typeof release.version==='string'&&/^\d+\.\d+\.\d+$/.test(release.version)?release.version:'';
-              byId('update-version').textContent=version?(document.querySelector('[class*="tracking-wider"][class*="uppercase"]')?.textContent.match(/v[\d.]+/i)?.[0]||'Versi saat ini')+' → V'+version:'Versi baru tersedia';
+              byId('update-version').textContent=version?(document.getElementById('pingme-version')?.textContent.match(/v[\d.]+/i)?.[0]||'Versi saat ini')+' → V'+version:'Versi baru tersedia';
               const notes=byId('update-notes');notes.replaceChildren();
               for(const note of (Array.isArray(release.notes)?release.notes:[]).slice(0,10)){
                 if(typeof note!=='string')continue;
