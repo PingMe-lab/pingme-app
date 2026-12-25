@@ -494,7 +494,7 @@
           <button type="button" id="choose-image" onclick="chooseAttachment('image')" class="relative p-2 rounded-xl bg-slate-800 cursor-pointer flex flex-col items-center">
             <span class="text-sm">🖼️</span><span>Galeri</span>
           </button>
-          <input hidden id="pick-image" type="file" accept="image/*" onchange="sendMediaFile(event,'image')" />
+          <input hidden id="pick-image" type="file" multiple accept="image/*" onchange="sendMediaFile(event,'image')" />
           <button type="button" id="choose-video" onclick="chooseAttachment('video')" class="relative p-2 rounded-xl bg-slate-800 cursor-pointer flex flex-col items-center">
             <span class="text-sm">🎬</span><span>Galeri video</span>
           </button>
@@ -709,6 +709,7 @@
     <form onsubmit="confirmPhoto(event)" class="w-full max-h-[96dvh] overflow-auto bg-slate-900 rounded-2xl p-3 space-y-2" style="max-width: min(100%,960px)">
       <div class="flex items-center gap-2"><img id="photo-person" hidden class="w-10 h-10 rounded-full object-cover"><b id="photo-to" class="block text-sm break-all"></b></div>
       <img id="review-img" alt="Pratinjau foto" class="w-full max-h-[65dvh] mx-auto rounded-xl object-contain">
+      <div id="photo-batch" hidden class="flex flex-wrap gap-2"></div>
       <p id="photo-result" class="text-xs text-amber-200" role="status"></p>
       <textarea id="caption" rows="2" maxlength="1000" placeholder="Tambahkan keterangan (opsional)" class="bg-slate-950 rounded-xl p-3 text-sm w-full"></textarea>
       <div class="flex gap-2"><button type="button" id="photo-cancel" onclick="discardPhoto()" class="flex-1 p-3 rounded-xl bg-slate-800">Batal</button>
@@ -3415,7 +3416,8 @@
     window.visualViewport?.addEventListener('resize',fitPhoto);
     window.visualViewport?.addEventListener('scroll',fitPhoto);
     function discardPhoto(){
-      if(photoDraft)URL.revokeObjectURL(photoDraft.src);
+      if(photoDraft){URL.revokeObjectURL(photoDraft.src);for(const item of photoDraft.extra||[])URL.revokeObjectURL(item.src);}
+      byId('photo-batch').replaceChildren();byId('photo-batch').hidden=true;
       photoDraft=null;byId('review-img').removeAttribute('src');byId('caption').value='';closeModal('photo-review');
     }
     function previewPhoto(file,title='🖼️ Foto',route=destination()){
@@ -3440,10 +3442,31 @@
       img.onerror=()=>{if(photoDraft?.src===src){discardPhoto();fileNote('Foto tidak terbaca. Pilih foto lain.');}};
       img.src=src;openModal('photo-review');
     }
+    function previewPhotoBatch(files,route){
+      if(files.length>10||files.some(f=>!f.type.startsWith('image/')||f.size>25*1024*1024))return fileNote('Pilih maksimal 10 foto, masing-masing maksimal 25 MB.');
+      previewPhoto(files[0],undefined,route);
+      if(!photoDraft||photoDraft.file!==files[0])return;
+      const d=photoDraft;
+      d.extra=files.slice(1).map(file=>({file,src:URL.createObjectURL(file)}));
+      const strip=byId('photo-batch');
+      const render=()=>{
+        strip.replaceChildren();strip.hidden=!d.extra.length;
+        for(const item of d.extra){
+          const tile=document.createElement('div'),img=document.createElement('img'),remove=document.createElement('button');
+          img.src=item.src;img.alt=item.file.name;img.className='w-16 h-16 object-contain';
+          remove.type='button';remove.textContent='Hapus';remove.className='text-xs p-2';
+          remove.onclick=()=>{if(d.busy)return;URL.revokeObjectURL(item.src);d.extra=d.extra.filter(x=>x!==item);render();};
+          tile.append(img,remove);strip.append(tile);
+        }
+        byId('photo-to').textContent=recipientLabel(route)+' · '+route.name+' · '+(1+d.extra.length)+' foto';
+        byId('confirm-photo').textContent=d.extra.length?'Kirim '+(1+d.extra.length)+' foto':'Kirim';
+      };render();
+    }
     async function confirmPhoto(e){
       e.preventDefault();
       const d=photoDraft,btn=byId('confirm-photo'),field=byId('caption'),note=byId('photo-result');
       if(!d||d.busy||btn.disabled)return;
+      if(d.extra?.length){note.textContent='Pratinjau beberapa foto tersedia di versi uji. Pengiriman batch belum aktif.';return;}
       if(d.target!==currentChat()||!mayPost(d.target)){
         note.textContent='Tujuan atau izin berubah. Batal lalu buka ulang obrolan.';return;
       }
@@ -3471,8 +3494,9 @@
       const route=e.target.destination;
       delete e.target.destination;
       if(!sameDestination(route)){e.target.value='';return fileNote('Chat berubah. Berkas tidak dikirim.');}
-      const file=e.target.files?.[0];
+      const files=Array.from(e.target.files||[]),file=files[0];
       e.target.value='';
+      if(type==='image'&&files.length>1)return previewPhotoBatch(files,route);
       if(file&&type==='file'&&/^image\/(jpeg|png|webp|gif|avif)$/i.test(file.type))type='image';
       if(file&&(type==='image'||file.type.startsWith('image/')))return previewPhoto(file,undefined,route);
       if (file) return sendAttachment(file,type,undefined,null,route);
