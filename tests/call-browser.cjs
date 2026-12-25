@@ -152,6 +152,23 @@ async function main(){
     await B.locator('#chat-list > div').first().click()
     assert.equal(await B.locator('#chat-messages').getByText('Halo PingMe').count(),1)
     console.log('PASS message and reload')
+    await B.evaluate(async()=>{
+      const original=saveState,button=byId('pwa-update');
+      try{
+        saveState=()=>false;
+        await applyAppUpdate();
+        if(button.disabled||!account)throw Error('failed save update guard');
+      }finally{saveState=original;}
+      byId('pwa-update').hidden=false;
+    })
+    await B.waitForFunction(()=>!polling&&!sendingQueue&&!call)
+    await Promise.all([B.waitForEvent('framenavigated'),B.locator('#pwa-update').click()])
+    await B.waitForFunction(()=>document.querySelector('#header-pin').textContent==='222222')
+    await B.addStyleTag({content:'.hidden{display:none!important}'})
+    await B.locator('#chat-list > div').first().click()
+    assert.equal(await B.locator('#chat-messages').getByText('Halo PingMe').count(),1)
+    console.log('PASS guarded update retains account and chat history')
+
     const arrow=B.locator('#chat-messages button[aria-label="Tindakan pesan"]').first()
     await arrow.click()
     await B.locator('#action-list').getByText('Balas',{exact:true}).waitFor()
