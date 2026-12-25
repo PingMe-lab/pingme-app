@@ -6412,7 +6412,7 @@
           : 'Silakan masuk dengan email yang sama di browser utama HP. PIN tetap sama.'+(window.confirmationCleanupFailed?' Sesi konfirmasi belum ditutup. Periksa jaringan.':'');
         if(window.pingmeConfirmation==='returned'){
           status.textContent='Email dikonfirmasi. Masuk dengan sandi PingMe yang dibuat saat daftar.';
-          if(apkBrowser()&&!localStorage.getItem(bindingKey)){
+          if(!nativeEntry()&&!localStorage.getItem(bindingKey)){
             byId('install-title').textContent='Lanjutkan di PingMe';
             byId('install-note').textContent='Email sudah dikonfirmasi. Jika APK terpasang, kembali ke aplikasi dan ketuk Masuk. Jika belum, unduh APK, pilih Instal lalu Masuk. Jangan daftar ulang.';
             byId('welcome-form').hidden=true;byId('apk-welcome').hidden=false;
@@ -6438,9 +6438,9 @@
         void prepareNewAccount(moved).catch(()=>showToast('Cek koneksi lalu buka Keamanan obrolan di Privasi.'));
         if(account.firstRegistration&&!moved&&sixPin.test(account.number)){
           byId('signup-success-pin').textContent=account.number;
-          byId('signup-apk-next').hidden=!apkBrowser();
+          byId('signup-apk-next').hidden=nativeEntry();
           openModal('signup-success');
-          byId('signup-success-enter').focus();
+          if(nativeEntry())byId('signup-success-enter').focus();else byId('signup-apk-next').querySelector('a').focus();
         }
         void saveState();
         void fillChatDates().catch(()=>{});
