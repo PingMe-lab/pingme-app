@@ -21,7 +21,7 @@ if(require.main===module){
  const release=hash.digest('hex')
  const html=fs.readFileSync('public/index.html','utf8').replace('<head>','<head><meta name="pingme-release" content="'+release+'">')
  fs.writeFileSync('public/index.html',html)
- fs.writeFileSync('public/release.json',JSON.stringify({id:release,version:(html.match(/STATUS 24 JAM · v([\d.]+)/)||[])[1]||'',notes:['PIN kontak diperbarui otomatis. Nama yang disimpan tetap sama.','Pesan dan panggilan diperiksa lagi saat koneksi kembali.','Buka Keamanan jika kunci anggota grup berubah.','Foto Etalase dapat mempertahankan lebih banyak detail.','Masuk ke akun terverifikasi untuk mengirim pesan.']}))
+ fs.writeFileSync('public/release.json',JSON.stringify({id:release,version:(html.match(/STATUS 24 JAM · v([\d.]+)/)||[])[1]||'',notes:['Cari pergantian nomor di PIN Cantik → Riwayat Pergantian PIN.','Buka status sendiri untuk melihat daftar penonton.','Ketuk pesan grup Anda → Dibaca oleh. Pembacaan mulai dicatat pada versi ini.','PING!!! sekarang di samping tombol telepon.']}))
 
  for(const file of ['@supabase/supabase-js/dist/umd/supabase.js','qrcodejs/qrcode.js','jsqr/dist/jsQR.js'])
   fs.copyFileSync('node_modules/'+file,'public/'+file.split('/').pop())
