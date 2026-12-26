@@ -1,7 +1,7 @@
 name: PingMe recovery tests
 on:
   push:
-    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815']
+    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816']
 permissions:
   contents: read
 jobs:
@@ -23,7 +23,12 @@ jobs:
             r supabase/migrations/20261226004000_activity.sql
             d
           }' tests/activity.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1
+          sed '/^-- MIGRATION/{
+            r supabase/migrations/20261226020000_media.sql
+            d
+          }' tests/media16.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1
       - run: npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
+      - run: node tests/media16.cjs
       - run: node tests/message-menu.cjs
       - run: node tests/photo.cjs
       - run: node tests/interop.cjs

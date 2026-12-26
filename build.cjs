@@ -21,7 +21,7 @@ if(require.main===module){
  const release=hash.digest('hex')
  const html=fs.readFileSync('public/index.html','utf8').replace('<head>','<head><meta name="pingme-release" content="'+release+'">')
  fs.writeFileSync('public/index.html',html)
- fs.writeFileSync('public/release.json',JSON.stringify({id:release,version:(html.match(/STATUS 24 JAM · v([\d.]+)/)||[])[1]||'',notes:['Ketuk ⌄ di pojok pesan untuk membuka menu tindakan. Teks dan area kosong tidak lagi membuka menu.','Untuk melihat pembaca pesan grup Anda, ketuk ⌄ lalu Dibaca oleh.']}))
+ fs.writeFileSync('public/release.json',JSON.stringify({id:release,version:(html.match(/STATUS 24 JAM · v([\d.]+)/)||[])[1]||'',notes:['Etalase menyimpan foto baru hingga 2560 piksel. Ketuk foto untuk membuka detail.','Buat status dari kamera atau galeri, termasuk video hingga 6 MB.','Video lawan bicara memenuhi layar pada panggilan pribadi.','Nada tunggu terdengar selama memanggil.']}))
 
  for(const file of ['@supabase/supabase-js/dist/umd/supabase.js','qrcodejs/qrcode.js','jsqr/dist/jsQR.js'])
   fs.copyFileSync('node_modules/'+file,'public/'+file.split('/').pop())
