@@ -1,7 +1,7 @@
 name: PingMe recovery tests
 on:
   push:
-    branches: ['test/pin-sync-23813']
+    branches: ['test/pin-sync-23813','test/activity-23814']
 permissions:
   contents: read
 jobs:
@@ -16,6 +16,14 @@ jobs:
         with:
           node-version: 24
       - run: node --test tests/recovery.cjs
+      - name: Test receipt permissions with isolated PostgreSQL fixtures
+        run: |
+          sudo systemctl start postgresql
+          sed '/^\\i /{
+            r supabase/migrations/20261226004000_activity.sql
+            d
+          }' tests/activity.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1
       - run: npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
       - run: node tests/photo.cjs
       - run: node tests/interop.cjs
+      - run: node tests/activity.cjs

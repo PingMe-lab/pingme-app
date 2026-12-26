@@ -64,6 +64,9 @@
     #room-head .call-action:focus-visible{outline:3px solid white;outline-offset:1px}
     #room-head .call-action svg{width:23px;height:23px;fill:currentColor}
     @media(max-width:360px){#room-head{gap:5px}#room-options summary{width:28px}}
+    #room-head #room-ping{width:54px;height:44px;font-size:12px;font-weight:900;color:#fecdd3;background:#4c1429;border-radius:14px;margin-right:5px}
+    #room-head #room-ping:active{background:#9f1239}
+    @media(max-width:360px){#room-head>div>.call-action{width:38px;margin-right:3px}#room-head #room-ping{width:46px;margin-right:3px;font-size:11px}}
     #room-options>div{width:min(252px,90vw);max-height:65dvh;overflow:auto}
     #room-options button{width:100%;display:block;text-align:left;padding:12px;font-size:14px}
     #room-options button:hover{background:#334155;border-radius:8px}
@@ -180,7 +183,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.13</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.14</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -465,6 +468,7 @@
             <span id="room-subtitle" class="block text-xs font-mono text-emerald-300 truncate"></span>
           </button>
           <div class="flex items-center shrink-0">
+            <button type="button" id="room-ping" onclick="sendPingAlert()" aria-label="Kirim PING!!!" title="Kirim PING!!!">PING!!!</button>
             <button type="button" class="call-action" title="Panggilan suara" aria-label="Panggilan suara" onclick="startCall('voice')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.7 2.5H4.1c-1 0-1.8.8-1.7 1.9.8 9.1 8.1 16.4 17.2 17.2 1.1.1 1.9-.7 1.9-1.7v-2.7c0-.8-.5-1.5-1.3-1.7l-3.7-1c-.6-.2-1.2 0-1.7.4l-1.6 1.6a15.2 15.2 0 0 1-5.7-5.7l1.6-1.6c.4-.5.6-1.1.4-1.7l-1-3.7c-.2-.8-.9-1.3-1.8-1.3Z"/></svg></button>
             <button type="button" class="call-action" title="Panggilan video" aria-label="Panggilan video" onclick="startCall('video')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Zm12.5 5 4-3a.9.9 0 0 1 1.4.8v8.4a.9.9 0 0 1-1.4.8l-4-3Z"/></svg></button>
             <details id="room-options" class="relative">
@@ -474,7 +478,6 @@
                 <button id="secure-thread" hidden onclick="threadSettings()" class="text-emerald-300">Keamanan</button>
                 <button id="rename-contact" onclick="renameContact()">Edit nama kontak</button>
                 <button id="btn-manage-group" onclick="openGroupManageModal()" class="hidden">Kelola grup</button>
-                <button onclick="sendPingAlert()" class="text-rose-300 font-bold">PING!!!</button>
                 <button id="sync-sent" onclick="reconcileSent()">Pulihkan kiriman</button>
                 <button id="clear-chat" class="text-rose-300" onclick="clearChatHere()">Bersihkan chat</button>
               </div>
@@ -704,6 +707,7 @@
       <span id="story-pos"></span>
       <button id="next-story" class="p-3 disabled:opacity-30" onclick="storyStep(1)">Berikutnya ›</button>
     </div>
+    <button type="button" hidden id="status-readers" class="p-3 font-bold text-emerald-300" onclick="showActivity('story_readers',{id:viewing.id})">Dilihat oleh</button>
     <button id="status-remove" onclick="removeStory()" hidden class="p-2 text-rose-300 text-xs">Hapus status</button>
     <form onsubmit="replyToCurrentStatus(event)" class="flex space-x-2">
       <input id="status-reply-input" type="text" placeholder="Balas status ini ke obrolan..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white" />
@@ -841,6 +845,12 @@
       <div class="flex justify-between items-center"><b class="text-base">💎 PIN cantik</b><button onclick="closeModal('pretty-modal')" class="p-2">✕ Tutup</button></div>
       <div id="pretty-list" class="space-y-3 overflow-auto max-h-[74dvh]"></div>
     </div>
+  </div>
+  <div id="activity-modal" role="dialog" aria-modal="true" aria-labelledby="activity-title" class="hidden fixed inset-0 bg-black/80 items-center justify-center p-4" style="z-index:120">
+    <section class="rounded-3xl bg-slate-900 w-full max-w-sm p-4 text-white text-sm">
+      <div class="flex justify-between items-center gap-2"><b id="activity-title"></b><button class="p-3" onclick="closeModal('activity-modal')">✕ Tutup</button></div>
+      <div id="activity-body" class="overflow-auto max-h-[70dvh]"></div>
+    </section>
   </div>
   <!-- SEWA SPACE IKLAN -->
   <div id="ad-rent-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
@@ -1843,6 +1853,8 @@
     }
 
     function closeModal(id) {
+      if(id==='activity-modal')byId('activity-body').replaceChildren();
+      if(id==='status-viewer-modal')storyReady=null;
       if(id==='key-guide')endGuide();
       if (id === 'add-pin-modal') stopQrCameraScan();
       const el = document.getElementById(id);
@@ -3098,7 +3110,7 @@
         return;
       }
       if(!state.activeChatId)return;
-      const overlay=['key-guide','msg-actions','group-manage-modal','clip-review','photo-review','live-camera-modal','image-viewer-modal'].find(id=>{
+      const overlay=['activity-modal','key-guide','msg-actions','group-manage-modal','clip-review','photo-review','live-camera-modal','image-viewer-modal'].find(id=>{
         const el=byId(id);return el&&!el.classList.contains('hidden');
       });
       if(overlay){
@@ -3357,7 +3369,7 @@
         return `${divider}
         <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
           ${groupAvatar(m,idx)}
-          <div onclick="selectMsgAction(${idx})" class="max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
+          <div data-read-index="${idx}" data-post="${escapeText(m.postId)}" onclick="selectMsgAction(${idx})" class="max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs cursor-pointer ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
             ${m.text!=='[Pesan dihapus]'&&!m.unreadable&&!m.numberOrder&&!m.adOrder?`<div class="flex justify-end"><button type="button" aria-label="Tindakan pesan" title="Tindakan pesan" class="inline-flex items-center justify-center rounded-md opacity-80 hover:opacity-100 focus-visible:outline focus-visible:outline-2" style="min-width:44px;min-height:44px;margin-top:-6px;margin-right:-8px" onclick="event.stopPropagation();selectMsgAction(${idx})"><span aria-hidden="true">⌄</span></button></div>`:''}
             ${productCard(m.product)}
             ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${escapeText(m.replyText)}</div>` : ''}
@@ -3377,7 +3389,7 @@
         </div>
       `;}).join('');
       box.scrollTop = scrolled?oldTop:box.scrollHeight;
-      observeChatThumbs(box,item);
+      observeChatThumbs(box,item);if(item.shared)scheduleViews();
     }
 
     async function sendTextMessage(e, isPing = false, forwarded) {
@@ -3396,8 +3408,8 @@
       const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
       if(item.shared){
         if(!mayPost(item))return showToast('Hanya admin yang boleh mengirim.');
-        const quote=state.replyTo||'';
-        if(!forwarded)input.value='';cancelReply();
+        const quote=isPing?'':state.replyTo||'';
+        if(!forwarded)input.value='';if(!isPing)cancelReply();
         try{await changeGroup(item,'post',{text,quote});}catch(error){
           if(!input.value&&!forwarded&&currentChat()===item)input.value=text;
           if(error.code==='KEY_CHANGED'&&currentChat()===item)return threadSettings(item);
@@ -3407,12 +3419,12 @@
       }
       const product=(!forwarded&&!isPing&&productDraft?.peer===item.pin)?productDraft:null;
       if(product)clearProduct();
-      const msgObj = { sentAt:Date.now(),product,clientKey:account?crypto.randomUUID():null,sender: state.myName, text, replyText: state.replyTo || '', time: nowStr, mine: true, status: '⏳' };
+      const msgObj = { sentAt:Date.now(),product,clientKey:account?crypto.randomUUID():null,sender: state.myName, text, replyText: isPing?'':state.replyTo || '', time: nowStr, mine: true, status: '⏳' };
       const queueable=!!account&&!isPing&&!state.activeIsGroup;
       if(queueable){msgObj.queued=true;msgObj.status='Menunggu jaringan';}
       item.messages.push(msgObj);
       if(!forwarded)input.value = '';
-      cancelReply();
+      if(!isPing)cancelReply();
       saveState();
       renderMessages();
       renderChatList();
@@ -3438,8 +3450,7 @@
     }
 
     function sendPingAlert() {
-      document.getElementById('chat-input').value = '🚨 PING!!!';
-      return sendTextMessage(null, true);
+      return sendTextMessage(null,true,'🚨 PING!!!');
     }
 
     function fileNote(text) {
@@ -3905,6 +3916,7 @@
         input.className='block rounded-xl w-full p-3 border border-slate-700 bg-slate-950';box.append(input);return input;
       };
       showQuota(v);
+      actionButton(box,'Riwayat Pergantian PIN',()=>showActivity('history'));
       const promo=v.remaining>0;
       shopText(box,promo?'🎁 Gratis untuk 100 akun pertama · Sisa '+v.remaining+' dari 100':'PIN Cantik · Rp10.000 sekali bayar','rounded-xl p-3 bg-emerald-950 text-emerald-200 font-bold');
       if(promo)shopText(box,'Satu kesempatan per akun. Kuota berkurang saat PIN berhasil diaktifkan. Setelah kuota habis, tarif Rp10.000 berlaku.');
@@ -4332,6 +4344,7 @@
         if(currentChat()!==item||!item.messages.includes(m))return showToast('Pesan sudah berubah.');
         return fn();
       });}
+      if(item.shared&&m.mine&&m.postId)add('Dibaca oleh',()=>showActivity('post_readers',{room:item.id,id:m.postId}));
       if(mayPost(item))add('Balas',()=>{
         state.replyTo=(m.text||m.fileName||'Media').slice(0,500);
         byId('reply-preview-text').textContent='↩ '+state.replyTo;
@@ -5479,7 +5492,7 @@
       const legacy=g&&account&&!g.shared;
       const locked=!!(state.activeIsGroup&&g&&(legacy||!mayPost(g)));
       byId('closed-label').textContent=legacy?'Pilih Kelola → Buat grup bersama untuk mengobrol.':'Hanya admin yang dapat mengirim pesan';
-      byId('composer').hidden=locked;
+      byId('composer').hidden=locked;byId('room-ping').hidden=locked;
       byId('closed-label').hidden=!locked;
       byId('sync-sent').hidden=!!state.activeIsGroup||!account;
       byId('rename-contact').hidden=!!state.activeIsGroup;
@@ -5545,7 +5558,7 @@
             g.lastPushPost=Math.max(g.lastPushPost||0,Number(p.id));
             if(g.hiddenPosts?.[p.id])continue;
             const ix=postIndexes.get(p.id)??-1;
-            const msg={sentAt:Date.parse(p.sent)||null,postId:p.id,text:p.body,author:p.author,sender:nameOf(g,p.author),mine:p.author===state.myPin,replyText:p.quote,edited:p.edited,
+            const msg={sentAt:Date.parse(p.sent)||null,postId:p.id,postRev:p.rev,text:p.body,author:p.author,sender:nameOf(g,p.author),mine:p.author===state.myPin,replyText:p.quote,edited:p.edited,
               time:new Date(p.sent).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),status:'[D]'};
             if(p.body.startsWith('P22.{')){
               const previous=g.messages[ix];
@@ -5693,6 +5706,113 @@
       return r.data;
     }
     let stories=[],viewing=null;
+    const activity=(op,data={})=>rpcValue('pingme_activity',op,data);
+    function historyMatches(rows,query){
+      const q=query.trim();
+      if(!q)return rows;
+      const owners=new Set(rows.filter(r=>r.old===q||r.next===q||r.active===q).map(r=>r.active).filter(Boolean));
+      return rows.filter(r=>owners.has(r.active)||[r.old,r.next,r.active].some(n=>n?.includes(q)));
+    }
+    async function showActivity(op,data={}){
+      const owner=account?.uid;
+      if(!owner)return;
+      const history=op==='history',title=history?'Riwayat Pergantian PIN':op==='story_readers'?'Dilihat oleh':'Dibaca oleh';
+      const root=byId('activity-body'),box=document.createElement('div');
+      root.replaceChildren(box);byId('activity-title').textContent=title;
+      openModal('activity-modal');box.textContent='Memuat…';
+      const valid=()=>account?.uid===owner&&box.parentNode===root;
+      try{
+        const rows=await activity(op,data);
+        if(!valid())return;
+        box.replaceChildren();
+        if(history){
+          const input=document.createElement('input');
+          input.type='search';input.inputMode='numeric';input.maxLength=6;
+          input.placeholder='Cari PIN lama atau baru';input.setAttribute('aria-label',input.placeholder);
+          input.className='w-full p-3 bg-slate-950 rounded-xl border border-slate-600';
+          const list=document.createElement('div');box.append(input,list);
+          const draw=()=>{
+            list.replaceChildren();
+            const matches=historyMatches(rows,input.value);
+            if(!matches.length)shopText(list,input.value?'PIN tidak ditemukan.':'Belum ada pergantian PIN.');
+            for(const r of matches){
+              shopText(list,r.old+' → '+r.next,'font-bold text-emerald-300 border-t border-slate-700 pt-3 mt-3');
+              shopText(list,'PIN lama dipensiunkan · '+(r.active?'PIN aktif '+r.active:'Akun tidak aktif'));
+              shopText(list,new Date(r.at).toLocaleString('id-ID'));
+            }
+          };
+          input.oninput=draw;draw();
+        }else{
+          byId('activity-title').textContent=title+' ('+rows.length+')';
+          if(!rows.length)shopText(box,'Belum ada pembaca yang tercatat.');
+          for(const r of rows){
+            const contact=state.contacts.find(c=>c.pin===r.pin);
+            shopText(box,contact?.name||'PIN '+r.number,'font-bold text-emerald-300 pt-2');
+            shopText(box,(contact?.name?'PIN '+r.number+' · ':'')+new Date(r.at).toLocaleString('id-ID'));
+          }
+          shopText(box,'Waktu pertama kali tampil di layar. Perangkat versi lama mungkin belum tercatat.','text-xs text-slate-400 mt-4');
+        }
+        actionButton(box,'Muat ulang',()=>showActivity(op,data));
+      }catch{
+        if(!valid())return;
+        box.textContent='Data belum tersedia. Periksa koneksi atau izin akses.';
+        actionButton(box,'Coba lagi',()=>showActivity(op,data));
+      }
+    }
+
+    // The server derives the reader from the current device session.
+    const seenOnScreen=new Set();
+    let checkingViews=false,storyReady=null;
+    function onScreen(element,container){
+      if(!element||document.hidden||!document.hasFocus())return false;
+      const r=element.getBoundingClientRect(),frame=container.getBoundingClientRect();
+      const top=Math.max(0,r.top,frame.top),bottom=Math.min(innerHeight,r.bottom,frame.bottom);
+      if(!r.width||!r.height||bottom-top<Math.min(r.height*.6,80))return false;
+      return element.contains(document.elementFromPoint(r.left+r.width/2,(top+bottom)/2));
+    }
+    async function recordViews(){
+      if(!account||document.hidden||checkingViews||navigator.onLine===false)return;
+      const uid=account.uid;
+      checkingViews=true;
+      try{
+        let keys=[],op,data;
+        if(!byId('status-viewer-modal').classList.contains('hidden')){
+          const s=viewing;
+          if(!s?.id||storyReady!==s.id||s.pin===state.myPin)return;
+          const key=uid+':story:'+s.id;
+          if(seenOnScreen.has(key)||!onScreen(byId(s.hasImage?'viewer-status-img':'viewer-status-text'),byId('status-viewer-modal')))return;
+          keys=[key];op='view_story';data={id:s.id};
+        }else{
+          const g=currentChat(),box=byId('chat-messages');
+          if(!state.activeIsGroup||!g?.shared||byId('chat-room-view').classList.contains('hidden'))return;
+          const posts=[];
+          for(const el of box.querySelectorAll('[data-read-index]')){
+            const m=g.messages[Number(el.dataset.readIndex)];
+            if(!m?.postId||m.mine||m.unreadable||m.text==='[Pesan dihapus]'||String(m.postId)!==el.dataset.post)continue;
+            const key=uid+':post:'+m.postId+':'+m.postRev;
+            if(seenOnScreen.has(key)||!onScreen(el,box))continue;
+            posts.push({id:m.postId,rev:m.postRev??null});keys.push(key);
+            if(posts.length===100)break;
+          }
+          if(!posts.length)return;
+          op='view_posts';data={room:g.id,posts};
+        }
+        if(await activity(op,data)===true&&account?.uid===uid){
+          for(const key of keys)seenOnScreen.add(key);
+          while(seenOnScreen.size>3000)seenOnScreen.delete(seenOnScreen.values().next().value);
+        }
+      }catch{}finally{checkingViews=false;}
+    }
+    let viewTimer;
+    function scheduleViews(){
+      clearTimeout(viewTimer);viewTimer=setTimeout(recordViews,400);
+    }
+    for(const event of ['focus','online','pageshow'])window.addEventListener(event,scheduleViews);
+    document.addEventListener('visibilitychange',scheduleViews);
+    byId('chat-messages').addEventListener('scroll',scheduleViews,{passive:true});
+    setInterval(()=>{if(!document.hidden&&(state.activeIsGroup||storyReady))void recordViews()},10000);
+
+
     // Only IDs and expiry times, scoped to the account on this browser.
     function storyReadKey(){
       return account?.uid?'pingme_story_reads:'+account.uid:null;
@@ -5765,6 +5885,7 @@
     }
     async function viewStatus(idx){
       const st=visibleStories()[idx];if(!st)return;
+      storyReady=null;byId('status-readers').hidden=!st.id||st.pin!==state.myPin;
       rememberStory(st);viewing=st;renderStatusBar();storyStep(0);
       byId('story-owner').replaceChildren(storyAvatar(st.pin||state.myPin,st.author));
       byId('viewer-status-author').textContent=st.author+(st.id?'':' · Lokal');
@@ -5778,7 +5899,11 @@
           const url=st.id?'data:image/jpeg;base64,'+(await story('photo',{id:st.id}))[0].img:st.img;
           if(viewing!==st&&(!st.id||viewing?.id!==st.id))return;
           img.src=url;img.classList.remove('hidden');
-        }catch(_){showToast('Foto status tidak tersedia.');}
+          await img.decode();
+        }catch(_){if(viewing?.id===st.id)showToast('Foto status tidak tersedia.');return;}
+      }
+      if(st.id&&viewing?.id===st.id&&!byId('status-viewer-modal').classList.contains('hidden')){
+        storyReady=st.id;scheduleViews();
       }
     }
     async function removeStory(){
