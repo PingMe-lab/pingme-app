@@ -16,11 +16,14 @@ async function run(){
  const closeModal=id=>{byId(id).classList.add('hidden');byId(id).style.display='none'}
  const currentChat=()=>null,showToast=()=>{},fileNote=msg=>events.push(msg),refreshStories=async()=>{}
  let call=null,unlockedTone
- const media16=async(op,data)=>events.push({op,data})
+ let viewing,storyReady
+ const visibleStories=()=>[{id:'story',pin:'peer',hasVideo:true,text:'clip'}]
+ const storyStep=()=>{},rememberStory=()=>{},renderStatusBar=()=>{},scheduleViews=()=>{},storyAvatar=()=>document.createElement('span')
+ const media16=async(op,data)=>op==='video'?events[0].data:events.push({op,data})
  ${part('function asData(file)','async function openStored(').split('\n    }')[0]+'\n    }'}
  ${part('async function readPhoto(file)','let productImages=')}
  ${part('let photoGeneration=','async function toggleVoiceNote')}
- ${part('let statusFile=','async function viewStatus(')}
+ ${part('let statusFile=','async function removeStory(')}
  ${part('function prepareRingback()','function ringPhone(')}
  `})
  const size=await page.evaluate(async()=>{
@@ -44,6 +47,9 @@ async function run(){
    return [events.length,events[0].op,events[0].data.video.length,window._liveCamStream===null]
  })
  assert(video[0]===1&&video[1]==='post_video'&&video[2]>200&&video[3])
+ await page.evaluate(()=>viewStatus(0))
+ await page.waitForFunction(()=>storyReady==='story'&&byId('viewer-status-video').videoWidth>0,null,{timeout:8000})
+ assert(await page.evaluate(()=>{clearStoryPlayer();return !storyURL&&byId('viewer-status-video').hidden}))
  for(const [width,height] of [[360,740],[740,360]]){
    await page.setViewportSize({width,height})
    const dims=await page.evaluate(()=>{

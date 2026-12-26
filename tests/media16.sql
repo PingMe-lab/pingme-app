@@ -12,7 +12,7 @@ create function pingme_private.story(op text,data jsonb) returns jsonb language 
  select coalesce(jsonb_agg(jsonb_build_object('id',id,'pin',author)),'[]') from pingme_private.stories
  where auth.uid()::text not like '%3' and sent>now()-interval '24 hours'
 $$;
-create function pingme_private.shop(op text,data jsonb) returns jsonb language plpgsql as $$
+create function pingme_private.shop(op text,data jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
 begin
  if op='publish' then insert into pingme_private.products(seller,image,extra_images) values(auth.uid(),data->>'image',data->'extra_images');
  elsif op='edit_product' then update pingme_private.products set image=data->>'image',extra_images=data->'extra_images',revision=revision+1 where seller=auth.uid() and id=(data->>'id')::uuid;
