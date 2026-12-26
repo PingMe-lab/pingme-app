@@ -38,7 +38,7 @@
   <script defer src="/supabase.js"></script>
   <script defer src="/qrcode.js"></script>
   <script defer src="/jsQR.js"></script>
-  <script defer src="/secure.js?v=232"></script>
+  <script defer src="/secure.js?v=23813"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
@@ -180,7 +180,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.12</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.13</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -1682,7 +1682,8 @@
       return {apikey:SB_KEY, Authorization:'Bearer ' + session.access_token};
     }
     function messageEndpoint() {
-      return SB_URL + '/rest/v1/' + (account ? 'pingme_inbox' : 'messages');
+      if(!account)throw Error('Masuk ke akun PingMe terlebih dahulu.');
+      return SB_URL + '/rest/v1/pingme_inbox';
     }
 
     const savedRaw = localStorage.getItem('pingme_verified_mode') ? null :
@@ -2332,7 +2333,16 @@
           if(pin===state.myPin)continue;
           const name=item.shared?nameOf(item,pin):item.name;
           if(!r.keys[pin])pending.push(name);
-          else if(!await P22.check(pin,r.keys[pin]))unverified.push(name);
+          else try{
+            if(!await P22.check(pin,r.keys[pin]))unverified.push(name);
+          }catch(error){
+            if(error.code!=='KEY_CHANGED')throw error;
+            if(!relevant())return;
+            const box=guidePage('Kunci anggota berubah','Konfirmasi langsung dengan pemilik akun sebelum memindai QR keamanan. QR kontak biasa hanya memperbarui PIN.',item.name);
+            shopText(box,'Periksa identitas '+name);
+            qrOptions(box,[name]);box.querySelector('details').open=true;
+            primary(box,'Kembali',finishGuide);return;
+          }
         }
         if(!relevant())return;
         const canLock=!item.shared||isAdmin(item);
@@ -2364,6 +2374,11 @@
         }).id='lock-chat';
       }catch(_){
         if(!relevant())return;
+        if(_?.code==='KEY_CHANGED'){
+          const box=guidePage('Kunci kontak berubah','Konfirmasi langsung dengan pemilik akun sebelum memindai QR keamanan.',item?.name);
+          qrOptions(box);box.querySelector('details').open=true;
+          primary(box,'Kembali',finishGuide);return;
+        }
         const box=guidePage('Belum bisa memeriksa keamanan','Periksa koneksi. Jika kunci berubah, jangan kirim informasi pribadi.');
         primary(box,'Coba lagi',()=>threadSettings(item));
       }
@@ -2401,13 +2416,21 @@
         Object.assign(m,meta);delete m.unreadable;
       }catch(_){
         m.text='Pesan terkunci atau tidak dapat diverifikasi. Periksa kunci di Privasi.';
-        m.unreadable={wire,from,room,id};delete m.encrypted;
+        m.unreadable={wire,from,room,id,sentTo};delete m.encrypted;
       }
     }
     async function restoreUnread(){
+      const owner=account?.uid;
+      if(!owner)return;
       for(const c of [...state.contacts,...state.groups])for(const m of c.messages||[]){
-        if(!m.unreadable)continue;
-        const {wire,from,room,id}=m.unreadable;await secureReceive(m,wire,from,room,id);
+        const locked=m.unreadable;
+        if(!locked)continue;
+        if(account?.uid!==owner)return;
+        const {wire,from,room,id,sentTo}=locked, restored={};
+        await secureReceive(restored,wire,from,room,id,sentTo);
+        if(account?.uid!==owner)return;
+        if(!restored.encrypted||m.unreadable!==locked||!c.messages.includes(m)||c.hiddenPosts?.[id])continue;
+        Object.assign(m,restored);delete m.unreadable;
       }
       saveState();renderChatList();if(currentChat())renderMessages();
     }
@@ -2438,7 +2461,7 @@
       await chatOp('edit_dm',{peer:item.pin,key:m.clientKey,text:wire||text});
     }
     async function cloudSendRow(receiverPin, text, isPing, extraHtml, clientKey, queueable=false,signal) {
-      if (!account && localStorage.getItem('pingme_verified_mode')) return false;
+      if (!account) return false;
       if (!receiverPin || Boolean(account) !== verifiedPin.test(receiverPin.toUpperCase().trim())) return false;
       try {
         const res = await fetch(messageEndpoint(), {
@@ -2527,15 +2550,18 @@
 
 
 
-    async function pollCloudIncoming() {
+    let pollPending=false;
+    async function pollCloudIncoming(urgent=false) {
       const myPin = (state.myPin || '').toUpperCase().trim();
-      if (!myPin || polling || (!account && localStorage.getItem('pingme_verified_mode'))) return;
+      if(!account||!myPin)return;
+      if(polling){if(urgent)pollPending=true;return;}
+      const owner=account.uid;
       polling = true;
       try {
         const startedAt=Date.now();
         const after = state.inbox?.pin === myPin ? state.inbox.lastId : 0;
         const rows = await inboxRows(myPin, 'id=gt.' + after + '&order=id.asc&limit=50');
-        if (myPin !== state.myPin || !Array.isArray(rows)) return;
+        if (account?.uid!==owner||myPin !== state.myPin || !Array.isArray(rows)) return;
         document.getElementById('cloud-badge').textContent = account ? 'TERVERIFIKASI' : 'BELUM MASUK';
         syncFailed = false;
         if (!rows.length){window.pmInboxAt=startedAt;return;}
@@ -2604,8 +2630,12 @@
           if (!contact && sPin) {
             let contactPin;
             if (account) try {contactPin=(await resolveContact(sPin)).contact_pin;} catch (_) {}
-            contact = { pin: sPin, contactPin, name: sName, photo: '', unread: 0, messages: [] };
-            state.contacts.unshift(contact);
+            if(account?.uid!==owner||myPin!==state.myPin)return;
+            contact=state.contacts.find(c=>c.pin===sPin);
+            if(!contact){
+              contact={pin:sPin,contactPin,name:sName,photo:'',unread:0,messages:[]};
+              state.contacts.unshift(contact);
+            }
           }
 
           if (contact) {
@@ -2656,6 +2686,8 @@
             pingReceived ||= recent && row.is_ping === true;
           }
         }
+        if(account?.uid!==owner||myPin!==state.myPin)return;
+        if(rows.length===50)pollPending=true;
         state.inbox = { pin: myPin, lastId: rows[rows.length - 1].id };
         if(rows.length<50)window.pmInboxAt=startedAt;
         saveState();
@@ -2671,7 +2703,13 @@
         document.getElementById('cloud-badge').textContent = 'TERTUNDA';
         if (!syncFailed) showToast('Sinkronisasi pesan tertunda. Akan dicoba kembali.');
         syncFailed = true;
-      } finally { polling = false; }
+      } finally {
+        polling=false;
+        if(pollPending){
+          pollPending=false;
+          if(account?.uid===owner)setTimeout(()=>void pollCloudIncoming(true),80);
+        }
+      }
     }
 
     function updateAppBadgeCount() {
@@ -2778,7 +2816,7 @@
       if(String(raw).startsWith('P22QR:')){
         stopQrCameraScan();
         if(!account){showAccountLogin();return true;}
-        P22.verify(String(raw)).then(pin=>{closeModal('add-pin-modal');showToast('QR keamanan cocok · PIN '+pin);})
+        P22.verify(String(raw)).then(pin=>{closeModal('add-pin-modal');showToast('QR keamanan cocok · PIN '+pin);void restoreUnread().catch(()=>{});})
           .catch(()=>scanStatus('Kunci tidak cocok atau belum bisa diperiksa. Jangan lanjutkan.'));
         return true;
       }
@@ -2967,7 +3005,10 @@
         return showAccountLogin();
       }
       const ex = state.contacts.find(c => c.pin === pin);
-      if (ex) {ex.name = name; if (contactPin) ex.contactPin=contactPin;}
+      if(ex){
+        if(!ex.name||!account||name==='AdminPingMe')ex.name=name;
+        if(contactPin)ex.contactPin=contactPin;
+      }
       else state.contacts.unshift({ pin, contactPin, name, photo: '', unread: 0, messages: [] });
       saveState();
       renderChatList();
@@ -3009,7 +3050,7 @@
       document.getElementById('room-subtitle').textContent = isGroup ? (item.members?.length || 1) + ' Anggota' : 'PIN: ' + labelPin(item);
       byId('room-options').open=false;
       const rAv = document.getElementById('room-avatar');
-      rAv.innerHTML = item.photo ? `<img src="${item.photo}" class="w-full h-full object-cover" />` : (isGroup ? '👥' : item.name.slice(0, 2).toUpperCase());
+      rAv.innerHTML = item.photo ? `<img src="${escapeText(item.photo)}" class="w-full h-full object-cover" />` : (isGroup ? '👥' : escapeText(item.name.slice(0, 2).toUpperCase()));
       document.getElementById('btn-manage-group').classList.toggle('hidden', !isGroup);
       roomHeader();void securityBar(item);
       document.getElementById('chat-room-view').classList.remove('hidden');
@@ -3321,10 +3362,10 @@
             ${productCard(m.product)}
             ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${escapeText(m.replyText)}</div>` : ''}
             ${!m.mine && state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${escapeText(m.author?nameOf(item,m.author):m.sender || 'Anggota')}</div>` : ''}
-            ${m.mediaUrl && m.mediaType === 'image' ? `<img src="${m.mediaUrl}" onclick="event.stopPropagation(); openImageLightbox('${m.mediaUrl}')" class="rounded-xl max-h-48 mb-1 cursor-zoom-in" />` : ''}
-            ${m.mediaUrl && m.mediaType === 'video' ? `<video src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="rounded-xl max-h-48 mb-1"></video>` : ''}
-            ${m.mediaUrl && m.mediaType === 'audio' ? `<audio src="${m.mediaUrl}" onclick="event.stopPropagation()" controls class="w-48 h-8 mb-1"></audio>` : ''}
-            ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${m.mediaUrl}" download="${escapeText(m.fileName || 'dokumen')}" onclick="event.stopPropagation()" class="block underline font-bold mb-1">📄 Unduh ${escapeText(m.fileName || 'Dokumen')}</a>` : ''}
+            ${m.mediaUrl && m.mediaType === 'image' ? `<img src="${escapeText(m.mediaUrl)}" onclick="event.stopPropagation(); openImageLightbox(this.src)" class="rounded-xl max-h-48 mb-1 cursor-zoom-in" />` : ''}
+            ${m.mediaUrl && m.mediaType === 'video' ? `<video src="${escapeText(m.mediaUrl)}" onclick="event.stopPropagation()" controls class="rounded-xl max-h-48 mb-1"></video>` : ''}
+            ${m.mediaUrl && m.mediaType === 'audio' ? `<audio src="${escapeText(m.mediaUrl)}" onclick="event.stopPropagation()" controls class="w-48 h-8 mb-1"></audio>` : ''}
+            ${m.mediaUrl && m.mediaType === 'file' ? `<a href="${escapeText(m.mediaUrl)}" download="${escapeText(m.fileName || 'dokumen')}" onclick="event.stopPropagation()" class="block underline font-bold mb-1">📄 Unduh ${escapeText(m.fileName || 'Dokumen')}</a>` : ''}
             ${thumbSlot(m,idx)}
             ${safePath(m.filePath) && ['file','image','video','audio'].includes(m.mediaType) ? `<button type="button" class="block underline font-bold py-2" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();openStored(this,'${m.filePath}','${m.mediaType}')">${m.mediaType==='file'?'Unduh berkas':m.mediaType==='video'?'Buka video':m.mediaType==='audio'?'Putar suara':'Buka foto'}</button>` : ''}
             ${m.remoteMedia && Number.isSafeInteger(m.cloudId) ? `<button type="button" class="text-emerald-300 underline" data-filename="${escapeText(m.fileName)}" onclick="event.stopPropagation();loadAttachment(this,${m.cloudId})">Buka lampiran</button>` : ''}
@@ -3344,6 +3385,7 @@
       const input = document.getElementById('chat-input');
       const text = (forwarded??input?.value??'').trim();
       if (!text || !state.activeChatId) return;
+      if(!account)return showAccountLogin();
 
       const item = state.activeIsGroup
         ? state.groups.find(g => g.id === state.activeChatId)
@@ -3356,8 +3398,9 @@
         if(!mayPost(item))return showToast('Hanya admin yang boleh mengirim.');
         const quote=state.replyTo||'';
         if(!forwarded)input.value='';cancelReply();
-        try{await changeGroup(item,'post',{text,quote});}catch(_){
+        try{await changeGroup(item,'post',{text,quote});}catch(error){
           if(!input.value&&!forwarded&&currentChat()===item)input.value=text;
+          if(error.code==='KEY_CHANGED'&&currentChat()===item)return threadSettings(item);
           showToast('Pesan grup gagal. Periksa izin dan koneksi.');
         }
         return;
@@ -3829,9 +3872,17 @@
     }
     const pretty=(op,data)=>rpcValue('pingme_pretty',op,data);
     async function refreshPin(contact){
-      const p=await resolveContact(contact?.pin||state.myPin);
+      const owner=account?.uid, pin=contact?.pin||state.myPin, original=contact?.contactPin;
+      if(!owner)return;
+      const p=await resolveContact(pin);
+      if(account?.uid!==owner||p.pin!==pin)return;
       if(contact){
+        if(!state.contacts.includes(contact)||contact.pin!==pin||contact.contactPin!==original)return;
+        for(const group of state.groups){
+          if(group.shared&&group.members?.includes(pin)&&group.numbers)group.numbers[pin]=p.contact_pin;
+        }
         if(contact.contactPin===p.contact_pin)return;
+        if(contact.name==='PIN '+original)contact.name='PIN '+p.contact_pin;
         contact.contactPin=p.contact_pin;saveState();renderChatList();
         if(currentChat()===contact)byId('room-subtitle').textContent='PIN: '+labelPin(contact);
       }else if(p.contact_pin!==account.number){
@@ -4084,14 +4135,14 @@
         const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
         const side=Math.max(img.width,img.height);
         if(!side||!img.width||!img.height)throw Error();
-        for(const edge of [960,800,640,480,420,320,240,180]){
+        for(const edge of new Set([1440,1280,1120,960,800,720,640,560,480,420,320,240,180].map(n=>Math.min(n,side)))){
           const scale=Math.min(1,edge/side);
           canvas.width=Math.max(1,Math.round(img.width*scale));
           canvas.height=Math.max(1,Math.round(img.height*scale));
           ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
           ctx.imageSmoothingQuality='high';
           ctx.drawImage(img,0,0,canvas.width,canvas.height);
-          for(const quality of [0.92,0.85,0.78]){
+          for(const quality of [0.94,0.88,0.82,0.76,0.70]){
             const data=canvas.toDataURL('image/jpeg',quality);
             if(data.startsWith('data:image/jpeg;base64,')&&data.length<=64000)return data;
           }
@@ -4641,13 +4692,37 @@
       }catch{}
       return 'tidak dikenal';
     }
+    async function checkAndroidRegistration(ask){
+      const owner=account.uid;
+      if(!ask&&Date.now()-lastRegistration<60000)return;
+      registering=true;clearTimeout(retryAt);
+      try{
+        const result=await limitPush(client().rpc('pingme_push_ready'));
+        if(account?.uid!==owner)return;
+        if(result.error||typeof result.data!=='boolean')throw Error();
+        if(result.data){
+          lastRegistration=Date.now();retryIndex=0;
+          pushStatus('APK terdaftar. Ketuk Tes untuk memeriksa izin dan penerimaan di HP.',true);
+          if(ask)showToast('APK terdaftar. Coba Tes notifikasi di Privasi.');
+          return;
+        }
+        pushStatus('APK belum terdaftar. Izinkan notifikasi Android, lalu buka kembali PingMe. Ketuk untuk panduan.');
+      }catch{
+        if(account?.uid!==owner)return;
+        pushStatus('Status notifikasi belum bisa diperiksa. Periksa koneksi dan ketuk untuk mencoba lagi.');
+      }finally{registering=false;}
+      lastRegistration=0;
+      byId('test-push').hidden=false;
+      byId('notification-choice').textContent='Periksa lagi';
+      if(ask)showPermissionHelp();
+      if(retryIndex<2)retryAt=setTimeout(()=>{
+        if(account?.uid===owner&&!document.hidden)void requestNotifPerm(false);
+      },[8000,30000][retryIndex++]);
+    }
     async function requestNotifPerm(ask=true,repair=false){
       if(!account)return showAccountLogin();
       if(registering)return;
-      if(/Android.*; wv[)]/i.test(navigator.userAgent)&&!window.PushManager){
-        pushStatus('Pastikan notifikasi PingMe diizinkan di Android.');byId('test-push').hidden=false;
-        byId('push-prompt').hidden=true;byId('push-entry').hidden=true;return;
-      }
+      if(nativeEntry()&&!window.PushManager)return checkAndroidRegistration(ask);
       if(!('Notification' in window)||!navigator.serviceWorker||!window.PushManager)
         return pushStatus('Buka PingMe di Chrome terbaru atau dari ikon yang dipasang lewat Chrome.');
       registering=true;
@@ -4833,12 +4908,12 @@
       if(!data?.id||!['accept','reject'].includes(data.action))return;
       if(call?.id===data.id&&call.phase==='ringing'){
         if(data.action==='reject')rejectOrEndCall();else void acceptIncomingCall();
-      }else{pendingAction=data;void pollCloudIncoming();}
+      }else{pendingAction=data;void pollCloudIncoming(true);}
     }
     navigator.serviceWorker?.addEventListener('message',e=>{
       if(e.data?.type==='CALL_ACTION_FROM_NOTIF')notificationAction(e.data);
       if(e.data?.type==='FORCE_POLL_NOW'&&account){
-        void pollCloudIncoming();if(e.data.kind==='group')void refreshGroups();
+        void pollCloudIncoming(true);if(e.data.kind==='group')void refreshGroups(false,true);
       }
     });
 
@@ -5426,26 +5501,32 @@
       item.name=alias.slice(0,80);byId('room-title').textContent=item.name;
       saveState();roomHeader();renderChatList();showToast('Nama kontak diperbarui.');
     }
-    async function refreshGroups(manual=false){
+    let groupPending=false;
+    async function refreshGroups(manual=false,urgent=false){
       const btn=byId('refresh-rooms');
-      if(!account||btn.disabled)return;
+      if(!account)return;
+      if(btn.disabled){if(urgent)groupPending=true;return;}
       btn.hidden=false;btn.disabled=true;
       if(manual){btn.textContent='Memuat grup…';byId('search-chat').value='';renderChatList();}
       try{
         await syncRooms();
         btn.textContent='↻ Sinkronkan grup · '+state.groups.filter(g=>g.shared).length+' grup bersama';
-        if(manual)showToast('Daftar grup diperbarui.');
+        if(manual){await restoreUnread();showToast('Daftar grup diperbarui.');}
       }catch(_){btn.textContent='Grup belum tersinkron · Ketuk untuk mencoba lagi';}
-      finally{btn.disabled=false;}
+      finally{btn.disabled=false;if(groupPending){groupPending=false;void refreshGroups();}}
     }
+    const verifiedPosts=new WeakMap();
     let roomsQueue=Promise.resolve();
     function syncRooms(){
       if(!account)return;
+      const owner=account.uid;
       roomsQueue=roomsQueue.catch(()=>{}).then(async()=>{
+        if(account?.uid!==owner)return;
         const startedAt=Date.now();
         let groupAlert=false;
         const known=state.groups.filter(g=>g.shared);
         const changes=await chatOp('sync',Object.fromEntries(known.map(g=>[g.id,g.rev])));
+        if(account?.uid!==owner)return;
         if(!Array.isArray(changes))throw Error('Sync unavailable');
         const ids=new Set(changes.map(x=>x.id));
         let changed=known.some(g=>!ids.has(g.id)),active=false;
@@ -5456,7 +5537,7 @@
           changed=true;
           let g=state.groups.find(x=>x.id===row.id);
           if(!g){g={id:row.id,messages:[],unread:0,shared:true};state.groups.unshift(g);}
-          Object.assign(g,{name:row.title,photo:row.logo,members:row.members,numbers:row.numbers,admins:row.admins,creator:row.creator,locked:row.locked,rev:row.rev});
+          Object.assign(g,{name:row.title,photo:row.logo,members:row.members,numbers:row.numbers,admins:row.admins,creator:row.creator,locked:row.locked});
           const opened=!document.hidden&&state.activeIsGroup&&state.activeChatId===g.id;
           active ||= opened;
           const postIndexes=new Map(g.messages.map((m,i)=>[m.postId,i]));
@@ -5467,7 +5548,11 @@
             const msg={sentAt:Date.parse(p.sent)||null,postId:p.id,text:p.body,author:p.author,sender:nameOf(g,p.author),mine:p.author===state.myPin,replyText:p.quote,edited:p.edited,
               time:new Date(p.sent).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),status:'[D]'};
             if(p.body.startsWith('P22.{')){
+              const previous=g.messages[ix];
+              if(previous?.encrypted&&previous.author===p.author&&verifiedPosts.get(previous)===p.body)continue;
               await secureReceive(msg,p.body,p.author,g.id,p.id);
+              if(account?.uid!==owner)return;
+              if(msg.encrypted)verifiedPosts.set(msg,p.body);
               if(msg.encrypted&&!g.secured){g.secured=true;if(currentChat()===g)void securityBar(g);}
             }
             const a=p.body.startsWith('P22.{')?null:p.attachment;
@@ -5475,13 +5560,15 @@
               Object.assign(msg,{filePath:a.path,fileName:a.name,mediaType:a.kind});
             }
             if(g.hiddenPosts?.[p.id])continue;
-            if(ix>=0)g.messages[ix]=msg;
+            const position=ix<0||g.messages[ix]?.postId===p.id?ix:g.messages.findIndex(m=>m.postId===p.id);
+            if(position>=0)g.messages[position]=msg;
             else {
               postIndexes.set(p.id,g.messages.length);
               g.messages.push(msg);if(!opened&&!msg.mine)g.unread++;
               if(!msg.mine&&msg.sentAt&&Math.abs(startedAt-msg.sentAt)<45000&&window.pmRoomsAt)groupAlert=true;
             }
           }
+          g.rev=row.rev;
         }
         window.pmRoomsAt=startedAt;
         if(call?.room&&!groupValid(state.groups.find(g=>g.id===call.room),call.host,call.pins)){
@@ -5504,8 +5591,10 @@
       }
       if(route&&!sameDestination(route))throw Error('cancel');
       await chatOp(op,{room:g.id,...values});
-      if(op==='post')void pushApi({op:'group',room:g.id}).catch(()=>{});
-      await syncRooms();
+      if(op==='post'){
+        void pushApi({op:'group',room:g.id}).catch(()=>{});
+        try{await syncRooms()}catch{showToast('Pesan terkirim. Tampilan grup akan diperbarui otomatis.');}
+      }else await syncRooms();
     }
     async function createNewGroup(e){
       e.preventDefault();if(!account)return showAccountLogin();
@@ -6164,7 +6253,7 @@
       document.getElementById('header-pin').textContent = account ? (infoPin===state.myPin?'PingMe':myNumber()) : 'Belum masuk';
       document.getElementById('local-login').hidden = !!account;
       const hAv = document.getElementById('header-avatar');
-      hAv.innerHTML = state.myPhoto ? `<img src="${state.myPhoto}" class="w-full h-full object-cover" />` : escapeText((state.myName || 'PM').slice(0, 2).toUpperCase());
+      hAv.innerHTML = state.myPhoto ? `<img src="${escapeText(state.myPhoto)}" class="w-full h-full object-cover" />` : escapeText((state.myName || 'PM').slice(0, 2).toUpperCase());
     }
 
     function storyGroups(){
@@ -6285,12 +6374,12 @@
       list.innerHTML = items.map(item => {
         const id = item.isGroup ? item.id : item.pin;
         const lastMsg = item.latest ? (item.latest.text || '📎 Media') : (item.isGroup ? 'Grup PIN aktif' : 'PIN: ' + labelPin(item));
-        const badge = item.unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px]">${item.unread}</span>` : '';
+        const badge = item.unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px]">${Number(item.unread)}</span>` : '';
         return `
-          <div onclick="openChatRoom('${id}', ${item.isGroup})" class="px-4 py-3 hover:bg-slate-800/60 flex items-center justify-between cursor-pointer transition">
+          <div data-chat="${escapeText(id)}" onclick="openChatRoom(this.dataset.chat, ${item.isGroup})" class="px-4 py-3 hover:bg-slate-800/60 flex items-center justify-between cursor-pointer transition">
             <div class="flex items-center space-x-3 min-w-0">
               <div class="w-11 h-11 rounded-2xl ${item.isGroup ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'} font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden">
-                ${item.photo ? `<img src="${item.photo}" class="w-full h-full object-cover" />` : (item.isGroup ? '👥' : escapeText((item.name || 'P').slice(0, 2).toUpperCase()))}
+                ${item.photo ? `<img src="${escapeText(item.photo)}" class="w-full h-full object-cover" />` : (item.isGroup ? '👥' : escapeText((item.name || 'P').slice(0, 2).toUpperCase()))}
               </div>
               <div class="min-w-0">
                 <div class="text-xs font-extrabold text-white truncate">${escapeText(item.name)}</div>
@@ -6427,9 +6516,23 @@
         }
         setInterval(checkDevice,10000);
         document.addEventListener('visibilitychange',()=>{if(!document.hidden) checkDevice();});
-        for (const c of state.contacts) if (!c.contactPin && verifiedPin.test(c.pin)) {
-          resolveContact(c.pin).then(data=>{c.contactPin=data.contact_pin;saveState();renderChatList();}).catch(()=>{});
+        let pinSyncRunning=false,lastPinSync=0;
+        async function syncContactNumbers(){
+          if(pinSyncRunning||!account||document.hidden||navigator.onLine===false||Date.now()-lastPinSync<60000)return;
+          pinSyncRunning=true;
+          const owner=account.uid;
+          try{
+            for(const c of [...state.contacts]){
+              if(account?.uid!==owner||document.hidden||navigator.onLine===false)return;
+              if(verifiedPin.test(c.pin))await refreshPin(c).catch(()=>{});
+            }
+            lastPinSync=Date.now();
+          }finally{pinSyncRunning=false;}
         }
+        void syncContactNumbers();
+        window.addEventListener('online',()=>{lastPinSync=0;void syncContactNumbers();});
+        setInterval(syncContactNumbers,600000);
+        document.addEventListener('visibilitychange',()=>{if(!document.hidden)void syncContactNumbers();});
       }
       const scanned=sessionStorage.getItem('pingme_scanned_contact');
       if (account && scanned && (sixPin.test(scanned) || verifiedPin.test(scanned))) {
@@ -6485,7 +6588,7 @@
         window.addEventListener('focus',()=>{if(helpRole)void checkHelp()});
         const refresh=()=>refreshGroups();
         window.addEventListener('online',refresh);
-        const wake=()=>{if(!document.hidden){void flushQueue(true);if(currentChat())void securityBar(currentChat());}};
+        const wake=()=>{if(!document.hidden){void pollCloudIncoming(true);void flushQueue(true);if(currentChat())void securityBar(currentChat());}};
         setInterval(()=>{const item=currentChat();if(!document.hidden&&item&&!item.id&&!item.secured)void securityBar(item);},20000);
         for(const ev of ['online','pageshow','focus'])window.addEventListener(ev,wake);
         document.addEventListener('visibilitychange',wake);
@@ -6511,7 +6614,7 @@
             permission.onchange=()=>{lastRegistration=0;if(!document.hidden)void requestNotifPerm(false)};
           }).catch(()=>{});
         }
-        window.addEventListener('online',wakePush);
+        window.addEventListener('online',()=>{lastRegistration=0;retryIndex=0;wakePush();});
         // APK WebView and PWA share the same network-first release check.
         let releaseChecked=0;
         const checkRelease=async()=>{
@@ -6569,7 +6672,7 @@
       setInterval(updateDay,30000);
       setInterval(()=>{if(!document.hidden)void pollCloudIncoming()},1500);
       setInterval(()=>{if(document.hidden)void pollCloudIncoming()},4500);
-      document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pollCloudIncoming()});
+
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(() => {});
     });
   </script>
