@@ -1,0 +1,21 @@
+name: PingMe recovery tests
+on:
+  push:
+    branches: ['test/pin-sync-23813']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/recovery.cjs
+      - run: node tests/photo.cjs
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: node tests/interop.cjs
