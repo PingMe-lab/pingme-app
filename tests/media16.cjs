@@ -59,17 +59,58 @@ async function run(){
    })
    assert.deepEqual(dims,[width,height,'cover'])
  }
- const sound=await page.evaluate(async()=>{
-   call={};prepareRingback();await unlockedTone.resume();ringback(call)
-   const tone=call.waitSound,active=!!call.waitTimer
-   await new Promise(r=>setTimeout(r,4200))
-   const repeated=!!call.waitSound&&tone!==call.waitSound
-   stopRingback(call);const stopped=!call.waitSound&&!call.waitTimer
-   call={offer:{}};ringback(call)
-   await unlockedTone.close()
-   return [active,repeated,stopped,!call.waitTimer]
+ await page.addScriptTag({content:`
+   const verifiedPin=/^peer$/,beginCall=(peer,mode)=>call={peer,mode},connectCall=c=>{events.push(c.mode)}
+   state.activeChatId='peer';state.activeIsGroup=false;
+   ${part('function startCall(mode)','function acceptIncomingCall()')}
+ `})
+ await page.evaluate(()=>{
+   const b=document.createElement('button');b.id='dial';b.textContent='Dial'
+   b.style.cssText='position:fixed;z-index:9999;top:10px;left:10px'
+   b.onclick=()=>startCall('voice');document.body.append(b)
  })
- assert.deepEqual(sound,[true,true,true,true]);assert.deepEqual(errors,[])
+ await page.click('#dial')
+ const sound=await page.evaluate(async()=>{
+   const ctx=unlockedTone,wait=ms=>new Promise(r=>setTimeout(r,ms))
+   const analyser=ctx.createAnalyser();analyser.fftSize=2048
+   const samples=new Float32Array(analyser.fftSize)
+   function level(){
+     analyser.getFloatTimeDomainData(samples)
+     return Math.sqrt(samples.reduce((s,x)=>s+x*x,0)/samples.length)
+   }
+   const player=call.waitAudio.player
+   const source=ctx.createMediaElementSource(player)
+   source.connect(analyser);analyser.connect(ctx.destination)
+   const mic=await navigator.mediaDevices.getUserMedia({audio:true})
+   let peak=0,repeat=0,quiet=1
+   for(let k=0;k<115;k++){
+     const t=player.currentTime,v=level()
+     if(k<30)peak=Math.max(peak,v)
+     if(t>1.5&&t<3.5)quiet=Math.min(quiet,v)
+     if(k>65&&t>.15&&t<.9)repeat=Math.max(repeat,v)
+     if(repeat>.05)break
+     await wait(50)
+   }
+   mic.getTracks().forEach(t=>t.stop())
+   retryRingback()
+   const fallback=call.waitAudio.source
+   fallback.connect(analyser);await wait(250)
+   const second=level()
+   stopRingback(call);await wait(160)
+   const silence=level()
+   const stopped=player.paused&&!call.waitAudio&&byId('call-wait-audio').hidden
+   const original=HTMLMediaElement.prototype.play
+   HTMLMediaElement.prototype.play=()=>Promise.reject(Error('blocked'))
+   call=null;startCall('video');await wait(100)
+   const switched=!!call.waitAudio?.source
+   stopRingback(call);HTMLMediaElement.prototype.play=original
+   call={offer:{}};ringback(call)
+   await ctx.close()
+   return {peak,quiet,repeat,second,silence,stopped,switched,incoming:!!call.waitAudio}
+ })
+ console.log('Ringback RMS measurements',JSON.stringify(sound))
+ assert(sound.peak>.05&&sound.quiet<.001&&sound.repeat>.05&&sound.second>.05&&sound.silence<.001)
+ assert(sound.stopped&&sound.switched&&!sound.incoming);assert.deepEqual(errors,[])
  console.log('Camera, status clip, full screen and ringback passed')
  }finally{await browser.close()}
 }
