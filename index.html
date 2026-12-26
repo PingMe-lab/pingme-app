@@ -3343,6 +3343,23 @@
       roomWindow+=100;renderMessages();
       box.scrollTop=box.scrollHeight-offset;
     }
+    // Touch browsers can redirect near misses to a nearby button.
+    // Compare the original contact point with the actual button bounds.
+    const messageList=document.getElementById('chat-messages');
+    let lastMenuTouch=null;
+    messageList.addEventListener('touchstart',e=>{
+      const t=e.touches[0];
+      lastMenuTouch=t?{x:t.clientX,y:t.clientY,time:e.timeStamp}:null;
+    },{passive:true,capture:true});
+    messageList.addEventListener('click',e=>{
+      const touch=lastMenuTouch;
+      lastMenuTouch=null;
+      if(!touch||!e.detail||e.timeStamp-touch.time>900||e.pointerType==='mouse')return;
+      const button=e.target.closest('[data-message-menu]');
+      if(!button)return;
+      const r=button.getBoundingClientRect();
+      if(touch.x<r.left||touch.x>=r.right||touch.y<r.top||touch.y>=r.bottom)e.stopPropagation();
+    },true);
     function renderMessages() {
       const box = document.getElementById('chat-messages');
       const item = state.activeIsGroup
@@ -3370,7 +3387,7 @@
         <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
           ${groupAvatar(m,idx)}
           <div data-read-index="${idx}" data-post="${escapeText(m.postId)}" class="message-bubble max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
-            ${m.text!=='[Pesan dihapus]'&&!m.unreadable&&!m.numberOrder&&!m.adOrder?`<div class="flex justify-end"><button type="button" aria-label="Tindakan pesan" title="Tindakan pesan" class="inline-flex items-center justify-center rounded-md opacity-80 hover:opacity-100 focus-visible:outline focus-visible:outline-2" style="min-width:44px;min-height:44px;margin-top:-6px;margin-right:-8px" onclick="event.stopPropagation();selectMsgAction(${idx})"><span aria-hidden="true">⌄</span></button></div>`:''}
+            ${m.text!=='[Pesan dihapus]'&&!m.unreadable&&!m.numberOrder&&!m.adOrder?`<div class="flex justify-end"><button type="button" data-message-menu aria-label="Tindakan pesan" title="Tindakan pesan" class="inline-flex items-center justify-center rounded-md opacity-80 hover:opacity-100 focus-visible:outline focus-visible:outline-2" style="width:44px;height:44px;touch-action:manipulation" onclick="event.stopPropagation();selectMsgAction(${idx})"><span aria-hidden="true">⌄</span></button></div>`:''}
             ${productCard(m.product)}
             ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${escapeText(m.replyText)}</div>` : ''}
             ${!m.mine && state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${escapeText(m.author?nameOf(item,m.author):m.sender || 'Anggota')}</div>` : ''}

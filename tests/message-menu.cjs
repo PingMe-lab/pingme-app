@@ -9,10 +9,10 @@ function extract(a,b){
 async function run(){
  const browser=await chromium.launch({channel:'chrome'})
  try{
-  const page=await browser.newPage({hasTouch:true,viewport:{width:360,height:740}})
+  const page=await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:360,height:740}})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
-  await page.setContent('<style>.message-bubble{padding:12px;margin:6px}img{width:32px;height:32px}</style><div id="chat-messages"></div>')
+  await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><style>.flex{display:flex}.justify-end{justify-content:flex-end}.message-bubble{padding:8px 12px;max-width:78%;font-size:15px;line-height:1.45;min-width:100px}.message-bubble>div:last-child{font-size:11px;text-align:right}img{width:32px;height:32px}</style><div id="chat-messages"></div>')
   await page.addScriptTag({content:`
     const events=[],state={},noop=()=>{},empty=()=>''
     let renderedRoom,roomWindow,previousCount,item
@@ -23,7 +23,7 @@ async function run(){
       openPretty=id=>events.push('pin'+id),openAdminServerModal=id=>events.push('ad'+id),
       threadSettings=()=>events.push('keys'),openStored=(el,path,type)=>events.push(type),
       openImageLightbox=()=>events.push('photo')
-    ${extract('function renderMessages()','async function sendTextMessage(')}
+    ${extract('const messageList=document.getElementById(','async function sendTextMessage(')}
     ${extract('function selectMsgAction(idx)','let recording=null')}
     function setup(group){
       item={shared:group,id:'x',pin:'x',messages:[
@@ -43,7 +43,12 @@ async function run(){
    for(const i of [0,1]){
     const b=bubble(i)
     await b.tap({position:{x:3,y:3}})
+    assert.deepEqual(await take(),[],'blank corner')
+    const bounds=await b.getByRole('button',{name:'Tindakan pesan'}).boundingBox()
+    await page.touchscreen.tap(bounds.x-6,bounds.y+20)
+    assert.deepEqual(await take(),[],'outside button')
     await b.getByText(i?'Received':'Sent',{exact:true}).tap()
+    assert.deepEqual(await take(),[],'text')
     await b.locator('div').last().tap()
     assert.deepEqual(await take(),[])
     const arrow=b.getByRole('button',{name:'Tindakan pesan'})
