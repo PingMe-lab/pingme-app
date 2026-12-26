@@ -59,7 +59,7 @@ async function run(){
     await arrow.press('Enter')
     assert.deepEqual(await take(),actions)
    }
-   for(const i of [2,3,4,7,8])await bubble(i).locator('button').tap()
+   for(const i of [2,3,4,7,8])await bubble(i).locator('button:not([data-message-menu])').tap()
    await bubble(6).locator('img').tap()
    await bubble(5).tap()
    assert.deepEqual(await take(),['pin3','ad4','keys','video','file','photo'])
