@@ -1,7 +1,7 @@
 name: PingMe recovery tests
 on:
   push:
-    branches: ['test/pin-sync-23813','test/activity-23814']
+    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815']
 permissions:
   contents: read
 jobs:
@@ -24,6 +24,7 @@ jobs:
             d
           }' tests/activity.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1
       - run: npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
+      - run: node tests/message-menu.cjs
       - run: node tests/photo.cjs
       - run: node tests/interop.cjs
       - run: node tests/activity.cjs
