@@ -16,6 +16,6 @@ jobs:
         with:
           node-version: 24
       - run: node --test tests/recovery.cjs
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
       - run: node tests/photo.cjs
-      - run: npm install --ignore-scripts --no-audit --no-fund
       - run: node tests/interop.cjs
