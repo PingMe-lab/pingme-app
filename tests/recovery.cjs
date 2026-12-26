@@ -59,3 +59,16 @@ test('push wakeups during polling coalesce into a follow-up fetch',async()=>{
  assert.equal(jobs.length,1);jobs[0]();assert.equal(polls,2)
  ctx.account=null;await ctx.pollCloudIncoming();assert.equal(polls,2)
 })
+test('Android shows missing registration, retries and ignores stale account responses',async()=>{
+ const events=[],jobs=[],ui={}
+ let result=false
+ const ctx=setup(extract('async function checkAndroidRegistration','async function requestNotifPerm'),{
+   registering:false,lastRegistration:0,retryAt:0,retryIndex:0,clearTimeout:noop,setTimeout:fn=>jobs.push(fn),
+   pushStatus:(msg,ready=false)=>events.push(ready),byId:id=>ui[id]??={},limitPush:x=>x,
+   client:()=>({rpc:async op=>{assert.equal(op,'pingme_push_ready');return {data:result}}})
+ })
+ await ctx.checkAndroidRegistration(false);assert.deepEqual(events,[false]);assert.equal(jobs.length,1)
+ result=true;await ctx.checkAndroidRegistration(false);assert.deepEqual(events,[false,true])
+ const pending=ctx.checkAndroidRegistration(true);ctx.account.uid='other';await pending
+ assert.deepEqual(events,[false,true]);assert.equal(ctx.registering,false)
+})

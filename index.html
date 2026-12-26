@@ -4692,13 +4692,37 @@
       }catch{}
       return 'tidak dikenal';
     }
+    async function checkAndroidRegistration(ask){
+      const owner=account.uid;
+      if(!ask&&Date.now()-lastRegistration<60000)return;
+      registering=true;clearTimeout(retryAt);
+      try{
+        const result=await limitPush(client().rpc('pingme_push_ready'));
+        if(account?.uid!==owner)return;
+        if(result.error||typeof result.data!=='boolean')throw Error();
+        if(result.data){
+          lastRegistration=Date.now();retryIndex=0;
+          pushStatus('APK terdaftar. Ketuk Tes untuk memeriksa izin dan penerimaan di HP.',true);
+          if(ask)showToast('APK terdaftar. Coba Tes notifikasi di Privasi.');
+          return;
+        }
+        pushStatus('APK belum terdaftar. Izinkan notifikasi Android, lalu buka kembali PingMe. Ketuk untuk panduan.');
+      }catch{
+        if(account?.uid!==owner)return;
+        pushStatus('Status notifikasi belum bisa diperiksa. Periksa koneksi dan ketuk untuk mencoba lagi.');
+      }finally{registering=false;}
+      lastRegistration=0;
+      byId('test-push').hidden=false;
+      byId('notification-choice').textContent='Periksa lagi';
+      if(ask)showPermissionHelp();
+      if(retryIndex<2)retryAt=setTimeout(()=>{
+        if(account?.uid===owner&&!document.hidden)void requestNotifPerm(false);
+      },[8000,30000][retryIndex++]);
+    }
     async function requestNotifPerm(ask=true,repair=false){
       if(!account)return showAccountLogin();
       if(registering)return;
-      if(/Android.*; wv[)]/i.test(navigator.userAgent)&&!window.PushManager){
-        pushStatus('Pastikan notifikasi PingMe diizinkan di Android.');byId('test-push').hidden=false;
-        byId('push-prompt').hidden=true;byId('push-entry').hidden=true;return;
-      }
+      if(nativeEntry()&&!window.PushManager)return checkAndroidRegistration(ask);
       if(!('Notification' in window)||!navigator.serviceWorker||!window.PushManager)
         return pushStatus('Buka PingMe di Chrome terbaru atau dari ikon yang dipasang lewat Chrome.');
       registering=true;
@@ -6590,7 +6614,7 @@
             permission.onchange=()=>{lastRegistration=0;if(!document.hidden)void requestNotifPerm(false)};
           }).catch(()=>{});
         }
-        window.addEventListener('online',wakePush);
+        window.addEventListener('online',()=>{lastRegistration=0;retryIndex=0;wakePush();});
         // APK WebView and PWA share the same network-first release check.
         let releaseChecked=0;
         const checkRelease=async()=>{
