@@ -194,7 +194,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.16</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.17</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -792,7 +792,7 @@
 
   <!-- CALL & VIDEO CALL -->
   <section id="conference" class="hidden fixed inset-0 z-50 bg-slate-950 flex-col text-center p-4 gap-3">
-    <header class="pt-3"><h2 id="conference-title" class="font-bold text-xl truncate"></h2><p id="conference-status" class="text-sm text-emerald-300"></p></header>
+    <header class="pt-3"><h2 id="conference-title" class="font-bold text-xl truncate"></h2><p id="conference-status" class="text-sm text-emerald-300"></p><button hidden type="button" id="group-wait-audio" onclick="retryRingback()" class="rounded-xl px-3 py-2 text-xs text-emerald-200 bg-slate-900/90" style="pointer-events:auto">🔊 Pulihkan nada tunggu</button></header>
     <div id="conference-grid" class="flex-1 overflow-auto grid grid-cols-2 gap-2 content-center"></div>
     <div class="flex justify-center flex-wrap gap-2 pb-4 text-xs font-bold">
       <button hidden id="conference-play" class="p-3 rounded-xl bg-emerald-700" onclick="groupPlay()">Putar suara</button>
@@ -805,7 +805,7 @@
     <div class="space-y-1 pt-4">
       <div id="call-mode-badge" class="text-[11px] font-bold text-emerald-400 uppercase tracking-widest">Panggilan suara</div>
       <h3 id="call-peer-name" class="text-lg font-black text-white">Lawan Bicara</h3>
-      <p id="call-status-text" class="text-xs text-slate-400">Menghubungkan...</p>
+      <p id="call-status-text" class="text-xs text-slate-400">Menghubungkan...</p><button hidden type="button" id="call-wait-audio" onclick="retryRingback()" class="rounded-xl px-3 py-2 text-xs text-emerald-200 bg-slate-900/90" style="pointer-events:auto">🔊 Pulihkan nada tunggu</button>
     </div>
     <div id="call-stage" class="relative w-full max-w-xs mx-auto h-64 bg-slate-900 rounded-3xl border border-slate-800 overflow-hidden flex items-center justify-center">
       <div id="voice-avatar" hidden class="w-32 h-32 rounded-full bg-emerald-700 text-white text-4xl font-bold flex items-center justify-center overflow-hidden"></div>
@@ -4971,35 +4971,79 @@
       if(!state.activeIsGroup)void cloudSendRow(item.pin,'__RECEIPT_READ__',false,'');
       item.unread=0;saveState();renderChatList();updateAppBadgeCount();
     }
+    // Local call progress audio. Never attach it to the microphone or the peer connection.
     function prepareRingback(){
       try{
         if(!unlockedTone||unlockedTone.state==='closed')unlockedTone=new (window.AudioContext||window.webkitAudioContext)();
         if(unlockedTone.state!=='running')void unlockedTone.resume().catch(()=>{});
       }catch{}
     }
-    function stopRingback(c){
-      clearInterval(c.waitTimer);c.waitTimer=null;
-      if(c.waitSound){
-        try{c.waitSound.disconnect();c.waitSound.stop()}catch{}
-        c.waitSound=null;
+    function waitTone(){
+      const rate=16000,frames=rate*4,bytes=new ArrayBuffer(44+frames*2),view=new DataView(bytes);
+      const tag=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i))};
+      tag(0,'RIFF');view.setUint32(4,bytes.byteLength-8,true);tag(8,'WAVEfmt ');
+      view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
+      view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);
+      view.setUint16(32,2,true);view.setUint16(34,16,true);tag(36,'data');view.setUint32(40,frames*2,true);
+      for(let i=0;i<rate;i++){
+        const t=i/rate,ramp=Math.min(1,t/.02,(1-t)/.03);
+        view.setInt16(44+2*i,Math.round(7200*ramp*Math.sin(2*Math.PI*425*t)),true);
       }
+      return new Blob([bytes],{type:'audio/wav'});
     }
-    function ringback(c){
-      if(call!==c||c.offer||c.answered||c.connectedAt||c.waitTimer)return;
-      const pulse=()=>{
-        if(call!==c||c.answered||c.connectedAt)return stopRingback(c);
-        prepareRingback();
-        try{
-          const ctx=unlockedTone,t=ctx.currentTime,osc=ctx.createOscillator(),volume=ctx.createGain();
-          osc.frequency.value=425;volume.gain.setValueAtTime(0,t);
-          volume.gain.linearRampToValueAtTime(.075,t+.025);
-          volume.gain.setValueAtTime(.075,t+.93);volume.gain.linearRampToValueAtTime(0,t+1);
-          osc.connect(volume);volume.connect(ctx.destination);
-          osc.onended=()=>{volume.disconnect();if(c.waitSound===osc)c.waitSound=null;};
-          c.waitSound=osc;osc.start(t);osc.stop(t+1.01);
-        }catch{}
+    function waitButton(c){return byId(c.room?'group-wait-audio':'call-wait-audio')}
+    function stopRingback(c){
+      const w=c.waitAudio;
+      if(!w)return;
+      c.waitAudio=null;
+      clearInterval(w.watch);
+      if(w.player){
+        w.player.pause();w.player.removeAttribute('src');w.player.load();
+        URL.revokeObjectURL(w.url);
+      }
+      if(w.source){try{w.source.stop()}catch{}w.source.disconnect()}
+      if(c===call)waitButton(c).hidden=true;
+    }
+    function ringback(c,useWebAudio=false){
+      if(!c||c!==call||c.offer||c.answered||c.connectedAt||c.waitAudio)return;
+      const w=c.waitAudio={},button=waitButton(c);
+      button.hidden=false;button.textContent='🔊 Pulihkan nada tunggu';
+      const active=()=>call===c&&c.waitAudio===w&&!c.answered&&!c.connectedAt;
+      const failed=()=>{
+        if(!active())return;
+        if(useWebAudio){button.textContent='🔊 Ketuk untuk mengaktifkan nada';return}
+        stopRingback(c);ringback(c,true);
       };
-      pulse();c.waitTimer=setInterval(pulse,4000);
+      try{
+        if(useWebAudio){
+          prepareRingback();
+          const ctx=unlockedTone,buffer=ctx.createBuffer(1,64000,16000),pcm=buffer.getChannelData(0);
+          for(let i=0;i<16000;i++){
+            const t=i/16000;
+            pcm[i]=.22*Math.min(1,t/.02,(1-t)/.03)*Math.sin(2*Math.PI*425*t);
+          }
+          w.source=ctx.createBufferSource();w.source.buffer=buffer;w.source.loop=true;
+          w.source.connect(ctx.destination);w.source.start();
+          w.watch=setInterval(()=>{if(active()&&ctx.state!=='running'){failed();prepareRingback()}},1200);
+          return;
+        }
+        w.url=URL.createObjectURL(waitTone());
+        const player=w.player=new Audio(w.url);
+        player.loop=true;player.volume=1;player.muted=false;
+        let last=-1;
+        w.watch=setInterval(()=>{
+          if(!active())return;
+          if(player.error||player.paused||player.currentTime===last)return failed();
+          last=player.currentTime;
+        },900);
+        player.play().catch(failed);
+      }catch{failed()}
+    }
+    function retryRingback(){
+      const c=call;
+      if(!c?.waitAudio)return;
+      const alternate=!!c.waitAudio.player;
+      stopRingback(c);prepareRingback();ringback(c,alternate);
     }
     function ringPhone(c){
       const ring=()=>{
@@ -5276,7 +5320,6 @@
         c.sent=true;
         accelerateSignals(c);
         if(!c.offer&&call===c){
-          ringback(c);
           const failed=()=>{if(call===c&&!c.ack&&c.phase==='waiting')$call('call-status-text').textContent='Memanggil… Notifikasi latar belakang belum terkirim.';};
           void pushApi({op:'ring',call:c.id,peer:c.peer,mode:c.mode}).then(r=>{if(!r.submitted)failed()}).catch(failed);
         }
@@ -5365,6 +5408,7 @@
     }
     async function enterGroup(c){
       const video=c.mode==='video',me=state.myPin;
+      if(!c.offer)ringback(c);
       byId('conference-leave').textContent=c.host===me?'Akhiri semua':'Keluar';
       c.phase='joining';
       byId('incoming-call-banner').classList.add('hidden');
@@ -5393,7 +5437,7 @@
             const ok=await groupSend(c,p,'offer',{type:'offer',room:c.room,pins:c.pins});
             if(call!==c)return;
             if(!ok)return dropMember(c,p,'Gagal mengundang');
-            c.sent=true;ringback(c);
+            c.sent=true;
             if(c.pending.has(p))void pushApi({op:'ring',call:c.id,mode:c.mode,peer:p,group:true}).catch(()=>{});
           }));
         }else{
@@ -5530,7 +5574,9 @@
       if(account&&state.activeIsGroup&&!call)return groupPick(mode);
       if (!account) return showToast('Gunakan akun terverifikasi di Privasi untuk menelepon.');
       if (call || state.activeIsGroup || !verifiedPin.test(state.activeChatId)) return showToast('Pilih satu kontak terverifikasi.');
-      prepareRingback();return connectCall(beginCall(state.activeChatId,mode,crypto.randomUUID()));
+      const outgoing=beginCall(state.activeChatId,mode,crypto.randomUUID());
+      prepareRingback();ringback(outgoing);
+      return connectCall(outgoing);
     }
     function acceptIncomingCall() {
       if (call?.phase !== 'ringing') return;
