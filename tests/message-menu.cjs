@@ -1,0 +1,66 @@
+const assert=require('node:assert/strict')
+const {chromium}=require('playwright-core')
+const html=require('node:fs').readFileSync('index.html','utf8')
+function extract(a,b){
+ const start=html.indexOf(a),end=html.indexOf(b,start)
+ assert(start>=0&&end>start)
+ return html.slice(start,end)
+}
+async function run(){
+ const browser=await chromium.launch({channel:'chrome'})
+ try{
+  const page=await browser.newPage({hasTouch:true,viewport:{width:360,height:740}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.setContent('<style>.message-bubble{padding:12px;margin:6px}img{width:32px;height:32px}</style><div id="chat-messages"></div>')
+  await page.addScriptTag({content:`
+    const events=[],state={},noop=()=>{},empty=()=>''
+    let renderedRoom,roomWindow,previousCount,item
+    const currentChat=()=>item,groupAvatar=empty,thumbSlot=empty,productCard=empty,
+      chatStamp=empty,scheduleViews=noop,observeChatThumbs=noop,escapeText=x=>x??'',
+      safePath=Boolean,isAdmin=()=>false,mayPost=()=>true,
+      settingScreen=title=>events.push(title),actionButton=(box,label)=>events.push(label),
+      openPretty=id=>events.push('pin'+id),openAdminServerModal=id=>events.push('ad'+id),
+      threadSettings=()=>events.push('keys'),openStored=(el,path,type)=>events.push(type),
+      openImageLightbox=()=>events.push('photo')
+    ${extract('function renderMessages()','async function sendTextMessage(')}
+    ${extract('function selectMsgAction(idx)','let recording=null')}
+    function setup(group){
+      item={shared:group,id:'x',pin:'x',messages:[
+       {mine:true,postId:2,text:'Sent',sentAt:2},{mine:false,text:'Received',time:'08.00',sentAt:1},
+       {numberOrder:3},{adOrder:4},{unreadable:true},{text:'[Pesan dihapus]'},
+       {mediaType:'image',mediaUrl:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='},
+       {mediaType:'video',filePath:'clip'},{mediaType:'file',filePath:'document'}
+      ]}
+      Object.assign(state,{activeChatId:'x',activeIsGroup:group,contacts:[item],groups:[item]})
+      renderMessages()
+    }
+  `})
+  const take=()=>page.evaluate(()=>events.splice(0))
+  for(const group of [false,true]){
+   await page.evaluate(g=>setup(g),group)
+   const bubble=i=>page.locator('[data-read-index="'+i+'"]')
+   for(const i of [0,1]){
+    const b=bubble(i)
+    await b.tap({position:{x:3,y:3}})
+    await b.getByText(i?'Received':'Sent',{exact:true}).tap()
+    await b.locator('div').last().tap()
+    assert.deepEqual(await take(),[])
+    const arrow=b.getByRole('button',{name:'Tindakan pesan'})
+    await arrow.tap()
+    const actions=await take()
+    assert.equal(actions.filter(x=>x==='Tindakan pesan').length,1)
+    assert.equal(actions.includes('Dibaca oleh'),group&&i===0)
+    await arrow.press('Enter')
+    assert.deepEqual(await take(),actions)
+   }
+   for(const i of [2,3,4,7,8])await bubble(i).locator('button').tap()
+   await bubble(6).locator('img').tap()
+   await bubble(5).tap()
+   assert.deepEqual(await take(),['pin3','ad4','keys','video','file','photo'])
+  }
+  assert.deepEqual(errors,[])
+  console.log('Direct and group menu checks passed')
+ }finally{await browser.close()}
+}
+run().catch(error=>{console.error(error);process.exitCode=1})
