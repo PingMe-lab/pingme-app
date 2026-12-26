@@ -118,7 +118,7 @@ async function check(pin,key,manual=false){
       await verifyMove(pin,link,true)
       trusted=await fp(link.candidate)
     }
-    validate(trusted===hash,'Kunci kontak berubah. Pengiriman dihentikan.')
+    if(trusted!==hash)throw Object.assign(Error('Kunci kontak berubah. Pengiriman dihentikan.'),{code:'KEY_CHANGED'})
     await dbHistory(id,{hash,verified:!!previous.verified})
   }
   if(!previous||manual)await dbHistory(id,{hash,verified:manual})

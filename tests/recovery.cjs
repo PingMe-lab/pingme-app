@@ -1,0 +1,61 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),test=require('node:test')
+const html=fs.readFileSync('index.html','utf8'),sec=fs.readFileSync('secure.js','utf8')
+const extract=(a,b,source=html)=>{
+ const start=source.indexOf(a),end=source.indexOf(b,start+1)
+ assert(start>=0&&end>start,a)
+ return source.slice(start,end)
+}
+const noop=()=>{}
+function setup(code,extras={}){
+ const ctx={account:{uid:'test'},state:{myPin:'self',groups:[],contacts:[]},document:{hidden:false,getElementById:()=>({})},currentChat:()=>null,window:{},saveState:noop,renderChatList:noop,updateAppBadgeCount:noop,call:null,crypto,...extras}
+ vm.runInNewContext(code,ctx)
+ return ctx
+}
+test('parse application and worker',()=>{
+ for(const m of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new vm.Script(m[1])
+ new vm.Script(fs.readFileSync('sw.js','utf8'))
+})
+test('refresh preserves aliases, rejects changed identity and late response',async()=>{
+ const c={pin:'peer',name:'Alias',contactPin:'111111'}
+ let result={pin:'peer',contact_pin:'222222'}
+ const ctx=setup(extract('async function refreshPin(','function showQuota'),{resolveContact:async()=>result})
+ ctx.state.contacts.push(c)
+ await ctx.refreshPin(c)
+ assert.equal(c.contactPin,'222222');assert.equal(c.name,'Alias')
+ result={pin:'other',contact_pin:'333333'};await ctx.refreshPin(c);assert.equal(c.contactPin,'222222')
+ result.pin='peer';const wait=ctx.refreshPin(c);ctx.account.uid='other';await wait;assert.equal(c.contactPin,'222222')
+})
+test('changed key without verified handoff remains blocked',async()=>{
+ const ctx=setup(extract('async function check(','async function verify(',sec),{fp:async()=> 'new',dbHistory:async()=>({hash:'old'}),handoff:async()=>[],validate:assert.ok})
+ await assert.rejects(ctx.check('peer',{ex:true,sig:true}),{code:'KEY_CHANGED'})
+})
+test('retry keeps sent recipient and ignores deleted or replaced messages',async()=>{
+ const locked={from:'self',sentTo:'peer',id:'1',wire:'abc'},m={unreadable:locked}
+ const ctx=setup(extract('async function secureReceive(','async function dmWire('),{P22:{read:async(...args)=>{assert.equal(args[4],'peer');return {text:'recovered'}}}})
+ ctx.state.contacts.push({messages:[m]})
+ const wait=ctx.restoreUnread();m.unreadable={...locked};await wait;assert.equal(m.text,undefined)
+ await ctx.restoreUnread();assert.equal(m.text,'recovered');assert(!m.unreadable)
+})
+test('group sender outside contacts, unchanged ciphertext, edit and hidden post',async()=>{
+ let reads=0
+ const post={id:1,author:'peer',body:'P22.{a}',sent:new Date().toISOString()}
+ const ctx=setup(extract('const verifiedPosts=', 'async function changeGroup('),{chatOp:async()=>[{id:'room',rev:1,posts:[post]}],nameOf:()=> 'peer',secureReceive:async(m,w)=>{reads++;m.encrypted=true;m.text=w},notifyMessage:noop})
+ await ctx.syncRooms();await ctx.syncRooms();assert.equal(reads,1)
+ post.body='P22.{b}';await ctx.syncRooms();assert.equal(reads,2)
+ const g=ctx.state.groups[0];assert.equal(g.messages.length,1);assert.equal(g.messages[0].text,post.body)
+ g.messages=[];g.hiddenPosts={1:true};await ctx.syncRooms();assert.equal(g.messages.length,0)
+})
+test('accepted post remains successful if sync fails, server rejection propagates',async()=>{
+ let posted=0
+ const ctx=setup(extract('async function changeGroup(','async function createNewGroup('),{P22:{seal:async()=> 'wire'},chatOp:async()=>{posted++},pushApi:async()=>{},syncRooms:async()=>{throw Error()},showToast:noop})
+ await ctx.changeGroup({id:1},'post',{text:'a'});assert.equal(posted,1)
+ ctx.chatOp=async()=>{throw Error('rejected')}
+ await assert.rejects(ctx.changeGroup({id:1},'post',{text:'b'}),/rejected/)
+})
+test('push wakeups during polling coalesce into a follow-up fetch',async()=>{
+ let jobs=[],polls=0
+ const ctx=setup(extract('let pollPending=','} finally {\n        polling=false;')+extract('} finally {\n        polling=false;','\n    }\n')+'\n}',{polling:false,inboxRows:async()=>{polls++;return []},setTimeout:fn=>jobs.push(fn)})
+ await Promise.all([ctx.pollCloudIncoming(),ctx.pollCloudIncoming(true),ctx.pollCloudIncoming(true)])
+ assert.equal(jobs.length,1);jobs[0]();assert.equal(polls,2)
+ ctx.account=null;await ctx.pollCloudIncoming();assert.equal(polls,2)
+})
