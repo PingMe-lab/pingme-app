@@ -16,6 +16,19 @@ jobs:
         with:
           node-version: 24
       - run: node --test tests/recovery.cjs
+      - name: Verify official Android update signatures and identity
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          for v in 13 14; do
+            apk="android/PingMe-23.0.$v.apk"
+            apksigner verify --print-certs "$apk" > "/tmp/signer$v"
+            grep 'certificate SHA-256 digest' "/tmp/signer$v" > "/tmp/hash$v"
+            aapt dump badging "$apk" > "/tmp/meta$v"
+            grep "package: name='id.pingme.app' versionCode='230$((v+1))' versionName='23.0.$v'" "/tmp/meta$v"
+          done
+          cmp /tmp/hash13 /tmp/hash14
+          grep -q '7f5b2aaa263c63e3f663d3069b2c990b5db6ca983bc31c2b072dd8f02a5ee3e7' /tmp/hash14
       - name: Test receipt permissions with isolated PostgreSQL fixtures
         run: |
           sudo systemctl start postgresql
