@@ -10,8 +10,8 @@ async function run(){
    page.on('pageerror',e=>errors.push(e.message))
    await page.route('https://fixture.test/**',route=>route.fulfill({contentType:'text/html',body:
       '<style>.hidden{display:none}'+html.split('\n').filter(l=>l.includes('#composer{')).join('\n')+'</style>'+
-      '<div id="app-shell"><section id="tab-chats">'+part('<div id="apk-notice"','<div hidden id="pwa-update"')+'</section>'+
-      part('<div id="android-updates"','<div id="privacy-apk-download"')+
+      '<div id="app-shell"><section id="tab-chats">'+part('<span id="pingme-version"','</span>')+'</span>'+part('<div id="apk-notice"','<div id="push-prompt"')+'</section>'+
+      part('<details id="pingme-about"','<div id="privacy-apk-download"')+
       '<div id="chat-room-view" class="hidden"><details id="room-options"></details><form id="composer"><input></form></div></div>'}))
    await page.goto('https://fixture.test/')
    await page.addScriptTag({content:`
@@ -23,15 +23,28 @@ async function run(){
      ${part('function nativeEntry()','function prefsPage(')}
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23016,version:'23.0.15',sha256:'a'.repeat(64)}
-     apkReady();offerApk(info)
+     Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
+     const current='c'.repeat(64),release={id:current,version:'23.8.23',android:info}
+     apkReady();systemRelease(release,current)
    `})
-   assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh APK')
+   assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.23')
+   assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
+   assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
+   assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.15'))
+   assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.15'))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.24'},current))
+   assert.equal(await page.locator('#apk-notice').isVisible(),false)
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.24 tersedia')
+   await page.evaluate(()=>systemRelease(release,current))
+   assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){
      await page.click('#apk-start')
      assert.equal(await page.evaluate(()=>events.at(-1)),'enable')
      await page.evaluate(()=>{pmUpdateStatus(true,true);offerApk({...info,code:23017,version:'23.0.16'})})
      assert.equal(await page.evaluate(()=>events.at(-1)),'auto')
+     assert.equal(await page.locator('#auto-status').textContent(),'Aktif')
      for(const group of [false,true]){
        const result=await page.evaluate(g=>{
          events.length=0;state.activeChatId='x';state.activeIsGroup=g;byId('chat-room-view').classList.remove('hidden')
@@ -45,13 +58,17 @@ async function run(){
      const bytes=fs.readFileSync('android/PingMe-23.0.15.apk')
      const sha256=require('node:crypto').createHash('sha256').update(bytes).digest('hex')
      await page.route('https://fixture.test/PingMe-23.0.15.apk',r=>r.fulfill({body:bytes}))
-     await page.evaluate(async meta=>{await saveApk(info);if(!byId('apk-save').hidden)throw Error('bad digest accepted');await saveApk({...info,...meta})},{sha256,bytes:bytes.length})
+     await page.evaluate(async meta=>{
+       await saveApk(info);if(!byId('apk-save').hidden)throw Error('bad digest accepted')
+       navigator.connection.type='wifi';offerApk({...info,...meta},true)
+     },{sha256,bytes:bytes.length})
+     await page.waitForSelector('#apk-save:visible')
      assert.equal(await page.locator('#apk-save').getAttribute('download'),'PingMe-23.0.15.apk')
    }
    assert.deepEqual(errors,[])
    await page.close()
  }
- console.log('PASS old APK verified download, Wi-Fi opt-in, chat guard, composer and system Back')
+ console.log('PASS unified version, status, Wi-Fi preparation, old APK verified download, Wi-Fi opt-in, chat guard, composer and system Back')
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
