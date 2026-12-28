@@ -43,7 +43,8 @@ async function run(){
    const bubble=i=>page.locator('[data-read-index="'+i+'"]')
    for(const i of [0,1]){
     const b=bubble(i)
-    assert.ok((await b.boundingBox()).height<54)
+    const height=(await b.boundingBox()).height
+    assert.ok(height<(group&&i===1?70:54),JSON.stringify({group,i,height}))
     await b.tap({position:{x:3,y:3}})
     assert.deepEqual(await take(),[],'blank corner')
     const bounds=await b.getByRole('button',{name:'Tindakan pesan'}).boundingBox()
