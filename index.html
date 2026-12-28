@@ -38,7 +38,7 @@
   <script defer src="/supabase.js"></script>
   <script defer src="/qrcode.js"></script>
   <script defer src="/jsQR.js"></script>
-  <script defer src="/secure.js?v=23813"></script>
+  <script defer src="/secure.js?v=23818"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
@@ -67,7 +67,16 @@
     #status-creator-modal button{min-height:40px}
     #room-head{position:relative;z-index:4;padding-top:max(8px,env(safe-area-inset-top))}
     #room-title,#chat-input{font-size:16px;line-height:1.4}
-    #chat-messages .message-bubble{font-size:15px;line-height:1.45;font-weight:500}
+    #chat-messages .message-bubble{position:relative;min-width:0;padding:5px 10px;font-size:15px;line-height:1.35;font-weight:500}
+    #chat-messages .with-menu{padding-right:38px;min-height:38px}
+    #chat-messages [data-message-menu]{position:absolute;right:0;top:0;width:36px;height:36px;touch-action:manipulation}
+    #chat-messages .photo-grid{display:grid;gap:3px;grid-template-columns:repeat(2,minmax(0,1fr));margin:4px 0}
+    #chat-messages .photo-grid.many{grid-template-columns:repeat(3,minmax(0,1fr))}
+    #chat-messages .photo-grid>div{position:relative;aspect-ratio:1;overflow:hidden;border-radius:9px;background:#0f172a}
+    #chat-messages .photo-grid [data-message-menu]{color:white;background:#0009;border-radius:0 0 0 12px}
+    #chat-messages [data-album-thumb],#chat-messages [data-album-thumb] img{width:100%;height:100%;object-fit:cover;color:white}
+    #chat-messages .message-time{line-height:14px;margin:0 -3px 0 0}
+    #chat-messages .with-menu>.message-time{margin-right:0}
     #chat-messages .message-bubble>div:last-child{font-size:11px}
     #room-head>div>button,#room-options summary{width:40px;line-height:42px;list-style:none}
     #room-head>div>.call-action{display:grid;place-items:center;width:44px;height:44px;margin-right:5px;border-radius:15px;background:#34ee99;color:#042f23;box-shadow:inset 0 1px 0 #ffffff66;touch-action:manipulation}
@@ -194,7 +203,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.17</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.18</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -438,6 +447,7 @@
         </div>
 
         </details>
+        <button type="button" hidden id="approve-direct" class="w-full rounded-xl p-3 font-bold text-slate-950 bg-emerald-400" onclick="approveScreen().catch(()=>showToast('Periksa koneksi dan coba lagi.'))">Setujui perangkat baru</button>
         <details hidden id="move-guide" class="rounded-2xl border border-emerald-700 bg-slate-900 p-4 space-y-3">
           <summary>Pindah akun dan setujui perangkat</summary>
           <p class="text-sm font-bold text-white">Bisa membaca pesan di sini? Setujui perpindahan dengan 8 angka.</p>
@@ -447,14 +457,14 @@
           </div>
           <ol class="list-decimal pl-5 text-sm space-y-2">
             <li><b>Di APK atau HP baru</b>, masuk dengan akun yang sama. Pilih <b>Pindah dari perangkat aktif</b> dan lihat 8 angka.</li>
-            <li><b>Di perangkat lama</b> yang bisa membaca chat, buka Privasi → Pindah akun dan setujui perangkat → <b>Setujui perangkat baru</b>. Masukkan 8 angka, cek PIN dan setujui.</li>
+            <li><b>Di perangkat lama</b> yang bisa membaca chat, buka Privasi → <b>Setujui perangkat baru</b>. Masukkan 8 angka, cek PIN dan setujui.</li>
             <li><b>Kembali ke APK atau HP baru.</b> Tunggu hingga obrolan terbuka. Jika perlu, ketuk <b>Selesaikan perpindahan</b>.</li>
           </ol>
           <p class="text-sm font-semibold text-amber-200">Maksimal 10 menit. Jangan kirim angka kepada siapa pun. Jangan keluar atau hapus data lama sebelum chat terbaca di tujuan.</p>
           <p class="text-xs text-slate-300">Perangkat lama keluar saat selesai. Pesan antre tidak ikut. Jika kunci lama perlu diganti, sebagian riwayat grup dan pesan yang belum diterima bisa tidak terbaca.</p>
           <button type="button" onclick="approveScreen().catch(()=>showToast('Periksa koneksi dan coba lagi.'))" class="w-full rounded-xl p-3 font-bold text-emerald-200 bg-emerald-950">Setujui perangkat baru</button>
         </details>
-        <button type="button" hidden id="move-panel" onclick="moveScreen()" class="w-full rounded-xl text-left p-4 bg-emerald-950 text-emerald-200 font-bold text-sm">Pindah ke APK atau HP baru · Cadangan</button>
+        <button type="button" hidden id="move-panel" onclick="moveScreen()" class="w-full rounded-xl text-left p-4 bg-emerald-950 text-emerald-200 font-bold text-sm">Cadangan dan pemulihan manual</button>
         <button type="button" hidden id="secure-panel" onclick="threadSettings(null)" class="w-full rounded-xl p-4 border border-emerald-800 bg-slate-900 text-emerald-300 font-bold text-sm">Keamanan obrolan dan pemulihan</button>
         <button hidden type="button" id="storage-note" onclick="saveState()" aria-live="polite"></button>
         <details id="security-faq" class="rounded-2xl p-4 bg-slate-900 border border-slate-700 text-xs space-y-3 leading-relaxed">
@@ -498,7 +508,7 @@
             </details>
           </div>
         </div>
-        <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
+        <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-1"></div>
 
         <div id="product-draft" hidden class="shrink-0 bg-slate-800 p-2 text-xs"><button type="button" class="float-right p-2" onclick="clearProduct()">✕</button><div id="product-card"></div></div>
         <div id="reply-preview-bar" class="hidden px-3 py-1.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-[11px]">
@@ -1489,7 +1499,7 @@
         const form=byId('account-form');
         const panel=document.createElement('div');panel.className='space-y-3 text-sm';
         form.before(panel);form.hidden=true;
-        shopText(panel,'Buka Privasi → Pindah akun dan setujui perangkat → Setujui perangkat baru di browser atau HP lama. Masukkan angka ini di sana. Setelah disetujui, kembali ke layar ini untuk melanjutkan otomatis.');
+        shopText(panel,'Buka Privasi → Setujui perangkat baru di browser atau HP lama. Masukkan angka ini di sana. Setelah disetujui, kembali ke layar ini untuk melanjutkan otomatis.');
         shopText(panel,r.code,'text-3xl font-bold tracking-widest text-emerald-300').id='pair-number';
         shopText(panel,'Berlaku maksimal 10 menit. Jangan kirim angka ini kepada siapa pun. Biarkan halaman ini terbuka.');
         const feedback=shopText(panel,'','text-amber-200');feedback.id='pair-status';
@@ -1568,7 +1578,7 @@
       status.textContent='PIN '+owner.number+' · Perangkat lama tetap aktif sampai perpindahan selesai.';
       const box=document.createElement('div');
       box.className='space-y-3 text-sm';
-      box.innerHTML='<p>Di perangkat lama, buka Privasi → Pindah ke APK atau HP baru. Unduh cadangan lengkap (.pingme). Masuk dengan akun yang sama dan pilih berkas di sini. Kode hanya untuk format lama. Berkas .p22 hanya membawa kunci chat.</p>'+
+      box.innerHTML='<p>Di perangkat lama, buka Privasi → Cadangan dan pemulihan manual. Unduh cadangan lengkap (.pingme). Masuk dengan akun yang sama dan pilih berkas di sini. Kode hanya untuk format lama. Berkas .p22 hanya membawa kunci chat.</p>'+
         '<label class="block">Pilih satu berkas cadangan<input type="file" id="transfer-file" class="block mt-2 w-full text-xs"></label>'+
         '<input type="password" id="transfer-code" aria-label="Kode cadangan" autocomplete="off" spellcheck="false" placeholder="Tempel kode cadangan" class="w-full rounded-xl p-3 bg-slate-950">'+
         '<p id="transfer-note" role="status" class="text-amber-200"></p>';
@@ -1616,9 +1626,12 @@
       input.onchange=async()=>{
         const f=input.files[0];field.value='';field.hidden=true;field.required=false;
         if(!f)return;
-        const modern=P22.modern(await f.slice(0,5).text());
+        const header=(await f.slice(0,512).text()).trimStart();
+        const modern=P22.modern(header);
+        const legacy=!modern&&/^eyJ[A-Za-z0-9_-]+\.\./.test(header);
         if(f!==input.files[0])return;
-        field.hidden=modern;field.required=!modern;
+        field.hidden=!legacy;field.required=legacy;
+        if(!legacy&&!modern){note.textContent='Berkas tidak dikenali. Pilih cadangan asli .pingme atau .p22.';return;}
         note.textContent=modern?'Cadangan baru · Gunakan akun yang sama dan koneksi internet.':'Format lama · Kode 43 karakter muncul saat pengaturan pertama setelah mengetuk Berkas sudah tersimpan. Cek pengelola sandi atau catatan pribadi. Kode tidak ada di dalam berkas.';
       };
     }
@@ -1947,7 +1960,7 @@
         const a=JSON.parse(row.extra_html);
         if(a.attachment===1 && safePath(a.path) && a.path.startsWith(sender+'/'+receiver+'/') &&
           ['video','image','audio','file'].includes(a.kind) && typeof a.name==='string')
-          return {filePath:a.path,mediaType:a.kind,fileName:a.name.slice(0,255)};
+          return {...(/^[0-9a-f-]{36}$/.test(a.album)&&a.kind==='image'?{album:a.album}:{}),filePath:a.path,mediaType:a.kind,fileName:a.name.slice(0,255)};
       }catch(_){}
     }
     async function repairMedia(item){
@@ -2121,11 +2134,14 @@
     }
     async function moveScreen(importing=false){
       if(!account)return;
-      const box=settingScreen(importing?'Pulihkan di perangkat ini':'Pindah HP atau laptop');
+      let box=settingScreen(importing?'Pulihkan di perangkat ini':'Pindah HP atau laptop');
       shopText(box,'PIN '+myNumber()+' · Gunakan akun yang sama di kedua perangkat.','text-emerald-300 text-sm');
       if(!importing){
         primary(box,'Setujui perangkat baru',approveScreen).id='pair-source';
         shopText(box,'Untuk pindah tanpa berkas, masuk di perangkat baru dan pilih Pindah dari perangkat aktif. Untuk cara lain, gunakan cadangan di bawah.');
+        const manualBox=document.createElement('details');
+        manualBox.innerHTML='<summary class="py-3 text-emerald-300">Buat atau pulihkan cadangan manual</summary>';
+        box.append(manualBox);box=manualBox;
         shopText(box,'1. Buat dan unduh cadangan .pingme di sini. Jangan bagikan berkas.\n2. Masuk di APK atau HP baru dengan email yang sama. Pilih berkas .pingme. Kode hanya diperlukan untuk format lama.\n3. Ketuk Periksa cadangan dan pindah. Konfirmasi untuk mengeluarkan perangkat lama.');
         actionButton(box,'Pulihkan data di perangkat ini',()=>moveScreen(true)).id='import-device';
         shopText(box,'Cadangan berisi profil, kontak, riwayat pribadi, catatan, bot, kanal, nada dan kunci jika aktif. Grup dan lampiran dimuat dari server sesuai izin. Pesan yang menunggu pengiriman tidak ikut.');
@@ -2222,6 +2238,7 @@
         btn.disabled=true;
         try{
           const raw=(await file.text()).trim();
+          if(!P22.modern(raw)&&!/^eyJ[A-Za-z0-9_-]+\.\./.test(raw))return note.textContent='Pilih berkas .p22 asli.';
           if(!P22.modern(raw)&&!/^[A-Za-z0-9_-]{43}$/.test(clean()))return note.textContent='Kode harus 43 karakter. Gunakan kode asli cadangan lama.';
           await P22.restoreFile(raw,clean());
           if(!P22.modern(raw))showToast('Berhasil. Unduh ulang .p22 format baru dan simpan.');
@@ -2259,7 +2276,7 @@
     }
     async function prepareNewAccount(moved){
       const uid=account.uid,button=byId('finish-protection');
-      if(moved)byId('restore-suggestion').hidden=false;
+      if(moved)byId('restore-suggestion').hidden=true;
       if(account.firstRegistration){state.needsBackup=true;saveState();}
       if(!moved&&!state.needsBackup&&!state.restoreNeeded)return;
       button.textContent='Periksa keamanan obrolan';
@@ -2300,7 +2317,7 @@
           await restoreUnread();
           if(account?.uid!==uid)return;
           const messages=[...state.contacts,...state.groups].flatMap(room=>room.messages||[]);
-          if(messages.length>0&&!messages.some(message=>message.unreadable))byId('restore-suggestion').hidden=true;
+          byId('restore-suggestion').hidden=!messages.some(message=>message.unreadable);
         }
         return;
       }
@@ -2475,7 +2492,7 @@
     }
     async function dmWire(item,m,text){
       const payload={id:m.clientKey,text,quote:m.replyText||'',product:m.product||null};
-      if(m.cryptoFile)payload.file={attachment:1,path:m.filePath,name:m.fileName,kind:m.mediaType,info:m.cryptoFile};
+      if(m.cryptoFile)payload.file={attachment:1,path:m.filePath,name:m.fileName,kind:m.mediaType,info:m.cryptoFile,album:m.album};
       if(payload.product?.image?.length>26000&&/^data:image[/]jpeg;base64,/.test(payload.product.image)){
         const image=new Image();image.src=payload.product.image;await image.decode();
         const c=document.createElement('canvas');c.width=c.height=120;
@@ -3328,6 +3345,7 @@
         }
         const image=new Image();image.alt='Pratinjau foto';image.className='w-full h-full object-contain';
         image.src=chatThumbs.get(key);node.replaceChildren(image);
+        if(node.hasAttribute("data-album-thumb"))return;
         node.onclick=async e=>{
           e.stopPropagation();
           const button=node.nextElementSibling;
@@ -3339,7 +3357,7 @@
           if(src&&live())openImageLightbox(src);
           delete node.dataset.opening;if(src)node.remove();
         };
-      }catch{if(live())node.remove();}
+      }catch{if(live()&&!node.hasAttribute('data-album-thumb'))node.remove();}
     }
     function pumpChatThumbs(){
       while(thumbRunning<2&&thumbQueue.length){
@@ -3352,7 +3370,7 @@
       stopChatThumbs();
       const nodes=box.querySelectorAll?.('[data-chat-thumb]');
       if(!nodes?.length)return;
-      if(typeof IntersectionObserver==='undefined'){nodes.forEach(n=>n.remove());return;}
+      if(typeof IntersectionObserver==='undefined'){nodes.forEach(n=>{if(!n.hasAttribute('data-album-thumb'))n.remove()});return;}
       thumbObserver=new IntersectionObserver((entries,observer)=>{
         if(observer!==thumbObserver)return;
         for(const e of entries){
@@ -3405,16 +3423,39 @@
       else if(scrolled&&ordered.length>previousCount)roomWindow+=ordered.length-previousCount;
       previousCount=ordered.length;
       const more=ordered.length>roomWindow?'<button type="button" class="block mx-auto text-emerald-300 text-sm p-3" onclick="olderMessages()">↑ Muat pesan sebelumnya</button>':'';
-      box.innerHTML = more+ordered.slice(-roomWindow).map(({m,idx})=>{
+      const menu=idx=>`<button type="button" data-message-menu aria-label="Tindakan pesan" title="Tindakan pesan" class="inline-flex items-center justify-center rounded-md opacity-80 hover:opacity-100 focus-visible:outline focus-visible:outline-2" onclick="event.stopPropagation();selectMsgAction(${idx})"><span aria-hidden="true">⌄</span></button>`;
+      const rows=[],albums=new Map();
+      for(const entry of ordered.slice(-roomWindow)){
+        const m=entry.m;
+        if(m.album&&m.mediaType==='image'&&safePath(m.filePath)&&!m.unreadable&&m.text!=='[Pesan dihapus]'&&(!state.activeIsGroup||m.mine||m.author)){
+          const key=JSON.stringify([m.album,!!m.mine,m.mine?'':m.author,chatStamp(m.sentAt,now)?.day]);
+          const row=albums.get(key);
+          if(row&&row.photos.length<10){row.photos.push(entry);continue;}
+          const first={...entry,photos:[entry]};
+          albums.set(key,first);rows.push(first);
+        }else rows.push(entry);
+      }
+      box.innerHTML = more+rows.map(({m,idx,photos})=>{
+        const actions=m.text!=='[Pesan dihapus]'&&!m.unreadable&&!m.numberOrder&&!m.adOrder;
         const stamp=chatStamp(m.sentAt,now);
         const day=stamp?.day||'Tanggal tidak tersedia';
         const divider=day===previous?'':`<div class="chat-day flex items-center gap-3 py-2 text-[11px] font-semibold text-slate-300"><span class="flex-1 border-t border-slate-700"></span><span>${day}</span><span class="flex-1 border-t border-slate-700"></span></div>`;
         previous=day;
+        if(photos?.length>1){
+          const last=photos.at(-1).m;
+          const captions=photos.filter(({m})=>m.text&&m.text!=='🖼️ Foto').map(({m})=>escapeText(m.text)).join('<br>');
+          return `${divider}<div class="flex ${m.mine?'justify-end':'justify-start'}">${groupAvatar(m,idx)}
+            <div class="message-bubble w-[78%] max-w-sm rounded-2xl break-words ${m.mine?'bg-emerald-600 text-white':'bg-slate-800 text-slate-100'}">
+            ${!m.mine&&state.activeIsGroup?`<strong class="text-xs text-emerald-300">${escapeText(nameOf(item,m.author))}</strong> · `:''}
+            <small>${photos.every(({m})=>m.encrypted)?'🔒 ':''}${photos.length} foto</small>
+            <div class="photo-grid ${photos.length>4?'many':''}">${photos.map(({m,idx},i)=>`<div data-read-index="${idx}" data-post="${escapeText(m.postId)}"><button type="button" aria-label="Buka foto ${i+1}" data-chat-thumb="${idx}" data-album-thumb onclick="event.stopPropagation();openStored(this,'${m.filePath}','image')">📷 ${i+1}</button>${menu(idx)}</div>`).join('')}</div>
+            ${captions}<div class="message-time text-right opacity-75">${escapeText(chatStamp(last.sentAt,now)?.clock||last.time||'')} ${m.mine?escapeText([...new Set(photos.map(({m})=>m.status||'[D]'))].join(' ')):''}</div></div></div>`;
+        }
         return `${divider}
         <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
           ${groupAvatar(m,idx)}
-          <div data-read-index="${idx}" data-post="${escapeText(m.postId)}" class="message-bubble max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
-            ${m.text!=='[Pesan dihapus]'&&!m.unreadable&&!m.numberOrder&&!m.adOrder?`<div class="flex justify-end"><button type="button" data-message-menu aria-label="Tindakan pesan" title="Tindakan pesan" class="inline-flex items-center justify-center rounded-md opacity-80 hover:opacity-100 focus-visible:outline focus-visible:outline-2" style="width:44px;height:44px;touch-action:manipulation" onclick="event.stopPropagation();selectMsgAction(${idx})"><span aria-hidden="true">⌄</span></button></div>`:''}
+          <div data-read-index="${idx}" data-post="${escapeText(m.postId)}" class="message-bubble ${actions?'with-menu':''} max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
+            ${actions?menu(idx):""}
             ${productCard(m.product)}
             ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${escapeText(m.replyText)}</div>` : ''}
             ${!m.mine && state.activeIsGroup ? `<div class="text-[10px] font-bold text-emerald-300 mb-0.5">${escapeText(m.author?nameOf(item,m.author):m.sender || 'Anggota')}</div>` : ''}
@@ -3428,8 +3469,8 @@
             ${m.numberOrder?`<button type="button" onclick="selectMsgAction(${idx})" class="block text-emerald-300 font-bold underline py-2">Buka pesanan PIN →</button>`:''}
             ${m.adOrder?`<button type="button" onclick="selectMsgAction(${idx})" class="block text-emerald-300 font-bold underline py-2">Buka konfirmasi pesanan →</button>`:''}
             ${m.unreadable?`<button type="button" class="block underline py-2" onclick="threadSettings(null)">Periksa kunci</button>`:''}
-            ${m.encrypted&&!m.queued&&(!m.mine||['[D]','[R]'].includes(m.status))?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<div>${escapeText(m.text)}${m.edited?' <small>· diedit</small>':''}</div>
-            <div class="text-[9px] opacity-75 text-right mt-1">${escapeText(stamp?.clock || m.time || '')} ${m.mine ? escapeText(m.status || '[D]') : ''}</div>
+            ${m.encrypted&&!m.queued&&(!m.mine||['[D]','[R]'].includes(m.status))?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<span>${escapeText(m.text)}${m.edited?' <small>· diedit</small>':''}</span>
+            <div class="message-time opacity-75 text-right">${escapeText(stamp?.clock || m.time || '')} ${m.mine ? escapeText(m.status || '[D]') : ''}</div>
           </div>
         </div>
       `;}).join('');
@@ -3594,6 +3635,7 @@
       try{
         const total=d.batchTotal??(1+(d.extra?.length||0));
         d.batchTotal=total;d.sentCount??=0;
+        if(total>1)d.album??=crypto.randomUUID();
         let ok=false;
         while(d===photoDraft){
           note.textContent='Mengirim foto '+(d.sentCount+1)+' dari '+total+'…';
@@ -3649,8 +3691,8 @@
     const previewFiles=new Map();
     async function openStored(button,path,kind,localSrc){
       if (!safePath(path)&&!localSrc?.startsWith('blob:')) return;
-      const before=button.textContent;
-      button.disabled=true;button.textContent='Memuat…';
+      const album=button.hasAttribute('data-album-thumb'),before=button.textContent;
+      button.disabled=true;if(!album)button.textContent='Memuat…';
       try {
         const info=currentChat()?.messages.find(m=>m.filePath===path)?.cryptoFile;
         let src=localSrc||previewFiles.get(path);
@@ -3666,6 +3708,7 @@
           }
           previewFiles.set(path,src);
         }
+        if(album){button.disabled=false;if(button.isConnected)openImageLightbox(src);return;}
         const wrap=document.createElement('div');
         wrap.onclick=e=>e.stopPropagation();
         if (kind==='image'||kind==='video'||kind==='audio') {
@@ -3703,7 +3746,7 @@
           fileNote('Berkas siap. Ketuk Unduh atau Bagikan untuk menyimpan ke HP.');
         }
       } catch (_) {
-        button.disabled=false;button.textContent=before;
+        button.disabled=false;if(!album)button.textContent=before;
         fileNote('Lampiran belum terbuka. Periksa jaringan dan coba lagi.');
       }
     }
@@ -3770,7 +3813,7 @@
         const recent=route.item.lastAttachment;
         const repeated=recent?.digest===digest&&Date.now()-recent.at<600000;
         if(!sameDestination(route))throw Error();
-        if((!draft||!draft.route.number||repeated)&&!await reviewRecipient(route,file,repeated))return false;
+        if((!draft||(!draft.route.number&&!draft.sentCount)||repeated)&&!await reviewRecipient(route,file,repeated))return false;
         await verifiedDestination(route);
         const ok=await uploadConfirmed(file,type,title,draft,route);
         if(ok){route.item.lastAttachment={digest,at:Date.now()};await saveState();}
@@ -3836,6 +3879,7 @@
       document.getElementById('attach-drawer').classList.add('hidden');
       if(draft&&account)draft.key??=crypto.randomUUID();
       const msg={sentAt:Date.now(),clientKey:account?(draft?.key||crypto.randomUUID()):null,sender:state.myName,text:label,mediaType:type,fileName:file.name,time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),mine:true,status:'Mengirim…'};
+      if(type==='image'&&draft?.album)msg.album=draft.album;
       item.messages.push(msg);
       renderMessages();
       fileNote('Mengirim '+file.name+'…');
@@ -3856,7 +3900,7 @@
           const upload=await client().storage.from(fileBucket).upload(path,uploadFile,{upsert:false,contentType:uploadFile.type||'application/octet-stream'});
           if (upload.error) throw Error('upload');
           msg.filePath=path;
-          payload=JSON.stringify({attachment:1,path,kind:type,name:file.name,info:msg.cryptoFile});
+          payload=JSON.stringify({attachment:1,path,kind:type,name:file.name,info:msg.cryptoFile,album:msg.album});
           if(draft)draft.uploaded={meta:{filePath:path,cryptoFile:msg.cryptoFile},payload};
         } else {
           const url=await asData(file);
@@ -5789,7 +5833,7 @@
             }
             const a=p.body.startsWith('P22.{')?null:p.attachment;
             if(a&&safePath(a.path)&&['image','video','audio','file'].includes(a.kind)&&typeof a.name==='string'){
-              Object.assign(msg,{filePath:a.path,fileName:a.name,mediaType:a.kind});
+              Object.assign(msg,{...(/^[0-9a-f-]{36}$/.test(a.album)&&a.kind==='image'?{album:a.album}:{}),filePath:a.path,fileName:a.name,mediaType:a.kind});
             }
             if(g.hiddenPosts?.[p.id])continue;
             const position=ix<0||g.messages[ix]?.postId===p.id?ix:g.messages.findIndex(m=>m.postId===p.id);
@@ -6611,7 +6655,7 @@
       if(!q)return;
       const topics=[
         [/^(?!.*(?:kunci pemulihan|kode pemulihan)).*(?:lupa|pas+\s*w|sandi|reset|pemulihan akun|pulihkan akun|hubungi admin)/i,'Di halaman masuk, buka Lupa kata sandi? · Bantuan admin. Isi email terdaftar lalu tekan Kirim tautan pemulihan. Buka email terbaru, cek Spam juga, lalu buat sandi baru minimal 10 karakter. Jika email belum tiba, pilih Hubungi Admin PingMe di formulir tadi. Jangan kirim sandi atau kode kepada siapa pun.'],
-        [/pindah|ganti (hp|perangkat)|backup|cadang|restore|pulihkan data|43 karakter/i,'Privasi → Pindah ke APK atau HP baru. Unduh .pingme untuk riwayat atau .p22 lewat Keamanan obrolan untuk kunci. Masuk di akun yang sama lalu pilih berkas baru. Hanya format lama perlu kode asli, yang dahulu tampil setelah Berkas sudah tersimpan.'],
+        [/pindah|ganti (hp|perangkat)|backup|cadang|restore|pulihkan data|43 karakter/i,'Masuk ke APK dengan akun yang sama lalu pilih Pindah dari perangkat aktif. Di PWA lama buka Privasi → Setujui perangkat baru dan masukkan 8 angka dari APK. Kontak ikut disalin. Kode panjang hanya untuk cadangan lama.'],
         [/riwayat panggilan|log panggilan|tak terjawab|tidak terjangkau|missed call/i,'Buka Obrolan → Riwayat panggilan. Lihat arah, waktu dan hasil panggilan. Tidak terjangkau berarti PingMe belum menerima respons perangkat tujuan.'],
         [/(grup|group).*(call|tel[ep]|panggil|video)|(call|tel[ep]|panggil|video).*(grup|group)/i,'Buka grup bersama, tekan 📞 atau 📹. Pilih hingga empat anggota lalu tekan Panggil. Pengundang bisa mengakhiri untuk semua. Jika grup dibatasi, hanya admin dapat memulai.'],
         [/notifi|notif|dering|standby|tertutup|tidak bunyi|layar terkunci/i,'Buka Privasi → Pengaturan Suara & Notifikasi. Pilih Aktifkan atau Lihat cara. Periksa izin notifikasi di HP dan di situs PingMe. Kembali ke PingMe dan pilih Tes notifikasi setelah terdaftar.'],
@@ -6847,7 +6891,7 @@
         try {
           await resumeAccount();
           if(localStorage.getItem('pending-move:'+account.uid)){
-            try{await P22.installMove()}catch{throw Error('HistoryUnavailable')}
+            try{await P22.installMove();if(sessionStorage.getItem('move-success')===account.uid)sessionStorage.setItem('restore-after-transfer',account.uid)}catch{throw Error('HistoryUnavailable')}
           }
           byId('entry-modes').hidden=true;byId('forgot-panel').hidden=true;byId('resend-email').hidden=true;
           document.getElementById('account-form').hidden = true;
@@ -6921,6 +6965,13 @@
               if(account?.uid!==owner||document.hidden||navigator.onLine===false)return;
               if(verifiedPin.test(c.pin))await refreshPin(c).catch(()=>{});
             }
+            const peers=new Set([...state.contacts.map(c=>c.pin),...state.groups.filter(g=>g.shared).flatMap(g=>g.members||[])]);
+            let changed=false;
+            for(const peer of peers){
+              if(account?.uid!==owner||document.hidden||navigator.onLine===false)return;
+              if(peer!==state.myPin&&verifiedPin.test(peer)&&await P22.refreshTrusted(peer,owner).catch(()=>false))changed=true;
+            }
+            if(changed&&account?.uid===owner)await restoreUnread().catch(()=>{});
             lastPinSync=Date.now();
           }finally{pinSyncRunning=false;}
         }
@@ -6963,7 +7014,7 @@
         }).catch(()=>{});
         byId('secure-panel').hidden=false;
         byId('move-panel').hidden=false;
-        byId('move-guide').hidden=false;
+        byId('move-guide').hidden=false;byId('approve-direct').hidden=false;
         byId('apk-move').hidden=!apkBrowser();
         if(sessionStorage.getItem('move-success')===account.uid){
           sessionStorage.removeItem('move-success');showToast('Cadangan berhasil dipulihkan · PIN '+myNumber());

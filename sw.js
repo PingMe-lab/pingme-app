@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pingme-pwa-v23817';
-const ASSETS_TO_CACHE=['./','./index.html','./secure.js?v=23813','./app.css','./supabase.js','./jsQR.js','./qrcode.js','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json','./pingme.mp3'];
+const CACHE_NAME = 'pingme-pwa-v23818';
+const ASSETS_TO_CACHE=['./','./index.html','./secure.js?v=23818','./app.css','./supabase.js','./jsQR.js','./qrcode.js','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json','./pingme.mp3'];
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS_TO_CACHE.map(path=>new Request(new URL(path,self.location.href),{cache:"reload"}))))
@@ -19,7 +19,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url || '';
-  if (url.endsWith('.apk') || new URL(url).origin!==self.location.origin || url.includes('/api/') || (url.includes('?') && !url.endsWith('/secure.js?v=23813'))) return;
+  if (url.endsWith('.apk') || new URL(url).origin!==self.location.origin || url.includes('/api/') || (url.includes('?') && !url.endsWith('/secure.js?v=23818'))) return;
 
   event.respondWith(
     fetch(event.request,event.request.mode==='navigate'?{cache:'no-store'}:undefined)

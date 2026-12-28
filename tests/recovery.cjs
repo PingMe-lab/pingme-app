@@ -98,3 +98,35 @@ test('Notification setup stays visible when deferred and requires explicit confi
  await ctx.quickPush();assert.match(byId('push-summary').textContent,/Info aplikasi/)
  assert.equal(byId('push-prompt').hidden,false)
 })
+test('only old compact backups reveal the legacy code input',async()=>{
+ const ctx=setup(extract('function linkBackup(','async function transferAccount('),{P22:{modern:s=>s.startsWith('PM23|')}})
+ const field={},note={},input={}
+ ctx.linkBackup(input,field,note)
+ for(const [head,legacy] of [['eyJhbGciOiJkaXIifQ..abc.def.ghi',true],['  PM23|data',false],['bad',false]]){
+   input.files=[new Blob([head])]
+   await input.onchange()
+   assert.equal(field.required,legacy)
+   assert.equal(field.hidden,!legacy)
+ }
+})
+test('sync never accepts an unproven change or creates trust for strangers',async()=>{
+ let trust={hash:'old',verified:true},chain=[],requests=0
+ const key={ex:true,sig:true,hash:'new'}
+ const ctx=setup(extract('async function refreshTrusted(','async function verify(',sec),{fp:async k=>k.hash,api:async()=>{requests++;return key},dbHistory:async(k,v)=>v?(trust=v):trust,handoff:async()=>chain,verifyMove:async(p,l)=>assert.equal(l.valid,true),validate:assert.ok})
+ await assert.rejects(ctx.refreshTrusted('peer','test'),{code:'KEY_CHANGED'})
+ assert.equal(trust.hash,'old')
+ chain=[{prev:trust,candidate:key,valid:true}]
+ assert.equal(await ctx.refreshTrusted('peer','test'),true)
+ assert.equal(trust.hash,'new');assert.equal(trust.verified,true)
+ trust=null
+ assert.equal(await ctx.refreshTrusted('peer','test'),false)
+ assert.equal(requests,2)
+})
+test('photo batch id survives metadata parsing only on valid image paths',()=>{
+ const ctx=setup(extract('function storedMetadata(','async function repairMedia('),{safePath:()=>true})
+ const album=crypto.randomUUID()
+ const parse=(kind,path)=>ctx.storedMetadata({extra_html:JSON.stringify({attachment:1,kind,path,name:'pic',album})},'a','b')
+ assert.equal(parse('image','a/b/photo').album,album)
+ assert.equal(parse('image','c/b/photo'),undefined)
+ assert.equal(parse('file','a/b/photo').album,undefined)
+})
