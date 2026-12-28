@@ -66,7 +66,7 @@ async function run(){
    await bubble(5).tap()
    assert.deepEqual(await take(),['pin3','ad4','keys','video','file','photo'])
    await page.evaluate(()=>{
-     for(const author of ['alice','alice','alice','bob'])item.messages.push({text:'🖼️ Foto',album:'a',mediaType:'image',filePath:'img',sentAt:3,author})
+     for(const author of ['alice','alice','alice','bob'])item.messages.push({text:'🖼️ Foto',album:'a',mediaType:'image',filePath:'img',sentAt:3,author:state.activeIsGroup?author:undefined})
      renderMessages()
    })
    const grid=page.locator('.photo-grid')
