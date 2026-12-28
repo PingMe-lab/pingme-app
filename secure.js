@@ -107,9 +107,20 @@ async function importDevice(raw,uid,backup){
   }
   return {...value,bundle}
 }
+async function refreshTrusted(peer,owner){
+  if(account?.uid!==owner)return false
+  const previous=await dbHistory('trusted22:'+owner+':'+peer)
+  if(!previous?.hash||account?.uid!==owner)return false
+  const key=await api('key',{peer})
+  if(!key||previous.hash===await fp(key)||account?.uid!==owner)return false
+  await check(peer,key)
+  return account?.uid===owner
+}
 async function check(pin,key,manual=false){
+  const owner=account.uid
   validate(key&&key.ex&&key.sig,'Ada anggota yang belum membuat kunci.')
-  const hash=await fp(key),id='trusted22:'+account.uid+':'+pin
+  const hash=await fp(key),id='trusted22:'+owner+':'+pin
+  validate(account?.uid===owner)
   const previous=await dbHistory(id)
   if(previous&&previous.hash!==hash){
     let trusted=previous.hash
@@ -119,6 +130,7 @@ async function check(pin,key,manual=false){
       trusted=await fp(link.candidate)
     }
     if(trusted!==hash)throw Object.assign(Error('Kunci kontak berubah. Pengiriman dihentikan.'),{code:'KEY_CHANGED'})
+    validate(account?.uid===owner&&(await dbHistory(id))?.hash===previous.hash)
     await dbHistory(id,{hash,verified:!!previous.verified})
   }
   if(!previous||manual)await dbHistory(id,{hash,verified:manual})
@@ -206,7 +218,7 @@ async function reveal(blob,path,info){
   const type=/^(image\/(png|jpeg|webp|gif|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|application\/pdf)$/i.test(info.type)?info.type:'application/octet-stream'
   return new Blob([clear],{type})
 }
-window.P22={beginMove,approveMove,collectMove,installMove,handoff,restoreFile,modern,prepareFile,localMatch,inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
+window.P22={refreshTrusted,beginMove,approveMove,collectMove,installMove,handoff,restoreFile,modern,prepareFile,localMatch,inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
 
 // Portable history is separate from the login session. Use the original recovery
 // code when a protected key exists. Never write the code into the file.

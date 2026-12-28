@@ -13,11 +13,12 @@ async function run(){
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><style>.flex{display:flex}.justify-end{justify-content:flex-end}.message-bubble{padding:8px 12px;max-width:78%;font-size:15px;line-height:1.45;min-width:100px}.message-bubble>div:last-child{font-size:11px;text-align:right}img{width:32px;height:32px}</style><div id="chat-messages"></div>')
+  await page.addStyleTag({content:html.split('\n').filter(l=>l.trim().startsWith('#chat-messages ')).join('\n')+' *{box-sizing:border-box}.message-bubble:has(.photo-grid){width:78%}'})
   await page.addScriptTag({content:`
     const events=[],state={},noop=()=>{},empty=()=>''
     let renderedRoom,roomWindow,previousCount,item
     const currentChat=()=>item,groupAvatar=empty,thumbSlot=empty,productCard=empty,
-      chatStamp=empty,scheduleViews=noop,observeChatThumbs=noop,escapeText=x=>x??'',
+      nameOf=()=>"Member",chatStamp=empty,scheduleViews=noop,observeChatThumbs=noop,escapeText=x=>x??'',
       safePath=Boolean,isAdmin=()=>false,mayPost=()=>true,
       settingScreen=title=>events.push(title),actionButton=(box,label)=>events.push(label),
       openPretty=id=>events.push('pin'+id),openAdminServerModal=id=>events.push('ad'+id),
@@ -42,6 +43,8 @@ async function run(){
    const bubble=i=>page.locator('[data-read-index="'+i+'"]')
    for(const i of [0,1]){
     const b=bubble(i)
+    const height=(await b.boundingBox()).height
+    assert.ok(height<(group&&i===1?70:54),JSON.stringify({group,i,height}))
     await b.tap({position:{x:3,y:3}})
     assert.deepEqual(await take(),[],'blank corner')
     const bounds=await b.getByRole('button',{name:'Tindakan pesan'}).boundingBox()
@@ -63,6 +66,17 @@ async function run(){
    await bubble(6).locator('img').tap()
    await bubble(5).tap()
    assert.deepEqual(await take(),['pin3','ad4','keys','video','file','photo'])
+   await page.evaluate(()=>{
+     for(const author of ['alice','alice','alice','bob'])item.messages.push({text:'🖼️ Foto',album:'a',mediaType:'image',filePath:'img',sentAt:3,author:state.activeIsGroup?author:undefined})
+     renderMessages()
+   })
+   const grid=page.locator('.photo-grid')
+   assert.equal(await grid.count(),1)
+   assert.equal(await grid.locator('[data-read-index]').count(),group?3:4)
+   await bubble(10).locator('[data-album-thumb]').tap()
+   assert.deepEqual(await take(),['image'])
+   await bubble(10).locator('[data-message-menu]').tap()
+   assert.ok((await take()).length>0)
   }
   assert.deepEqual(errors,[])
   console.log('Direct and group menu checks passed')

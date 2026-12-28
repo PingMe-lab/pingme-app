@@ -72,3 +72,61 @@ test('Android shows missing registration, retries and ignores stale account resp
  const pending=ctx.checkAndroidRegistration(true);ctx.account.uid='other';await pending
  assert.deepEqual(events,[false,true]);assert.equal(ctx.registering,false)
 })
+
+test('Notification setup stays visible when deferred and requires explicit confirmation',async()=>{
+ const ui={},session=new Map(),byId=id=>ui[id]??={}
+ let sent=0,android=false,asked=0
+ const ctx=setup(extract('let quickReady=', 'let pushReady,'),{byId,nativeEntry:()=>android,
+  sessionStorage:{getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},
+  showToast:noop,window:{Notification:{},PushManager:{}},navigator:{serviceWorker:{}},
+  pushApi:async()=>{sent++;return {submitted:true}},requestNotifPerm:async()=>asked++})
+ ctx.pushStatus('Notifikasi nonaktif',false,true)
+ await ctx.quickPush()
+ assert.match(byId('push-summary').textContent,/browser/)
+ ctx.pushStatus('Aktifkan')
+ ctx.dismissPush()
+ assert.equal(byId('push-prompt').hidden,false);assert.equal(byId('push-summary').hidden,true)
+ await ctx.quickPush();assert.equal(asked,1)
+ ctx.pushStatus('Terdaftar',true)
+ assert.equal(sent,0);assert.equal(byId('push-prompt').hidden,false)
+ await ctx.quickPush();assert.equal(sent,1);assert.equal(byId('push-later').textContent,'Belum')
+ ctx.dismissPush();assert.equal(byId('push-prompt').hidden,false)
+ await ctx.quickPush();await ctx.quickPush()
+ assert.equal(byId('push-prompt').hidden,true)
+ ctx.pushStatus('Terdaftar',true);assert.equal(byId('push-prompt').hidden,true)
+ android=true;ctx.window.PushManager=null;ctx.pushStatus('APK belum terdaftar')
+ await ctx.quickPush();assert.match(byId('push-summary').textContent,/Info aplikasi/)
+ assert.equal(byId('push-prompt').hidden,false)
+})
+test('only old compact backups reveal the legacy code input',async()=>{
+ const ctx=setup(extract('function linkBackup(','async function transferAccount('),{P22:{modern:s=>s.startsWith('PM23|')}})
+ const field={},note={},input={}
+ ctx.linkBackup(input,field,note)
+ for(const [head,legacy] of [['eyJhbGciOiJkaXIifQ..abc.def.ghi',true],['  PM23|data',false],['bad',false]]){
+   input.files=[new Blob([head])]
+   await input.onchange()
+   assert.equal(field.required,legacy)
+   assert.equal(field.hidden,!legacy)
+ }
+})
+test('sync never accepts an unproven change or creates trust for strangers',async()=>{
+ let trust={hash:'old',verified:true},chain=[],requests=0
+ const key={ex:true,sig:true,hash:'new'}
+ const ctx=setup(extract('async function refreshTrusted(','async function verify(',sec),{fp:async k=>k.hash,api:async()=>{requests++;return key},dbHistory:async(k,v)=>v?(trust=v):trust,handoff:async()=>chain,verifyMove:async(p,l)=>assert.equal(l.valid,true),validate:assert.ok})
+ await assert.rejects(ctx.refreshTrusted('peer','test'),{code:'KEY_CHANGED'})
+ assert.equal(trust.hash,'old')
+ chain=[{prev:trust,candidate:key,valid:true}]
+ assert.equal(await ctx.refreshTrusted('peer','test'),true)
+ assert.equal(trust.hash,'new');assert.equal(trust.verified,true)
+ trust=null
+ assert.equal(await ctx.refreshTrusted('peer','test'),false)
+ assert.equal(requests,2)
+})
+test('photo batch id survives metadata parsing only on valid image paths',()=>{
+ const ctx=setup(extract('function storedMetadata(','async function repairMedia('),{safePath:()=>true})
+ const album=crypto.randomUUID()
+ const parse=(kind,path)=>ctx.storedMetadata({extra_html:JSON.stringify({attachment:1,kind,path,name:'pic',album})},'a','b')
+ assert.equal(parse('image','a/b/photo').album,album)
+ assert.equal(parse('image','c/b/photo'),undefined)
+ assert.equal(parse('file','a/b/photo').album,undefined)
+})
