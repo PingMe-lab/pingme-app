@@ -207,7 +207,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.22</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.23</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -222,10 +222,14 @@
         <div id="apk-notice" hidden class="mx-3 mt-2 rounded-xl bg-emerald-950 p-3 text-xs text-emerald-100">
           <b id="apk-title"></b><p id="apk-info" role="status" class="my-1"></p>
           <button type="button" id="apk-start" class="rounded-xl bg-emerald-400 px-3 py-2 font-bold text-slate-950">Perbarui</button>
-          <a hidden id="apk-save" class="rounded-xl bg-emerald-400 px-3 py-2 font-bold text-slate-950">Simpan APK</a>
+          <a hidden id="apk-save" class="rounded-xl bg-emerald-400 px-3 py-2 font-bold text-slate-950">Simpan pembaruan</a>
           <button type="button" id="apk-later" class="px-3 py-2">Nanti</button>
         </div>
-        <div hidden id="pwa-update"  class="mx-3 mt-2 p-3 text-xs text-emerald-200 bg-emerald-950 rounded-xl space-y-2"><div class="font-bold">Pembaruan PingMe tersedia</div><div id="update-version"></div><div id="update-notes" class="space-y-1"></div><button type="button" class="w-full p-3 rounded-xl bg-emerald-600 text-white font-bold" onclick="location.reload()">Perbarui Sekarang</button></div>
+        <div hidden id="pwa-update" class="mx-3 mt-2 p-3 text-xs text-emerald-200 bg-emerald-950 rounded-xl space-y-2">
+          <b id="update-version">Pembaruan PingMe tersedia</b>
+          <p>Muat ulang halaman ini untuk memakai sistem terbaru. Tidak perlu memasang ulang aplikasi.</p>
+          <button type="button" class="rounded-xl px-3 py-2 bg-emerald-400 text-slate-950 font-bold" onclick="location.reload()">Muat ulang PingMe</button>
+        </div>
         <div id="push-prompt" hidden class="mx-3 mt-2 rounded-xl bg-slate-800 text-xs p-3 space-y-2">
           <div id="push-summary" role="status" class="text-slate-200 leading-relaxed"></div>
           <div class="flex items-center gap-2">
@@ -382,7 +386,7 @@
             <div id="android-message-settings" hidden class="rounded-xl p-3 bg-slate-950 text-slate-300 space-y-2">
               <a href="pingme-settings://messages" class="block text-center rounded-xl bg-emerald-400 text-slate-950 font-bold p-3">Terapkan dan cek suara Android</a>
               <button type="button" onclick="testPush(this)" class="block w-full p-3 bg-slate-800 text-emerald-200 font-bold rounded-xl">Tes notifikasi Android</button>
-              <p>APK 23.0.15 · Pilih PingMe · Kartun lalu ketuk Terapkan. Di setelan Android, pastikan Suara dan Lencana diizinkan. Jika nada belum berubah, pilih PingMe dari daftar suara. Kembali ke sini untuk mengetes.</p>
+              <p>Pilih PingMe · Kartun lalu ketuk Terapkan. Di setelan Android, pastikan Suara dan Lencana diizinkan. Jika nada belum berubah, pilih PingMe dari daftar suara. Kembali ke sini untuk mengetes.</p>
             </div>
             <div class="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
               <span class="text-slate-300">Nada Voice Call</span>
@@ -416,12 +420,23 @@
           <div id="ring-slot"></div>
         </div>
         <div id="privacy-body" class="space-y-3">
-        <div id="android-updates" hidden class="text-sm rounded-xl p-3 bg-slate-900 space-y-2">
-          <b id="android-installed"></b>
+        <details id="pingme-about" class="rounded-2xl bg-slate-900 p-4 text-sm">
+          <summary>Tentang PingMe</summary>
+          <div class="space-y-3">
+            <b id="about-version" class="text-lg text-white"></b>
+            <div class="flex justify-between gap-3"><span>Sistem aplikasi</span><strong id="system-status" class="text-emerald-200 text-right">Belum diperiksa</strong></div>
+            <button hidden type="button" id="about-reload" onclick="location.reload()" class="rounded-xl bg-emerald-400 p-2 font-bold text-slate-950">Muat ulang PingMe</button>
+            <div id="android-updates" hidden class="text-sm rounded-xl p-3 bg-slate-900 space-y-2">
+          <div class="flex justify-between gap-3"><span>Komponen Android</span><strong id="component-status" class="text-emerald-200 text-right">Belum diperiksa</strong></div>
+          <div class="flex justify-between gap-3"><span>Pembaruan otomatis</span><strong id="auto-status" class="text-emerald-200 text-right">Memeriksa…</strong></div>
           <p id="android-status" class="text-xs text-emerald-200"></p>
           <button id="android-auto" type="button" class="rounded-xl p-2 bg-slate-800">Aktifkan pembaruan otomatis</button>
           <button id="android-check" type="button" class="rounded-xl p-2 bg-slate-800">Cek pembaruan</button>
         </div>
+            <p id="android-installed" hidden class="border-t border-slate-700 pt-3 text-xs text-slate-400"></p>
+            <p id="web-only" class="text-xs text-slate-300">Anda menggunakan PingMe Web. Perubahan sistem tersedia saat halaman dimuat ulang.</p>
+          </div>
+        </details>
         <div id="privacy-apk-download"  hidden class="bg-slate-900 border border-emerald-700 rounded-2xl p-4 space-y-2">
           <p class="font-bold text-emerald-300">Aplikasi PingMe Android</p>
           <a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.15.apk">Unduh APK PingMe</a>
@@ -1272,6 +1287,31 @@
     function nativeEntry(){return !!window.pmFileSetup||/; wv\)|Version\/4\.0.*Chrome/i.test(navigator.userAgent)}
     const installedApk=/\bPingMeAndroid\/([\d.]+) \((\d+)\)/.exec(navigator.userAgent);
     if(nativeEntry())document.documentElement.classList.add('pm-android');
+    function aboutPingMe(){
+      const version=byId('pingme-version').textContent.match(/PingMe v[\d.]+/i)?.[0]||'PingMe';
+      byId('about-version').textContent=version;
+      byId('web-only').hidden=nativeEntry();
+      if(nativeEntry()){
+        byId('android-installed').hidden=false;
+        if(!byId('android-installed').textContent)byId('android-installed').textContent=installedApk?'APK terpasang '+installedApk[1]:'APK lama · Nomor versi terpasang belum bisa dibaca.';
+      }
+      return version;
+    }
+    function systemRelease(release,current){
+      const label=aboutPingMe();
+      if(!current||!/^[a-f0-9]{64}$/.test(release.id))return;
+      const pending=release.id!==current;
+      byId('system-status').textContent=pending?'Pembaruan tersedia':'Terbaru';
+      byId('pwa-update').hidden=!pending;
+      byId('about-reload').hidden=!pending;
+      if(pending){
+        const name=/^\d+\.\d+\.\d+$/.test(release.version)?'PingMe v'+release.version:'PingMe';
+        byId('update-version').textContent=name===label?'Pembaruan PingMe tersedia':name+' tersedia';
+        byId('apk-notice').hidden=true;
+        apkOffered='';
+        if(apkBlob){URL.revokeObjectURL(apkBlob);apkBlob='';}
+      }else offerApk(release.android);
+    }
     let apkAuto=false,apkPermission=false,apkOffered='',apkSaving=false,apkBlob='';
     window.pmSafeToUpdate=()=>!!account&&!document.hidden&&!state.activeChatId&&!call&&!recording&&!cameraTarget&&!photoDraft&&
       !byId('tab-chats').classList.contains('hidden')&&!document.querySelector('[id$="-modal"]:not(.hidden),#msg-actions:not(.hidden),#key-guide:not(.hidden)')&&
@@ -1281,15 +1321,20 @@
     }
     window.pmUpdateStatus=(enabled,permission)=>{
       apkAuto=enabled;apkPermission=permission;
+      byId('auto-status').textContent=enabled?(permission?'Aktif':'Perlu izin'):'Nonaktif';
       byId('android-status').textContent=enabled?(permission?'Otomatis saat daftar chat terbuka di Wi-Fi tanpa batas kuota.':'Izinkan pemasangan dari PingMe di Android untuk melanjutkan.'):'Pemeriksaan versi aktif. Pemasangan otomatis belum diaktifkan.';
       byId('android-auto').textContent=enabled?'Matikan pembaruan otomatis':'Aktifkan pembaruan otomatis';
       if(enabled&&permission&&apkOffered==='setup')byId('apk-notice').hidden=true;
-      if(enabled&&!permission&&apkOffered==='setup')byId('apk-start').textContent='Izinkan di Android';
+      if(apkOffered==='setup'){
+        byId('apk-start').textContent=enabled&&!permission?'Izinkan di Android':'Aktifkan';
+        if(enabled&&!permission)byId('apk-title').textContent='Izinkan pembaruan otomatis';
+      }
     };
     function apkReady(){
+      aboutPingMe();
       if(!installedApk||!window.pmAndroidUpdate)return;
       byId('android-updates').hidden=false;
-      byId('android-installed').textContent='PingMe Android '+installedApk[1];
+      byId('android-auto').hidden=false;
       byId('android-auto').onclick=()=>updateCommand(apkAuto?'off':'enable');
       byId('android-check').onclick=()=>{switchTab('chats');updateCommand('manual');};
       window.pmAndroidUpdate('status');
@@ -1299,7 +1344,7 @@
       if(apkSaving)return;
       apkSaving=true;
       const note=byId('apk-info'),button=byId('apk-start'),link=byId('apk-save');
-      button.disabled=true;note.textContent='Mengunduh dan memeriksa APK…';
+      button.disabled=true;note.textContent='Menyiapkan dan memeriksa pembaruan…';
       try{
         const file='PingMe-'+info.version+'.apk';
         const response=await fetch('/'+file,{cache:'no-store',redirect:'error'});
@@ -1310,7 +1355,8 @@
         if(apkBlob)URL.revokeObjectURL(apkBlob);
         apkBlob=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.android.package-archive'}));
         link.download=file;link.href=apkBlob;link.hidden=false;button.hidden=true;
-        note.textContent='Ketuk Simpan APK, lalu buka berkas di Unduhan dan pilih Perbarui. Jangan hapus PingMe lama.';
+        note.textContent='Ketuk Simpan pembaruan. Buka berkas di Unduhan, lalu pilih Perbarui. Jangan hapus PingMe lama.';
+        link.onclick=()=>{note.textContent='Setelah menyimpan, buka berkas di Unduhan dan pilih Perbarui. Lalu aktifkan pembaruan otomatis di Privasi → Tentang PingMe.';};
       }catch{note.textContent='Unduhan gagal atau berkas tidak cocok. Coba lagi, atau buka pingme-app.vercel.app di Chrome.';}
       finally{button.disabled=false;apkSaving=false;}
     }
@@ -1320,29 +1366,39 @@
       if(!old&&apkAuto&&apkPermission&&needs&&window.pmSafeToUpdate())window.pmAndroidUpdate?.('auto');
       const kind=needs?info.version:'setup';
       const panel=byId('apk-notice');
+      byId('component-status').textContent=needs?'Perlu diperbarui':'Terbaru';
+      byId('android-installed').textContent=(old?'APK terpasang · Versi lama':'APK terpasang '+installedApk[1])+(needs?' · Tersedia '+info.version:'');
+      if(old)byId('auto-status').textContent='Belum didukung';
       if(!old&&!needs&&apkAuto&&apkPermission){panel.hidden=true;return;}
       if(!force&&apkOffered===kind)return;
+      if(apkOffered!==kind&&apkBlob){URL.revokeObjectURL(apkBlob);apkBlob='';}
       apkOffered=kind;
       const key='pm-dismiss-apk-'+kind;
       const start=byId('apk-start'),note=byId('apk-info');
       byId('android-updates').hidden=false;
       if(old){
-        byId('android-installed').textContent='PingMe Android · versi lama';
-        byId('android-status').textContent='Perbarui sekali untuk mengaktifkan pembaruan otomatis.';
+        byId('android-check').textContent='Perbarui komponen Android';
+        byId('android-status').textContent='Perbarui sekali secara manual. Setelah itu, aktifkan pembaruan otomatis di sini.';
         byId('android-auto').hidden=true;
         byId('android-check').onclick=()=>{switchTab('chats');offerApk(info,true);};
       }
       if(!force&&Number(localStorage.getItem(key))>Date.now())return;
-      byId('apk-title').textContent=needs?'Pembaruan Android '+info.version:'Aktifkan pembaruan otomatis?';
-      note.textContent=old?'Pasang sekali di atas APK lama. Setelah itu, aktifkan pembaruan otomatis lewat Wi-Fi.':
+      byId('apk-title').textContent=old?'Pembaruan Android diperlukan':needs?'Pembaruan komponen Android':apkAuto&&!apkPermission?'Izinkan pembaruan otomatis':'Aktifkan pembaruan otomatis?';
+      note.textContent=old?'Versi lama perlu diperbarui sekali secara manual. Unduh dan pasang tanpa menghapus PingMe.':
         needs?'Pembaruan resmi tersedia. Android dapat meminta persetujuan.':'Pembaruan resmi bisa dipasang saat daftar chat dibuka di Wi-Fi tanpa batas kuota.';
-      start.textContent=old?'Unduh APK':needs?'Perbarui':apkAuto?'Izinkan di Android':'Aktifkan';
+      start.textContent=old?'Unduh pembaruan':needs?'Perbarui komponen':apkAuto?'Izinkan di Android':'Aktifkan';
       start.hidden=false;byId('apk-save').hidden=true;
       start.onclick=()=>old?saveApk(info):updateCommand(needs||apkAuto?'manual':'enable');
       byId('apk-later').onclick=()=>{panel.hidden=true;localStorage.setItem(key,String(Date.now()+(needs?1:7)*86400000));};
       panel.hidden=false;
+      if(old&&apkBlob&&byId('apk-save').download==='PingMe-'+info.version+'.apk'){
+        start.hidden=true;byId('apk-save').hidden=false;
+        note.textContent='Berkas sudah diperiksa. Simpan lalu buka dari Unduhan dan pilih Perbarui.';
+      }
+      if(old&&navigator.connection?.type==='wifi'&&!navigator.connection.saveData&&window.pmSafeToUpdate()&&!apkBlob)void saveApk(info);
     }
     function prefsPage(settings){
+      aboutPingMe();
       byId('privacy-apk-download').hidden=!account||nativeEntry();
       byId('settings-body').hidden=!settings;byId('privacy-body').hidden=settings;
       byId('privacy-tab').setAttribute?.('aria-pressed',String(!settings));
@@ -7352,21 +7408,10 @@
           releaseChecked=Date.now();
           try{
             const response=await fetch('/release.json?check='+releaseChecked,{cache:'no-store'});
-            if(!response.ok)return;
+            if(!response.ok)throw Error();
             const release=await response.json();
-            offerApk(release.android);
-            const current=document.querySelector('meta[name="pingme-release"]')?.content;
-            if(current&&/^[a-f0-9]{64}$/.test(release.id)&&release.id!==current){
-              const version=typeof release.version==='string'&&/^\d+\.\d+\.\d+$/.test(release.version)?release.version:'';
-              byId('update-version').textContent=version?(document.getElementById('pingme-version')?.textContent.match(/v[\d.]+/i)?.[0]||'Versi saat ini')+' → V'+version:'Versi baru tersedia';
-              const notes=byId('update-notes');notes.replaceChildren();
-              for(const note of (Array.isArray(release.notes)?release.notes:[]).slice(0,10)){
-                if(typeof note!=='string')continue;
-                const line=document.createElement('div');line.textContent='• '+note.slice(0,250);notes.append(line);
-              }
-              byId('pwa-update').hidden=false;
-            }
-          }catch{}
+            systemRelease(release,document.querySelector('meta[name="pingme-release"]')?.content);
+          }catch{byId('system-status').textContent='Belum terhubung';}
         };
         document.addEventListener('visibilitychange',checkRelease);
         for(const event of ['online','focus','pageshow'])window.addEventListener(event,checkRelease);
@@ -7377,7 +7422,7 @@
           let controlled=!!sw.controller;
           sw.addEventListener('controllerchange',()=>{
             updateAppBadgeCount();
-            if(controlled)byId('pwa-update').hidden=false;
+            if(controlled){releaseChecked=0;void checkRelease();}
             controlled=true;
           });
           let checked=0;
