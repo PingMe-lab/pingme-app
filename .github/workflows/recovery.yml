@@ -1,7 +1,7 @@
 name: PingMe recovery tests
 on:
   push:
-    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819','test/links-23820','test/android-23821']
+    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819','test/links-23820','test/android-23821','test/android-23822']
 permissions:
   contents: read
 jobs:
@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
-          for v in 13 14; do
+          for v in 13 14 15; do
             apk="android/PingMe-23.0.$v.apk"
             apksigner verify --print-certs "$apk" > "/tmp/signer$v"
             grep 'certificate SHA-256 digest' "/tmp/signer$v" > "/tmp/hash$v"
@@ -28,6 +28,7 @@ jobs:
             grep "package: name='id.pingme.app' versionCode='230$((v+1))' versionName='23.0.$v'" "/tmp/meta$v"
           done
           cmp /tmp/hash13 /tmp/hash14
+          cmp /tmp/hash14 /tmp/hash15
           grep -q '7f5b2aaa263c63e3f663d3069b2c990b5db6ca983bc31c2b072dd8f02a5ee3e7' /tmp/hash14
       - name: Test receipt permissions with isolated PostgreSQL fixtures
         run: |
@@ -48,6 +49,7 @@ jobs:
       - run: node tests/media16.cjs
       - run: node tests/message-menu.cjs
       - run: node tests/sharing.cjs
+      - run: node tests/android-update.cjs
       - run: node tests/photo.cjs
       - run: node tests/interop.cjs
       - run: node tests/activity.cjs
