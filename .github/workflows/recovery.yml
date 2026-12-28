@@ -12,7 +12,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: git ls-files | grep -Ei "(android|\.java$|\.kt$|^\.github/workflows)" | head -85
+      - name: Check installed application link and share support
+        run: |
+          APK=android/PingMe-23.0.13.apk
+          A="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          "$A" manifest application-id "$APK"
+          "$A" dex packages --defined-only "$APK" | grep -Ei 'pingme.*(shouldOverrideUrlLoading|shouldInterceptRequest|onCreateWindow|shareFile|shareImage|openExternal|onDownloadStart|shareText)' | head -30
       - uses: actions/setup-node@v4
         with:
           node-version: 24
