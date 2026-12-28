@@ -18,7 +18,7 @@ async function run(){
     const events=[],state={},noop=()=>{},empty=()=>''
     let renderedRoom,roomWindow,previousCount,item
     const currentChat=()=>item,groupAvatar=empty,thumbSlot=empty,productCard=empty,
-      nameOf=()=>"Member",chatStamp=empty,scheduleViews=noop,observeChatThumbs=noop,escapeText=x=>x??'',
+      nameOf=()=>"Member",chatStamp=empty,scheduleViews=noop,observeChatThumbs=noop,escapeText=${html.split('const escapeText = ')[1].split('\n')[0].trim().slice(0,-1)},
       safePath=Boolean,isAdmin=()=>false,mayPost=()=>true,
       settingScreen=title=>events.push(title),actionButton=(box,label)=>events.push(label),
       openPretty=id=>events.push('pin'+id),openAdminServerModal=id=>events.push('ad'+id),
@@ -77,6 +77,17 @@ async function run(){
    assert.deepEqual(await take(),['image'])
    await bubble(10).locator('[data-message-menu]').tap()
    assert.ok((await take()).length>0)
+   await page.evaluate(()=>{
+     item.messages.push({text:'Tes <img onerror=alert(1)>\\n(https://pingme-app.vercel.app/api/iklan?id=test&x=2). www.example.org! javascript:alert(1) https://a@b.test',sentAt:4})
+     renderMessages()
+     document.addEventListener('click',e=>{if(e.target.matches('[data-chat-link]')){e.preventDefault();events.push(e.target.href)}},{once:true})
+   })
+   const links=bubble(13).locator('a')
+   assert.equal(await links.count(),2)
+   assert.equal(await bubble(13).locator('img').count(),0)
+   assert.equal(await links.last().getAttribute('href'),'https://www.example.org/')
+   await links.last().tap()
+   assert.deepEqual(await take(),['https://www.example.org/'])
   }
   assert.deepEqual(errors,[])
   console.log('Direct and group menu checks passed')

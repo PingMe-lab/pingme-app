@@ -203,7 +203,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.19</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.20</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -608,7 +608,7 @@
   <div id="msg-actions" class="hidden fixed inset-0 z-50 items-center justify-center bg-black/80 p-4">
     <div class="rounded-3xl w-full max-w-sm bg-slate-900 p-4">
       <div class="flex justify-between items-center mb-3"><b id="action-title" class="text-sm"></b><button class="p-2" onclick="closeModal('msg-actions')">✕</button></div>
-      <div class="grid gap-2 max-h-[65dvh] overflow-y-auto" id="action-list"></div>
+      <div class="grid grid-cols-1 gap-2 max-h-[65dvh] overflow-y-auto" id="action-list"></div>
     </div>
   </div>
   <!-- MODAL TAMBAH KONTAK PIN -->
@@ -3415,9 +3415,44 @@
       if(!touch||!e.detail||e.timeStamp-touch.time>900||e.pointerType==='mouse')return;
       const button=e.target.closest('button,a,[onclick]');
       if(!button)return;
-      const r=button.getBoundingClientRect();
-      if(touch.x<r.left||touch.x>=r.right||touch.y<r.top||touch.y>=r.bottom)e.stopPropagation();
+      const hit=Array.from(button.getClientRects()).some(b=>touch.x>=b.left&&touch.x<b.right&&touch.y>=b.top&&touch.y<b.bottom);
+      if(!hit){e.preventDefault();e.stopPropagation();}
     },true);
+    function chatText(value){
+      const text=String(value??'');
+      let html='',pos=0;
+      for(const match of text.matchAll(/\b(?:https?:\/\/|www\.)[^\s<>"'`\\\u0000-\u001f\u007f]+/gi)){
+        let label=match[0].replace(/[.,;:!?…。，！？”’]+$/u,'');
+        for(const [open,close] of [['(',')'],['[',']'],['{','}']]){
+          let extra=label.split(close).length-label.split(open).length;
+          while(extra-->0&&label.endsWith(close))label=label.slice(0,-1);
+        }
+        if(!label||label.length>8192||/[\u202a-\u202e\u2066-\u2069]/.test(label))continue;
+        let url;
+        try{url=new URL(/^www\./i.test(label)?'https://'+label:label);}catch{continue;}
+        if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!url.hostname)continue;
+        html+=escapeText(text.slice(pos,match.index));
+        html+=`<a data-chat-link href="${escapeText(url.href)}" target="_blank" rel="noopener noreferrer nofollow" class="underline underline-offset-2 font-semibold">${escapeText(label)}</a>`;
+        pos=match.index+label.length;
+      }
+      return (html+escapeText(text.slice(pos))).replace(/\r?\n/g,'<br>');
+    }
+    messageList.addEventListener('click',e=>{
+      const link=e.target.closest('[data-chat-link]');
+      if(!link||e.defaultPrevented||e.ctrlKey||e.metaKey||e.shiftKey)return;
+      if(typeof nativeEntry!=='function'||!nativeEntry())return;
+      const u=new URL(link.href);
+      const internal=u.origin===location.origin;
+      if(internal&&u.pathname==='/api/iklan'&&/^[a-f0-9-]{36}$/.test(u.searchParams.get('id'))){
+        e.preventDefault();void viewChatProduct(u.searchParams.get('id'));return;
+      }
+      if(internal){link.target='_self';return;}
+      e.preventDefault();
+      const box=settingScreen('Buka tautan');
+      shopText(box,'APK ini belum bisa membuka situs luar secara langsung. Salin alamat lalu tempel di Chrome.');
+      shopText(box,link.href);
+      actionButton(box,'Salin alamat',()=>copyText(link.href,'Alamat disalin. Tempel di Chrome.'));
+    });
     function renderMessages() {
       const box = document.getElementById('chat-messages');
       const item = state.activeIsGroup
@@ -3456,7 +3491,7 @@
         previous=day;
         if(photos?.length>1){
           const last=photos.at(-1).m;
-          const captions=photos.filter(({m})=>m.text&&m.text!=='🖼️ Foto').map(({m})=>escapeText(m.text)).join('<br>');
+          const captions=photos.filter(({m})=>m.text&&m.text!=='🖼️ Foto').map(({m})=>chatText(m.text)).join('<br>');
           return `${divider}<div class="flex ${m.mine?'justify-end':'justify-start'}">${groupAvatar(m,idx)}
             <div class="message-bubble w-[78%] max-w-sm rounded-2xl break-words ${m.mine?'bg-emerald-600 text-white':'bg-slate-800 text-slate-100'}">
             ${!m.mine&&state.activeIsGroup?`<strong class="text-xs text-emerald-300">${escapeText(nameOf(item,m.author))}</strong> · `:''}
@@ -3482,7 +3517,7 @@
             ${m.numberOrder?`<button type="button" onclick="selectMsgAction(${idx})" class="block text-emerald-300 font-bold underline py-2">Buka pesanan PIN →</button>`:''}
             ${m.adOrder?`<button type="button" onclick="selectMsgAction(${idx})" class="block text-emerald-300 font-bold underline py-2">Buka konfirmasi pesanan →</button>`:''}
             ${m.unreadable?`<button type="button" class="block underline py-2" onclick="threadSettings(null)">Periksa kunci</button>`:''}
-            ${m.encrypted&&!m.queued&&(!m.mine||['[D]','[R]'].includes(m.status))?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<span>${escapeText(m.text)}${m.edited?' <small>· diedit</small>':''}</span>
+            ${m.encrypted&&!m.queued&&(!m.mine||['[D]','[R]'].includes(m.status))?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<span>${chatText(m.text)}${m.edited?' <small>· diedit</small>':''}</span>
             <div class="message-time opacity-75 text-right">${escapeText(stamp?.clock || m.time || '')} ${m.mine ? escapeText(m.status || '[D]') : ''}</div>
           </div>
         </div>
@@ -4390,6 +4425,26 @@
           'Belum ada konfirmasi dari server. Periksa Etalase sebelum mencoba lagi. '+(err.code||'');
       }finally{btn.disabled=pick.disabled=byId('prod-clear').disabled=false;}
     }
+    async function viewChatProduct(code){
+      const owner=account?.uid,box=settingScreen('Iklan Etalase');
+      const note=shopText(box,'Memuat iklan…');
+      try{
+        const {data:p,error}=await client().rpc('pingme_product_preview',{code});
+        if(!note.isConnected||account?.uid!==owner)return;
+        if(error)throw error;
+        if(!p){note.textContent='Iklan tidak tayang atau tautan sudah ditutup.';return;}
+        note.textContent=p.title;note.className='text-base font-bold break-words';
+        shopText(box,p.price,'font-bold text-emerald-300');
+        for(const src of [p.image,...(p.extra_images||[])]){
+          if(!/^data:image\/(jpeg|png|webp);base64,/.test(src))continue;
+          const img=new Image();img.src=src;img.alt=p.title;img.className='w-full max-h-52 object-contain rounded-xl';box.append(img);
+        }
+        shopText(box,p.description);
+        actionButton(box,'Buka di Etalase',()=>{
+          closeModal('msg-actions');linkedProduct=p.id;switchTab('etalase');
+        });
+      }catch{note.textContent='Iklan belum bisa dimuat. Periksa koneksi lalu buka kembali.';}
+    }
     async function shareProduct(p){
       const owner=account.uid;
       const box=settingScreen('Bagikan iklan');
@@ -4415,14 +4470,64 @@
         const text=[p.title,p.price,p.description,'Lihat produk di PingMe'].filter(Boolean).join('\n');
         const full=text+'\n'+url;
         note.textContent=full;
-        if(navigator.share)actionButton(box,'Bagikan ke aplikasi lain',async()=>{
-          try{await navigator.share({title:p.title,text,url});}
+        note.className='text-xs text-slate-300 whitespace-pre-wrap [overflow-wrap:anywhere] max-h-28 overflow-auto';
+        const native=typeof nativeEntry==='function'&&nativeEntry();
+        const targets=[['WhatsApp','https://wa.me/?text='+encodeURIComponent(full)],['Facebook','https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(url)],['Telegram','https://t.me/share/url?url='+encodeURIComponent(url)+'&text='+encodeURIComponent(text)]];
+        const hint=shopText(box,'','text-xs text-emerald-200');
+        const photo=/^data:image\/(jpeg|png|webp);base64,([a-zA-Z0-9+/]+=*)$/.exec(p.image||'');
+        let payload;
+        if(photo){
+          const img=new Image();img.src=p.image;img.alt=p.title;
+          img.className='w-full h-28 rounded-xl object-contain bg-slate-950';box.prepend(img);
+          try{
+            const file=new File([Uint8Array.from(atob(photo[2]),ch=>ch.charCodeAt(0))],'PingMe.'+(photo[1]==='jpeg'?'jpg':photo[1]),{type:'image/'+photo[1]});
+            const data={files:[file],text:full,title:p.title};
+            if(navigator.share&&navigator.canShare?.(data))payload=data;
+          }catch{}
+        }
+        function route(parent,name,target){
+          const a=document.createElement('a');a.href=target;a.target=native?'_self':'_blank';a.rel='noopener noreferrer';
+          if((native||payload)&&!target.startsWith(url+'&')){
+            a.onclick=e=>{
+              e.preventDefault();
+              if(payload)return navigator.share(payload).catch(err=>{if(err.name!=='AbortError')showToast('Gunakan Salin iklan dan tautan.');});
+              const dialog=settingScreen('Bagikan ke '+name);
+              shopText(dialog,'Untuk mengirim foto, salin tautan dan buka di Chrome. Ketuk Bagikan foto dan pilih '+name+'.');
+              actionButton(dialog,'Salin tautan untuk Chrome',()=>copyText(url,'Tautan disalin. Tempel di Chrome.'));
+              actionButton(dialog,'Salin iklan untuk '+name,()=>copyText(full,'Keterangan dan tautan disalin.'));
+              shopText(dialog,full);
+            };
+          }
+          a.textContent=name;a.className='block p-3 text-center text-sm bg-slate-800 rounded-xl';parent.append(a);
+          return a;
+        }
+        if(payload){
+          hint.textContent='Foto utama, keterangan dan tautan siap dibagikan. Pilih aplikasi di menu HP. Jika keterangan hilang, gunakan Salin iklan dan tautan.';
+          actionButton(box,'Bagikan foto dan keterangan',async()=>{
+            try{await navigator.share(payload);}
+            catch(e){if(e.name!=='AbortError')hint.textContent='Foto gagal dibagikan. Simpan foto lalu salin keterangan di bawah.';}
+          }).className='p-3 rounded-xl text-sm font-bold bg-emerald-400 text-slate-950';
+        }else if(photo){
+          hint.textContent='Perangkat ini belum bisa mengirim berkas langsung. Simpan foto, lalu lampirkan saat membagikan tautan.';
+        }else hint.textContent='Iklan ini belum memiliki foto.';
+        if(photo){
+          const download=route(box,'Simpan foto utama',url+'&photo=0&download=1');
+          download.download='PingMe.'+photo[1];download.target='_self';
+        }
+        shopText(box,payload?'Pilih aplikasi tujuan di menu berbagi HP':native?'Pilihan berbagi':'Bagikan tautan melalui','text-xs text-slate-300');
+        const destinations=document.createElement('div');destinations.className='grid gap-2';box.append(destinations);
+        for(const [name,target] of targets)route(destinations,name,target);
+        if(payload&&!native){
+          const direct=document.createElement('details');
+          direct.innerHTML='<summary class="text-xs py-2 text-emerald-200">Bagikan tautan saja</summary>';box.append(direct);
+          for(const [name,target] of targets){
+            const link=route(direct,'Tautan · '+name,target);link.onclick=null;
+          }
+        }
+        if(!payload&&navigator.share)actionButton(box,'Bagikan tautan ke aplikasi lain',async()=>{
+          try{await navigator.share({title:p.title,text:full});}
           catch(e){if(e.name!=='AbortError')showToast('Gunakan Salin iklan dan tautan.');}
         });
-        for(const [name,target] of [['WhatsApp','https://wa.me/?text='+encodeURIComponent(full)],['Telegram','https://t.me/share/url?url='+encodeURIComponent(url)+'&text='+encodeURIComponent(text)],['Facebook','https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(url)]]){
-          const a=document.createElement('a');a.href=target;a.target='_blank';a.rel='noopener noreferrer';
-          a.textContent=name;a.className='p-2 text-center text-sm bg-slate-800 rounded-xl';box.append(a);
-        }
         actionButton(box,'Salin iklan dan tautan',()=>copyText(full,'Iklan dan tautan disalin.'));
         actionButton(box,'Salin tautan saja',()=>copyText(url,'Tautan disalin.'));
         if(p.mine)actionButton(box,'Nonaktifkan tautan',async()=>{

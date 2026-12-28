@@ -12,9 +12,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check supported link routes
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" dex code --class 'id.pingme.app.Main$2' android/PingMe-23.0.13.apk | sed -n '/^.*method.*shouldOverrideUrlLoading/,/end method/p' | grep -E 'const-string|invoke-|return|if-'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
