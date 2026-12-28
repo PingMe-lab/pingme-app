@@ -84,6 +84,7 @@ final class Saver {
     });
   }
   void receive(WebMessagePort p,String data){
+    if(data.startsWith("update:")){Updater.request(activity,data.substring(7));return;}
     if(data.startsWith("product:")){
       try{
         if(data.length()>170000||!activity.visible||waiting||left!=0)throw new IOException();

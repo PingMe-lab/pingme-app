@@ -10,7 +10,7 @@ if [[ ! -f "$jar" || ! -f "$sdk/build-tools/35.0.0/aapt2" ]]; then
   "$sdk/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
 fi
 mkdir -p src
-cp Main.java Cloud.java NativeApp.java Saver.java src/
+cp Main.java Cloud.java NativeApp.java Saver.java Updater.java src/
 gradle --no-daemon -Pandroid.useAndroidX=true assembleRelease
 zipalign -f -P 16 4 build/outputs/apk/release/*unsigned.apk ready.apk
 cp "$sdk/build-tools/35.0.0/lib/apksigner.jar" .

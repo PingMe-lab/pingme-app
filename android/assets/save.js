@@ -18,6 +18,11 @@
     if(event.data!=='pingme-file-v1'||!event.ports?.length||event.source)return;
     if(port)port.close();
     port=event.ports[0];job=null;
+    window.pmAndroidUpdate=mode=>{
+      if(!port||job||(!['auto','status'].includes(mode)&&!navigator.userActivation?.isActive))return false;
+      port.postMessage('update:'+mode);return true;
+    };
+    window.dispatchEvent(new Event('pm-update-ready'));
     window.pmShareProduct=(target,image,text)=>{
       if(!port||job||!navigator.userActivation?.isActive)return false;
       port.postMessage('product:'+JSON.stringify({target,image,text}));

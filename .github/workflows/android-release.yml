@@ -1,7 +1,7 @@
 name: Android release
 on:
   push:
-    branches: [android/release-23,android/share-23014]
+    branches: [android/release-23,android/share-23014,android/update-23015]
     paths: ['android/**','.github/workflows/android-release.yml']
 permissions:
   contents: read

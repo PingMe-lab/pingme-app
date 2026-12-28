@@ -327,7 +327,16 @@ public class Main extends Activity {
    nm(this).createNotificationChannel(ch);
    getWindow().setStatusBarColor(0xff091423);
    FrameLayout frame=new FrameLayout(this);container=frame;frame.setBackgroundColor(0xff091423);
-   frame.setOnApplyWindowInsetsListener((v,w)->{v.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());return w;});
+   if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
+   frame.setOnApplyWindowInsetsListener((v,w)->{
+     if(Build.VERSION.SDK_INT>=30){
+       Insets i=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+       v.setPadding(i.left,i.top,i.right,i.bottom);
+       return WindowInsets.CONSUMED;
+     }
+     v.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());
+     return w.consumeSystemWindowInsets();
+   });
    setContentView(frame);
    ScrollView scroll=new ScrollView(this);ringPanel=scroll;scroll.setVisibility(View.GONE);frame.addView(scroll);
    LinearLayout col=new LinearLayout(this);scroll.addView(col);col.setOrientation(LinearLayout.VERTICAL);col.setPadding(dp(24),dp(46),dp(24),dp(24));
@@ -480,7 +489,10 @@ public class Main extends Activity {
    add(loading,"Coba lagi",x->{if(renderGone)recreate();else{web.stopLoading();web.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);startPage();}});
    retry=(Button)loading.getChildAt(1);retry.setVisibility(View.GONE);
    f.addView(loading,-1,-1);
-   WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);
+   WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);
+   try{android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
+     w.setUserAgentString(w.getUserAgentString()+" PingMeAndroid/"+info.versionName+" ("+info.getLongVersionCode()+")");}catch(Exception ignored){}
+   w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);
    w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setMediaPlaybackRequiresUserGesture(false);
    web.setWebViewClient(new WebViewClient(){
      public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
@@ -601,7 +613,7 @@ public class Main extends Activity {
  };
  TextView info;
  protected void onResume(){
-   super.onResume();visible=true;refreshInfo();
+   super.onResume();visible=true;refreshInfo();Updater.status(this);
    if(ok()&&full(this)&&nm(this).getNotificationChannel(CH).getImportance()>=NotificationManager.IMPORTANCE_HIGH)
      web.evaluateJavascript("document.getElementById('call-access')?.remove()",null);
  }
@@ -613,8 +625,17 @@ public class Main extends Activity {
  protected void onPause(){Cloud.visibleUntil=0;visible=false;syncReadState(bound);super.onPause();}
  public void onBackPressed(){
    if(ringPanel.isShown())open(container);
-   else if(web!=null&&web.canGoBack())web.goBack();
+   else if(ok()){
+     if(backPending)return;
+     backPending=true;
+     int page=generation;
+     web.evaluateJavascript("(()=>{if(typeof window.pmAndroidBack==='function')return window.pmAndroidBack();const r=document.getElementById('chat-room-view');if(r&&!r.classList.contains('hidden')){closeChatRoom();return true}return false})()",res->{
+       backPending=false;
+       if(page==generation&&visible&&ok()&&"false".equals(res))moveTaskToBack(true);
+     });
+   }else if(web!=null&&web.canGoBack())web.goBack();
    else moveTaskToBack(true);
  }
+ boolean backPending;
  protected void onDestroy(){generation++;ready=false;if(saver!=null)saver.destroy();timer.removeCallbacksAndMessages(null);if(tone!=null)tone.release();if(instance==this)instance=null;if(web!=null)web.destroy();super.onDestroy();}
 }
