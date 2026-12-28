@@ -21,7 +21,7 @@ if(require.main===module){
  const release=hash.digest('hex')
  const html=fs.readFileSync('public/index.html','utf8').replace('<head>','<head><meta name="pingme-release" content="'+release+'">')
  fs.writeFileSync('public/index.html',html)
- fs.writeFileSync('public/release.json',JSON.stringify({id:release,version:(html.match(/STATUS 24 JAM · v([\d.]+)/)||[])[1]||'',notes:['Kotak chat lebih ringkas. Foto yang dikirim sekaligus tampil dalam satu album.','Pindah dari PWA ke APK lewat persetujuan perangkat lama. Kontak ikut disalin.','Aktifkan pemberitahuan panggilan langsung dari halaman utama.']}))
+ fs.writeFileSync('public/release.json',JSON.stringify({id:release,version:(html.match(/STATUS 24 JAM · v([\d.]+)/)||[])[1]||'',notes:['Salin pesan memakai papan klip dengan pilihan salin manual.','Bagikan iklan Etalase lengkap dengan foto, harga, deskripsi dan tautan instal PingMe.']}))
 
  for(const file of ['@supabase/supabase-js/dist/umd/supabase.js','qrcodejs/qrcode.js','jsqr/dist/jsQR.js'])
   fs.copyFileSync('node_modules/'+file,'public/'+file.split('/').pop())
