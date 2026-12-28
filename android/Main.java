@@ -504,6 +504,13 @@ public class Main extends Activity {
          if(ok()&&r.isForMainFrame()&&r.hasGesture())showRingPanel();
          return true;
        }
+       Uri dest=r.getUrl();
+       if(!trusted(dest)&&r.isForMainFrame()&&r.hasGesture()&&ok()&&dest.getHost()!=null&&dest.getUserInfo()==null&&
+           ("https".equals(dest.getScheme())||"http".equals(dest.getScheme()))){
+         try{startActivity(new Intent(Intent.ACTION_VIEW,dest).addCategory(Intent.CATEGORY_BROWSABLE));}
+         catch(Exception err){Toast.makeText(Main.this,"Tidak ada browser untuk membuka tautan.",Toast.LENGTH_LONG).show();}
+         return true;
+       }
        if("blob".equals(r.getUrl().getScheme())&&r.hasGesture())saveBackup(r.getUrl().toString());return !trusted(r.getUrl());}
      public void onPageStarted(WebView v,String url,Bitmap b){loadingPage();}
      public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError e){

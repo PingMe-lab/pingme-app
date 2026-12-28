@@ -18,6 +18,11 @@
     if(event.data!=='pingme-file-v1'||!event.ports?.length||event.source)return;
     if(port)port.close();
     port=event.ports[0];job=null;
+    window.pmShareProduct=(target,image,text)=>{
+      if(!port||job||!navigator.userActivation?.isActive)return false;
+      port.postMessage('product:'+JSON.stringify({target,image,text}));
+      return true;
+    };
     port.onmessage=async e=>{
       if(!job)return;
       if(e.data==='end'){job=null;return}

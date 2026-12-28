@@ -44,7 +44,53 @@ final class Saver {
     activity.timer.postDelayed(stalled,30000);
     tell("next");
   }
+  void share(WebMessagePort p,JSONObject ad)throws Exception {
+    String text=ad.getString("text"),target=ad.optString("target"),image=ad.optString("image");
+    if(text.length()>4096||!text.matches("(?s).*\\nhttps://pingme-app\\.vercel\\.app/api/iklan\\?id=[a-f0-9-]{36}"))throw new IOException();
+    String pkg="WhatsApp".equals(target)?"com.whatsapp":"Facebook".equals(target)?"com.facebook.katana":"Telegram".equals(target)?"org.telegram.messenger":null;
+    io.execute(()->{
+      try{
+        Intent out=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text);
+        if(!image.isEmpty()){
+          String type=image.startsWith("data:image/jpeg;base64,")?"jpeg":image.startsWith("data:image/png;base64,")?"png":image.startsWith("data:image/webp;base64,")?"webp":null;
+          if(type==null||image.length()>160000)throw new IOException();
+          byte[] bytes=Base64.decode(image.substring(image.indexOf(',')+1),Base64.DEFAULT);
+          android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();
+          o.inJustDecodeBounds=true;
+          android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);
+          if(o.outWidth<1||o.outHeight<1||!("image/"+type).equals(o.outMimeType))throw new IOException();
+          File folder=new File(activity.getCacheDir(),"product-shares");
+          if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException();
+          File[] prior=folder.listFiles();
+          if(prior!=null)for(File old:prior)if(old.lastModified()<System.currentTimeMillis()-86400000L)old.delete();
+          File file=File.createTempFile("PingMe-","."+type,folder);
+          try(FileOutputStream f=new FileOutputStream(file)){f.write(bytes);}
+          Uri uri=androidx.core.content.FileProvider.getUriForFile(activity,"id.pingme.app.products",file);
+          out.setType(o.outMimeType).putExtra(Intent.EXTRA_STREAM,uri);
+          out.setClipData(ClipData.newUri(activity.getContentResolver(),"Foto produk",uri));
+          out.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        }
+        activity.runOnUiThread(()->{
+          if(port!=p||!activity.ok()||!activity.visible)return;
+          try{
+            if(pkg!=null){
+              try{activity.startActivity(new Intent(out).setPackage(pkg));return;}
+              catch(ActivityNotFoundException missing){toast("Pilih aplikasi lain untuk berbagi.");}
+            }
+            activity.startActivity(Intent.createChooser(out,"Bagikan iklan"));
+          }catch(Exception e){toast("Tidak dapat membuka aplikasi berbagi.");}
+        });
+      }catch(Exception e){activity.runOnUiThread(()->toast("Foto tidak dapat dibagikan. Coba lagi."));}
+    });
+  }
   void receive(WebMessagePort p,String data){
+    if(data.startsWith("product:")){
+      try{
+        if(data.length()>170000||!activity.visible||waiting||left!=0)throw new IOException();
+        share(p,new JSONObject(data.substring(8)));
+      }catch(Exception e){toast("Iklan tidak dapat dibagikan.");}
+      return;
+    }
     try{
       if(data.startsWith("save:")&&left==0&&!waiting){
         JSONObject item=new JSONObject(data.substring(5));

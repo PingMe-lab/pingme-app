@@ -1,7 +1,7 @@
 name: Android release
 on:
   push:
-    branches: [android/release-23]
+    branches: [android/release-23,android/share-23014]
     paths: ['android/**','.github/workflows/android-release.yml']
 permissions:
   contents: read
@@ -27,6 +27,7 @@ jobs:
             android/apksigner.jar
           retention-days: 7
           if-no-files-found: error
+      - run: sha256sum android/ready.apk
       - name: Test locked screen
         run: |
           set -eu
