@@ -203,7 +203,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.20</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.21</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -3446,7 +3446,7 @@
       if(internal&&u.pathname==='/api/iklan'&&/^[a-f0-9-]{36}$/.test(u.searchParams.get('id'))){
         e.preventDefault();void viewChatProduct(u.searchParams.get('id'));return;
       }
-      if(internal){link.target='_self';return;}
+      if(internal||typeof window.pmShareProduct==='function'){link.target='_self';return;}
       e.preventDefault();
       const box=settingScreen('Buka tautan');
       shopText(box,'APK ini belum bisa membuka situs luar secara langsung. Salin alamat lalu tempel di Chrome.');
@@ -4475,6 +4475,10 @@
         const targets=[['WhatsApp','https://wa.me/?text='+encodeURIComponent(full)],['Facebook','https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(url)],['Telegram','https://t.me/share/url?url='+encodeURIComponent(url)+'&text='+encodeURIComponent(text)]];
         const hint=shopText(box,'','text-xs text-emerald-200');
         const photo=/^data:image\/(jpeg|png|webp);base64,([a-zA-Z0-9+/]+=*)$/.exec(p.image||'');
+        const androidShare=native&&typeof window.pmShareProduct==='function';
+        const sendAndroid=target=>{
+          if(!window.pmShareProduct(target,photo?p.image:'',full))showToast('Tunggu unduhan selesai lalu ketuk lagi.');
+        };
         let payload;
         if(photo){
           const img=new Image();img.src=p.image;img.alt=p.title;
@@ -4490,6 +4494,7 @@
           if((native||payload)&&!target.startsWith(url+'&')){
             a.onclick=e=>{
               e.preventDefault();
+              if(androidShare)return sendAndroid(name);
               if(payload)return navigator.share(payload).catch(err=>{if(err.name!=='AbortError')showToast('Gunakan Salin iklan dan tautan.');});
               const dialog=settingScreen('Bagikan ke '+name);
               shopText(dialog,'Untuk mengirim foto, salin tautan dan buka di Chrome. Ketuk Bagikan foto dan pilih '+name+'.');
@@ -4501,7 +4506,10 @@
           a.textContent=name;a.className='block p-3 text-center text-sm bg-slate-800 rounded-xl';parent.append(a);
           return a;
         }
-        if(payload){
+        if(androidShare){
+          hint.textContent=photo?'Foto utama dan tautan siap dikirim. Jika aplikasi tujuan menghilangkan teks, pilih Salin iklan dan tautan.':'Iklan ini belum memiliki foto.';
+          actionButton(box,'Bagikan ke aplikasi lain',()=>sendAndroid(''));
+        }else if(payload){
           hint.textContent='Foto utama, keterangan dan tautan siap dibagikan. Pilih aplikasi di menu HP. Jika keterangan hilang, gunakan Salin iklan dan tautan.';
           actionButton(box,'Bagikan foto dan keterangan',async()=>{
             try{await navigator.share(payload);}
@@ -4512,6 +4520,7 @@
         }else hint.textContent='Iklan ini belum memiliki foto.';
         if(photo){
           const download=route(box,'Simpan foto utama',url+'&photo=0&download=1');
+          if(native)download.href=p.image;
           download.download='PingMe.'+photo[1];download.target='_self';
         }
         shopText(box,payload?'Pilih aplikasi tujuan di menu berbagi HP':native?'Pilihan berbagi':'Bagikan tautan melalui','text-xs text-slate-300');
@@ -4524,7 +4533,7 @@
             const link=route(direct,'Tautan · '+name,target);link.onclick=null;
           }
         }
-        if(!payload&&navigator.share)actionButton(box,'Bagikan tautan ke aplikasi lain',async()=>{
+        if(!androidShare&&!payload&&navigator.share)actionButton(box,'Bagikan tautan ke aplikasi lain',async()=>{
           try{await navigator.share({title:p.title,text:full});}
           catch(e){if(e.name!=='AbortError')showToast('Gunakan Salin iklan dan tautan.');}
         });

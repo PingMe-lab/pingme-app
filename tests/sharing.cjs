@@ -87,6 +87,17 @@ async function run(){
  await click('Salin tautan untuk Chrome')
  await page.waitForFunction(()=>window.toast.includes('Chrome'))
  assert.ok((await page.evaluate(()=>navigator.clipboard.readText())).endsWith(token))
+ await page.evaluate(p=>{
+   window.pmShareProduct=(...args)=>{window.sharedAndroid=args;return true}
+   return shareProduct(p)
+ },product)
+ await click('Aktifkan tautan publik')
+ for(const target of ['WhatsApp','Facebook','Telegram']){
+   await page.getByRole('link',{name:target,exact:true}).click()
+   assert.deepEqual(await page.evaluate(()=>window.sharedAndroid),[target,product.image,content])
+ }
+ await click('Bagikan ke aplikasi lain')
+ assert.deepEqual(await page.evaluate(()=>window.sharedAndroid),['',product.image,content])
  await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error()};document.execCommand=()=>false;window.toast=''})
  await select();await click('Salin')
  assert.equal(await page.locator('#action-list textarea').inputValue(),'retry')
