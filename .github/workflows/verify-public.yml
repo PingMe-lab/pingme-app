@@ -1,0 +1,14 @@
+name: Check Android public release
+on:
+  push:
+    branches: [test/verify-public-23014]
+permissions: {}
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 2 https://pingme-app.vercel.app/PingMe-23.0.14.apk -o pingme.apk
+          echo "5d0f4640b7466aacbb0f30c38a74143ca5fba319ffe98e19161e647396e45ebe  pingme.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs pingme.apk | grep '7f5b2aaa263c63e3f663d3069b2c990b5db6ca983bc31c2b072dd8f02a5ee3e7'
