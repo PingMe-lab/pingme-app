@@ -203,7 +203,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.18</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATUS 24 JAM · v23.8.19</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -1872,14 +1872,26 @@
       window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
     }
 
-    function copyText(txt, label) {
-      const ta = document.createElement('textarea');
-      ta.value = txt;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-      showToast(label || 'Disalin!');
+    async function copyText(txt,label){
+      const text=String(txt??'');
+      if(!text)return showToast('Tidak ada teks untuk disalin.');
+      const done=()=>showToast(label||'Disalin!');
+      try{
+        await navigator.clipboard.writeText(text);
+        return done();
+      }catch{}
+      const ta=document.createElement('textarea');
+      ta.value=text;ta.readOnly=true;ta.setAttribute('aria-label','Teks untuk disalin');
+      ta.style.cssText='position:fixed;left:0;top:0;opacity:0;font-size:16px;user-select:text';
+      document.body.append(ta);
+      const select=()=>{ta.focus({preventScroll:true});ta.select();ta.setSelectionRange(0,text.length);};
+      let copied=false;
+      try{select();copied=document.execCommand('copy')===true;}catch{}finally{ta.remove();}
+      if(copied)return done();
+      const box=settingScreen('Salin manual');
+      shopText(box,'Akses papan klip diblokir. Tekan lama teks lalu pilih Salin, atau tekan Ctrl+C.');
+      ta.style.cssText='width:100%;height:9rem;padding:10px;background:#0f172a;color:white;user-select:text;-webkit-user-select:text';
+      box.append(ta);select();
     }
 
     function openModal(id) {
@@ -1892,6 +1904,7 @@
     }
 
     function closeModal(id) {
+      if(id==='msg-actions')byId('action-list').replaceChildren();
       if(id==='activity-modal')byId('activity-body').replaceChildren();
       if(id==='status-viewer-modal'){storyReady=null;clearStoryPlayer();}
       if(id==='status-creator-modal')clearStoryFile();
@@ -3945,6 +3958,9 @@
       try{
         const view=await shop('view');
         if(!Array.isArray(view?.products))throw Error();
+        if(linkedProduct&&!view.products.some(p=>p.id===linkedProduct&&p.live)){
+          linkedProduct=null;showToast('Iklan tidak tersedia lagi.');
+        }
         shopView=view;
         if(view.admin!==true)byId('admin-access').hidden=true;
         renderEtalase();
@@ -4374,6 +4390,50 @@
           'Belum ada konfirmasi dari server. Periksa Etalase sebelum mencoba lagi. '+(err.code||'');
       }finally{btn.disabled=pick.disabled=byId('prod-clear').disabled=false;}
     }
+    async function shareProduct(p){
+      const owner=account.uid;
+      const box=settingScreen('Bagikan iklan');
+      const note=shopText(box,'Memeriksa tautan…');
+      const live=()=>note.isConnected&&account?.uid===owner;
+      const link=async act=>{
+        const {data,error}=await client().rpc('pingme_product_link',{pid:p.id,act});
+        if(error)throw error;
+        return data;
+      };
+      async function show(id){
+        if(!live())return;
+        if(!id){
+          note.textContent=p.mine?'Siapa pun dengan tautan dapat melihat foto, nama, harga dan deskripsi selama iklan tayang. PIN penjual tidak ditampilkan.':'Penjual belum mengaktifkan tautan publik untuk iklan ini.';
+          if(p.mine)actionButton(box,'Aktifkan tautan publik',async()=>{
+            const key=await link('start');
+            if(!key)return showToast('Iklan sudah tidak tayang.');
+            if(live()){box.replaceChildren(note);await show(key);}
+          });
+          return;
+        }
+        const url='https://pingme-app.vercel.app/api/iklan?id='+id;
+        const text=[p.title,p.price,p.description,'Lihat produk di PingMe'].filter(Boolean).join('\n');
+        const full=text+'\n'+url;
+        note.textContent=full;
+        if(navigator.share)actionButton(box,'Bagikan ke aplikasi lain',async()=>{
+          try{await navigator.share({title:p.title,text,url});}
+          catch(e){if(e.name!=='AbortError')showToast('Gunakan Salin iklan dan tautan.');}
+        });
+        for(const [name,target] of [['WhatsApp','https://wa.me/?text='+encodeURIComponent(full)],['Telegram','https://t.me/share/url?url='+encodeURIComponent(url)+'&text='+encodeURIComponent(text)],['Facebook','https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(url)]]){
+          const a=document.createElement('a');a.href=target;a.target='_blank';a.rel='noopener noreferrer';
+          a.textContent=name;a.className='p-2 text-center text-sm bg-slate-800 rounded-xl';box.append(a);
+        }
+        actionButton(box,'Salin iklan dan tautan',()=>copyText(full,'Iklan dan tautan disalin.'));
+        actionButton(box,'Salin tautan saja',()=>copyText(url,'Tautan disalin.'));
+        if(p.mine)actionButton(box,'Nonaktifkan tautan',async()=>{
+          if(!confirm('Tutup tautan untuk semua penerima? Iklan tetap ada di Etalase.'))return;
+          await link('stop');
+          if(live()){closeModal('msg-actions');showToast('Tautan ditutup.');}
+        });
+      }
+      try{await show(await link('get'));}catch{note.textContent='Gagal memuat tautan. Coba lagi.';}
+    }
+    let linkedProduct=null;
     function renderEtalase(){
       const v=shopView,box=byId('etalase-list');if(!v)return;
       box.replaceChildren();
@@ -4386,9 +4446,14 @@
       if(!v.products.length)shopText(box,'Belum ada produk. Tekan + Jual untuk mulai.');
       for(const p of v.products){
         const card=document.createElement('article');card.className='p-4 bg-slate-900 rounded-2xl space-y-2 [overflow-wrap:anywhere]';box.append(card);
+        if(p.id===linkedProduct){
+          box.prepend(card);card.classList.add('ring-2','ring-emerald-400');
+          linkedProduct=null;requestAnimationFrame(()=>card.scrollIntoView({block:'start'}));
+        }
         productGallery(card,p);
         shopText(card,p.title,'text-white text-sm font-bold');shopText(card,p.price,'text-emerald-300 text-sm font-bold');
         shopText(card,p.description);shopText(card,'PIN penjual '+p.contact_pin+(p.live?'':' · Disembunyikan karena kuota habis'));
+        if(p.live)actionButton(card,'Bagikan iklan',()=>shareProduct(p)).className='rounded-xl bg-emerald-950 text-emerald-200 font-bold px-4 py-3 mr-2';
         if(p.mine){
           actionButton(card,'Edit iklan',()=>productEditor(p)).className='rounded-xl bg-emerald-400 text-slate-950 font-bold px-4 py-3 mr-2';
           actionButton(card,'Hapus produk',async()=>{if(confirm('Hapus produk ini?')){await shop('remove',{id:p.id});await loadStore();}});
@@ -6948,6 +7013,11 @@
           document.getElementById('account-status').textContent='Akun dipindahkan ke perangkat lain. Sesi ini sudah ditutup.';
         }
       } else {
+        const product=new URLSearchParams(location.search).get('produk');
+        if(/^[a-f0-9-]{36}$/.test(product)){
+          linkedProduct=product;history.replaceState(history.state,'',location.pathname);
+          switchTab('etalase');
+        }
         const linked=new URLSearchParams(location.search).get('kanal');
         if(/^[a-f0-9-]{36}$/.test(linked)){
           history.replaceState(history.state,'',location.pathname);

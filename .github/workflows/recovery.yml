@@ -1,7 +1,7 @@
 name: PingMe recovery tests
 on:
   push:
-    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818']
+    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819']
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,10 @@ jobs:
       - name: Test receipt permissions with isolated PostgreSQL fixtures
         run: |
           sudo systemctl start postgresql
+          sed '/^-- MIGRATION/{
+            r supabase/migrations/20261228080000_product_links.sql
+            d
+          }' tests/sharing.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1
           sed '/^\\i /{
             r supabase/migrations/20261226004000_activity.sql
             d
@@ -30,6 +34,7 @@ jobs:
       - run: npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
       - run: node tests/media16.cjs
       - run: node tests/message-menu.cjs
+      - run: node tests/sharing.cjs
       - run: node tests/photo.cjs
       - run: node tests/interop.cjs
       - run: node tests/activity.cjs
