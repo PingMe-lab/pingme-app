@@ -1,7 +1,7 @@
 name: PingMe recovery tests
 on:
   push:
-    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819']
+    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819','test/links-23820']
 permissions:
   contents: read
 jobs:

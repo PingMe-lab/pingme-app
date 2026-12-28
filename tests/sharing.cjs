@@ -9,13 +9,22 @@ async function run(){
  const res={setHeader(){},status(n){status=n;return this},end(b){body=b}}
  global.fetch=async()=>({ok:true,json:async()=>product})
  await handler({method:'GET',query:{id:token}},res)
- assert.ok(body.includes('&lt;script&gt;')&&!body.includes('<script>')&&body.includes('.apk')&&body.includes(product.id))
+ assert.ok(body.includes('&lt;script&gt;')&&!body.includes('<script>bad()')&&body.includes('.apk')&&body.includes(product.id))
+ const publicPage=body
  await handler({method:'GET',query:{id:token,photo:'0'}},res)
  assert.equal(body.toString(),'abc')
  global.fetch=async()=>({ok:true,json:async()=>null})
  await handler({method:'GET',query:{id:token}},res);assert.equal(status,404)
  const browser=await chromium.launch({channel:'chrome'})
  try{
+ const guest=await browser.newPage()
+ await guest.addScriptTag({content:'navigator.canShare=d=>!!d.files;navigator.share=async d=>{window.testShare=[d.text,d.files[0].type,await d.files[0].text()]}'})
+ await guest.setContent(publicPage)
+ await guest.click('#share')
+ await guest.waitForFunction(()=>window.testShare)
+ const [description,type,bytes]=await guest.evaluate(()=>window.testShare)
+ assert.ok(description.includes(product.description)&&description.includes(token))
+ assert.equal(type,'image/jpeg');assert.equal(bytes,'abc')
  const page=await browser.newPage({permissions:['clipboard-read','clipboard-write']})
  await page.route('https://fixture.test/**',r=>r.fulfill({contentType:'text/html',body:'<div id="msg-actions"><div id="action-title"></div><div id="action-list"></div></div><div id="reply-preview-bar"><div id="reply-preview-text"></div></div><textarea id="chat-input"></textarea>'}))
  await page.goto('https://fixture.test/')
@@ -54,6 +63,30 @@ async function run(){
  await click('Salin iklan dan tautan')
  await page.waitForFunction(()=>window.toast==='Iklan dan tautan disalin.')
  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),content)
+ await page.evaluate(p=>{
+   navigator.canShare=d=>d.files[0] instanceof File
+   navigator.share=async d=>{window.sent=[d.text,d.files[0].type,await d.files[0].text()]}
+   return shareProduct(p)
+ },product)
+ await click('Aktifkan tautan publik')
+ await click('Bagikan foto dan keterangan')
+ await page.waitForFunction(()=>window.sent)
+ assert.deepEqual(await page.evaluate(()=>window.sent),[content,'image/jpeg','abc'])
+ for(const name of ['WhatsApp','Facebook','Telegram']){
+   await page.evaluate(()=>{window.sent=null})
+   await page.getByRole('link',{name,exact:true}).click()
+   await page.waitForFunction(()=>window.sent)
+   assert.deepEqual(await page.evaluate(()=>window.sent),[content,'image/jpeg','abc'])
+ }
+ await page.evaluate(p=>{
+   navigator.share=undefined;window.nativeEntry=()=>true
+   return shareProduct(p)
+ },product)
+ await click('Aktifkan tautan publik')
+ await page.getByRole('link',{name:'WhatsApp',exact:true}).click()
+ await click('Salin tautan untuk Chrome')
+ await page.waitForFunction(()=>window.toast.includes('Chrome'))
+ assert.ok((await page.evaluate(()=>navigator.clipboard.readText())).endsWith(token))
  await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error()};document.execCommand=()=>false;window.toast=''})
  await select();await click('Salin')
  assert.equal(await page.locator('#action-list textarea').inputValue(),'retry')
