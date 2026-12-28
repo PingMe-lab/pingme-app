@@ -72,3 +72,29 @@ test('Android shows missing registration, retries and ignores stale account resp
  const pending=ctx.checkAndroidRegistration(true);ctx.account.uid='other';await pending
  assert.deepEqual(events,[false,true]);assert.equal(ctx.registering,false)
 })
+
+test('Notification setup stays visible when deferred and requires explicit confirmation',async()=>{
+ const ui={},session=new Map(),byId=id=>ui[id]??={}
+ let sent=0,android=false,asked=0
+ const ctx=setup(extract('let quickReady=', 'let pushReady,'),{byId,nativeEntry:()=>android,
+  sessionStorage:{getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},
+  showToast:noop,window:{Notification:{},PushManager:{}},navigator:{serviceWorker:{}},
+  pushApi:async()=>{sent++;return {submitted:true}},requestNotifPerm:async()=>asked++})
+ ctx.pushStatus('Notifikasi nonaktif',false,true)
+ await ctx.quickPush()
+ assert.match(byId('push-summary').textContent,/browser/)
+ ctx.pushStatus('Aktifkan')
+ ctx.dismissPush()
+ assert.equal(byId('push-prompt').hidden,false);assert.equal(byId('push-summary').hidden,true)
+ await ctx.quickPush();assert.equal(asked,1)
+ ctx.pushStatus('Terdaftar',true)
+ assert.equal(sent,0);assert.equal(byId('push-prompt').hidden,false)
+ await ctx.quickPush();assert.equal(sent,1);assert.equal(byId('push-later').textContent,'Belum')
+ ctx.dismissPush();assert.equal(byId('push-prompt').hidden,false)
+ await ctx.quickPush();await ctx.quickPush()
+ assert.equal(byId('push-prompt').hidden,true)
+ ctx.pushStatus('Terdaftar',true);assert.equal(byId('push-prompt').hidden,true)
+ android=true;ctx.window.PushManager=null;ctx.pushStatus('APK belum terdaftar')
+ await ctx.quickPush();assert.match(byId('push-summary').textContent,/Info aplikasi/)
+ assert.equal(byId('push-prompt').hidden,false)
+})

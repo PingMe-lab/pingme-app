@@ -207,9 +207,12 @@
         </div>
 
         <div hidden id="pwa-update" class="mx-3 mt-2 p-3 text-xs text-emerald-200 bg-emerald-950 rounded-xl space-y-2"><div class="font-bold">Pembaruan PingMe tersedia</div><div id="update-version"></div><div id="update-notes" class="space-y-1"></div><button type="button" class="w-full p-3 rounded-xl bg-emerald-600 text-white font-bold" onclick="location.reload()">Perbarui Sekarang</button></div>
-        <div id="push-prompt" hidden class="mx-3 mt-2 flex items-center gap-2 rounded-xl bg-slate-800 text-xs">
-          <button id="push-entry" hidden type="button" onclick="requestNotifPerm()" class="flex-1 min-w-0 p-3 text-left text-emerald-200 font-semibold"></button>
-          <button id="push-later" type="button" onclick="dismissPush()" class="text-slate-300 px-3 py-3">Nanti</button>
+        <div id="push-prompt" hidden class="mx-3 mt-2 rounded-xl bg-slate-800 text-xs p-3 space-y-2">
+          <div id="push-summary" role="status" class="text-slate-200 leading-relaxed"></div>
+          <div class="flex items-center gap-2">
+            <button id="push-entry" type="button" onclick="quickPush(this)" class="flex-1 min-w-0 p-3 rounded-xl bg-emerald-400 text-slate-950 font-bold">Aktifkan notifikasi</button>
+            <button id="push-later" type="button" onclick="dismissPush()" class="text-slate-300 px-2 py-3">Nanti</button>
+          </div>
         </div>
         <button id="missed-calls" hidden type="button" onclick="openMissed()" class="text-left text-xs text-rose-300 font-bold px-4 py-2"></button>
         <button hidden type="button" id="refresh-rooms" class="text-left text-[11px] text-emerald-300 px-4 py-2" onclick="refreshGroups(true)">↻ Sinkronkan grup</button>
@@ -4707,11 +4710,68 @@
       }
       return r.json();
     }
-    const promptKey=()=>account?.uid?'pm_notif_later:'+account.uid:null;
+    let quickReady=false,quickBlocked=false,quickStep='',quickOwner='',quickMessage='';
+    const quickNative=()=>nativeEntry()&&!window.PushManager;
+    const quickKey=()=> 'pm_notif_checked_v1:'+account.uid+':'+(quickNative()?'apk':'web');
+    function checkedHere(){
+      try{return sessionStorage.getItem(quickKey())==='yes'}catch{return false}
+    }
+    function drawQuick(){
+      if(!account||quickOwner!==account.uid)return;
+      const panel=byId('push-prompt'),main=byId('push-entry'),later=byId('push-later'),note=byId('push-summary');
+      panel.hidden=quickReady&&checkedHere()&&!quickStep;
+      if(panel.hidden)return;
+      const compact=quickStep==='later';
+      note.hidden=compact;later.hidden=compact||quickStep==='sending';main.disabled=quickStep==='sending';
+      later.textContent='Nanti';
+      note.textContent=quickReady?'HP sudah terdaftar. Coba satu notifikasi untuk memastikan peringatan muncul.':'Panggilan bisa terlewat saat PingMe tertutup.';
+      main.textContent=quickReady?'Tes notifikasi':quickNative()?'Cek izin Android':quickBlocked?'Cara mengizinkan':'Aktifkan notifikasi';
+      if(compact)main.textContent=quickReady?'🔔 Tes notifikasi':'🔕 Panggilan bisa terlewat · Periksa';
+      if(quickStep==='sending')main.textContent='Mengirim tes…';
+      if(quickStep==='confirm'){
+        note.textContent='Apakah notifikasi tes PingMe muncul di HP ini?';
+        main.textContent='Ya, muncul';later.textContent='Belum';
+      }
+      if(quickStep==='help'){
+        note.textContent=quickNative()?'Tekan lama ikon PingMe → Info aplikasi → Notifikasi. Izinkan notifikasi dan aktifkan suara panggilan, lalu kembali ke sini.':
+          'Izinkan notifikasi PingMe di setelan situs browser. Di Android, izinkan juga notifikasi browser di pengaturan HP.';
+        main.textContent=quickReady?'Tes lagi':'Periksa lagi';
+      }
+      if(quickStep==='retry'){
+        note.textContent=quickMessage;main.textContent=quickReady?'Tes lagi':'Coba lagi';
+      }
+    }
     function dismissPush(){
-      try{const k=promptKey();if(k)localStorage.setItem(k,'1')}catch{}
-      byId('push-prompt').hidden=true;
-      showToast('Buka Privasi → Pengaturan → Suara dan notifikasi.');
+      quickStep=quickStep==='confirm'?'help':'later';drawQuick();
+    }
+    async function quickPush(){
+      if(!account||quickOwner!==account.uid||quickStep==='sending')return;
+      if(quickStep==='confirm'){
+        try{sessionStorage.setItem(quickKey(),'yes')}catch{}
+        quickStep='';byId('push-prompt').hidden=true;
+        showToast('Notifikasi tes diterima.');return;
+      }
+      if(!quickReady){
+        if((quickNative()||quickBlocked)&&quickStep!=='help'){quickStep='help';drawQuick();return}
+        quickStep='';drawQuick();
+        if(quickNative())return checkAndroidRegistration(false);
+        if(!window.PushManager||!navigator.serviceWorker||!window.Notification){
+          quickStep='retry';quickMessage='Buka PingMe di Chrome atau APK untuk mengaktifkan notifikasi.';drawQuick();return;
+        }
+        return requestNotifPerm(true,false,true);
+      }
+      const owner=account.uid;
+      quickStep='sending';drawQuick();
+      try{
+        const r=await pushApi({op:'test'});
+        if(account?.uid!==owner||quickStep!=='sending')return;
+        if(!r.submitted)throw Error();
+        quickStep='confirm';
+      }catch{
+        if(account?.uid!==owner||quickStep!=='sending')return;
+        quickStep='retry';quickMessage='Tes belum terkirim. Periksa jaringan lalu coba lagi setelah 10 detik.';
+      }
+      drawQuick();
     }
     function showPermissionHelp(){
       switchTab('privasi');prefsPage(true);byId('sounds').open=true;
@@ -4720,22 +4780,20 @@
       guide.scrollIntoView?.({block:'center'});
     }
     function pushStatus(msg,ready=false,blocked=false){
-      const banner=byId('push-entry');
       byId('repair-push').hidden=true;
-      const prompt=byId('push-prompt');
-      let later=false;
-      try{
-        const key=promptKey();
-        if(ready&&key)localStorage.removeItem(key);
-        later=!!key&&localStorage.getItem(key)==='1';
-      }catch{}
-      prompt.hidden=ready||later||msg==='Memeriksa notifikasi…';
-      banner.hidden=ready;
+      if(account&&msg!=='Memeriksa notifikasi…'){
+        if(quickOwner!==account.uid||ready!==quickReady||blocked!==quickBlocked)quickStep='';
+        quickOwner=account.uid;quickReady=ready;quickBlocked=blocked;
+        if(!ready){
+          try{sessionStorage.removeItem(quickKey())}catch{}
+          if(!quickStep&&msg.startsWith('Notifikasi ·')){quickMessage=msg;quickStep='retry'}
+        }
+        drawQuick();
+      }
       byId('push-check-note').textContent='';
       if(ready)byId('push-guide').open=false;
-      banner.textContent='🔔 '+msg;
       byId('push-state').textContent=msg;
-      if(blocked)banner.textContent='🔕 Notifikasi nonaktif · Lihat cara';
+  
       byId('notification-choice').textContent=ready?'Periksa lagi':blocked?'Lihat cara':'Aktifkan';
       byId('test-push').hidden=!ready;
     }
@@ -4813,7 +4871,7 @@
         if(account?.uid===owner&&!document.hidden)void requestNotifPerm(false);
       },[8000,30000][retryIndex++]);
     }
-    async function requestNotifPerm(ask=true,repair=false){
+    async function requestNotifPerm(ask=true,repair=false,inline=false){
       if(!account)return showAccountLogin();
       if(registering)return;
       if(nativeEntry()&&!window.PushManager)return checkAndroidRegistration(ask);
@@ -4828,7 +4886,8 @@
           lastRegistration=0;
           preparedSub=null;pushReady=null;
           pushStatus('Notifikasi nonaktif. Izinkan di pengaturan perangkat dan situs.',false,true);
-          if(ask){
+          if(ask&&inline){quickStep='help';drawQuick()}
+          else if(ask){
             showPermissionHelp();
             byId('push-check-note').textContent='Izin masih diblokir. Periksa kedua pengaturan di atas.';
           }
@@ -4837,7 +4896,7 @@
         if(Notification.permission!=='granted'){
           lastRegistration=0;
           pushStatus('Aktifkan notifikasi pesan dan panggilan');
-          if(ask)showPermissionHelp();
+          if(ask&&!inline)showPermissionHelp();
           void preparePush().catch(()=>{});return;
         }
         pushStatus('Memeriksa notifikasi…');
