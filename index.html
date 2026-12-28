@@ -3400,7 +3400,7 @@
       const touch=lastMenuTouch;
       lastMenuTouch=null;
       if(!touch||!e.detail||e.timeStamp-touch.time>900||e.pointerType==='mouse')return;
-      const button=e.target.closest('[data-message-menu]');
+      const button=e.target.closest('button,a,[onclick]');
       if(!button)return;
       const r=button.getBoundingClientRect();
       if(touch.x<r.left||touch.x>=r.right||touch.y<r.top||touch.y>=r.bottom)e.stopPropagation();
