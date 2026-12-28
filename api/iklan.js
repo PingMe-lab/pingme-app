@@ -63,6 +63,6 @@ module.exports=async(req,res)=>{
   };
   </script>
   <aside>Ingin menghubungi penjual? Pasang PingMe atau masuk lewat browser.
-  <a href="/PingMe-23.0.14.apk" download>Unduh PingMe untuk Android</a>
+  <a href="/PingMe-23.0.15.apk" download>Unduh PingMe untuk Android</a>
   <a href="/?produk=${p.id}">Buka produk di PingMe Web</a></aside></body></html>`)
 }
