@@ -1,0 +1,43 @@
+name: Check Android public release
+on:
+  push:
+    branches: [test/verify-public-23015]
+permissions: {}
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 2 https://pingme-app.vercel.app/PingMe-23.0.15.apk -o pingme.apk
+          echo "399f520ec1a2129fc720253b02542d7129458f1f30be9b742db75f6320697e25  pingme.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs pingme.apk | grep '7f5b2aaa263c63e3f663d3069b2c990b5db6ca983bc31c2b072dd8f02a5ee3e7'
+
+          curl --fail --silent --show-error --retry 2 https://pingme-app.vercel.app/PingMe-23.0.14.apk -o previous.apk
+          echo "5d0f4640b7466aacbb0f30c38a74143ca5fba319ffe98e19161e647396e45ebe  previous.apk" | sha256sum -c -
+          curl -fsS https://pingme-app.vercel.app/release.json | jq -e '.android.code==23016 and .android.sha256=="399f520ec1a2129fc720253b02542d7129458f1f30be9b742db75f6320697e25"'
+      - name: Upgrade on Android 15 without uninstalling
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo chmod 666 /dev/kvm
+          sdkmanager 'system-images;android-35;google_apis;x86_64' emulator > /tmp/sdk.log
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n pm -k 'system-images;android-35;google_apis;x86_64'
+          avdmanager list avd
+          if ! test -f "$ANDROID_AVD_HOME/pm.ini"; then
+            cp "$(find "$HOME" -name pm.ini | head -1)" "$ANDROID_AVD_HOME/pm.ini"
+          fi
+          emulator -list-avds
+          emulator -avd pm -skin 720x1280 -no-window -no-boot-anim -audio none -gpu swiftshader_indirect -no-snapshot -no-metrics >/tmp/emu.log 2>&1 &
+          timeout 60 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          sleep 6
+          adb shell input keyevent 82
+
+          adb install previous.apk
+          adb shell dumpsys package id.pingme.app | grep 'versionName=23.0.14'
+          adb install -r pingme.apk
+          adb shell dumpsys package id.pingme.app | grep 'versionName=23.0.15'
+          echo "PASS official APK upgrade 23.0.14 to 23.0.15"
