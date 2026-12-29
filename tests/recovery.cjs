@@ -218,3 +218,107 @@ test('voice and video calls ring once and peer acknowledgements stay bound to th
    assert.deepEqual(events.slice(2),['stop','answer'])
  }
 })
+
+const cid='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+function signalRow(id,action,age=0){
+ return {id,text:'__CALL_SIGNAL__',sender_pin:'peer',created_at:new Date(Date.now()-age).toISOString(),
+ extra_html:JSON.stringify({id:cid,action,mode:'video',description:{type:'offer'}})}
+}
+function signals(rows){
+ const seen=[],missed=[],queries=[]
+ const ctx=setup(extract('let signalQueue=', 'let pollPending='),{
+  seenIds:new Set(),verifiedPin:/^peer$/,pendingAction:null,handleSignal:async(p,s)=>seen.push(s.action),
+  recordCall:c=>missed.push(c.id),inboxRows:async(pin,q)=>{queries.push([pin,q]);return rows.slice()}
+ })
+ ctx.state.inbox={pin:'self',lastId:10}
+ return {ctx,seen,missed,queries}
+}
+test('priority calls stay ordered and do not skip unread media or ring twice',async()=>{
+ const rows=[signalRow(102,'candidate'),signalRow(101,'offer')]
+ const {ctx,queries,seen}=signals(rows)
+ await Promise.all([ctx.checkLatestCalls(),ctx.checkLatestCalls()])
+ assert.equal(queries.length,1)
+ assert.equal(queries[0][0],'self')
+ assert.match(queries[0][1],/^id=gt.10&text=eq.__CALL_SIGNAL__&created_at=gte\./)
+ await ctx.processSignals([{id:11,text:'photo'},...rows.reverse()],'test','self')
+ assert.deepEqual(seen,['offer','candidate'])
+ assert.equal(ctx.state.inbox.lastId,10)
+})
+test('closed and expired calls do not ring and account changes discard pending reads',async()=>{
+ const {ctx,seen,missed}=signals([signalRow(99,'offer')])
+ await ctx.processSignals([signalRow(20,'offer'),signalRow(21,'end')],'test','self')
+ await ctx.processSignals([signalRow(22,'offer',47000)],'test','self')
+ const check=ctx.checkLatestCalls()
+ ctx.account=null
+ await check
+ assert.deepEqual(seen,['end'])
+ assert.deepEqual(missed,[cid,cid])
+})
+function worker(){
+ const listeners={},notices=[],cache=new Map(),messages=[],opened=[]
+ const policy={url:'https://pingme.test/privasi.html',focused:true,visibilityState:'visible',postMessage:()=>assert.fail('policy received action')}
+ const app={url:'https://pingme.test/index.html?home',focus:async()=>{},postMessage:m=>messages.push(m)}
+ const tabs=[policy]
+ const self={location:new URL('https://pingme.test/sw.js'),navigator:{},addEventListener:(k,f)=>(listeners[k]??=[]).push(f),
+  clients:{matchAll:async()=>tabs,openWindow:async url=>opened.push(url)},
+  registration:{showNotification:async(title,opts)=>notices.push({...opts,close(){this.closed=true}}),
+   getNotifications:async({tag}={})=>notices.filter(n=>!n.closed&&(!tag||n.tag===tag))}}
+ vm.runInNewContext(fs.readFileSync('sw.js','utf8'),{self,URL,Response,caches:{open:async()=>({
+  match:async k=>cache.get(k)?.clone(),put:async(k,v)=>cache.set(k,v),delete:async k=>cache.delete(k)})}})
+ async function emit(k,e){
+  const waits=[]
+  for(const fn of listeners[k])fn({...e,waitUntil:p=>waits.push(p)})
+  await Promise.all(waits)
+ }
+ const push=kind=>emit('push',{data:{json:()=>({kind,id:cid,until:Date.now()+40000})}})
+ const read=(source=app)=>emit('message',{source,data:{type:'PM_ACTION'}})
+ return {emit,push,read,app,policy,tabs,notices,messages,opened}
+}
+test('policy tab cannot suppress a call or consume the cold-start answer',async()=>{
+ const w=worker()
+ await w.push('ring')
+ await w.emit('notificationclick',{notification:w.notices[0],action:'accept'})
+ assert.deepEqual(w.opened,['./'])
+ await w.read(w.policy)
+ await Promise.all([w.read(),w.read()])
+ assert.equal(w.messages.length,1)
+ assert.equal(w.messages[0].action,'accept')
+ assert.equal(w.messages[0].id,cid)
+})
+test('existing app receives reject once, never replays expired or cleared actions',async()=>{
+ const w=worker()
+ w.tabs.push(w.app)
+ await w.push('ring')
+ const tap=action=>w.emit('notificationclick',{notification:w.notices[0],action})
+ await tap('reject')
+ assert.ok(w.messages.some(m=>m.type==='PM_ACTION_READY'))
+ await w.read()
+ await tap('accept')
+ await w.emit('message',{data:{type:'PM_CLEAR'}})
+ await w.read()
+ w.notices[0].data.until=Date.now()-1
+ await tap('accept')
+ await w.read()
+ assert.deepEqual(w.messages.filter(m=>m.action).map(m=>m.action),['reject'])
+})
+test('missed call replaces ringing and badge updates preserve the test notice',async()=>{
+ const w=worker()
+ await w.push('ring')
+ await w.push('missed')
+ assert.ok(w.notices[0].closed)
+ await w.push('test')
+ await w.emit('message',{data:{type:'PM_BADGE',total:0,dm:0,calls:[],groups:{}}})
+ assert.ok(!w.notices.find(n=>n.tag==='pm-test').closed)
+})
+test('ring routes Android and web through separate mocked transports',async()=>{
+ const src=fs.readFileSync('api/ring.js','utf8')
+ const code=extract("    const queue=op==='ring'",'  }catch(_){return res.status(503)',src)
+ const deliveries=[]
+ for(const result of [{android:'dummy'},{endpoint:'dummy'}]){
+  const context={result,op:'ring',call:cid,mode:'video',req:{body:{}},key:null,authorization:'test',config:{},
+   unseal:x=>x,allowed:()=>true,res:{json:x=>x},androidSend:async(d,op,id,mode)=>deliveries.push([op,id,mode]),
+   push:{sendNotification:async(d,p,o)=>deliveries.push([JSON.parse(p).id,JSON.parse(p).video,o.urgency,o.TTL])}}
+  assert.ok((await vm.runInNewContext('(async()=>{'+code+'})()',context)).submitted)
+ }
+ assert.deepEqual(deliveries,[['ring',cid,'video'],[cid,true,'high',40]])
+})

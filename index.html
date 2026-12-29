@@ -221,7 +221,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.32</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.33</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -2977,6 +2977,48 @@
 
 
 
+    // Deliver signalling before media and key lookups. Only the regular poll advances the inbox.
+    let signalQueue=Promise.resolve(),urgentSignals=null,lastSignalCheck=0;
+    const earlySignals=new Set();
+    function processSignals(rows,owner,myPin){
+      const signals=rows.filter(row=>row.text==='__CALL_SIGNAL__'&&Number.isSafeInteger(row.id));
+      if(!signals.length)return;
+      signalQueue=signalQueue.catch(()=>{}).then(async()=>{
+        const ended=new Set();
+        for(const row of signals)try{
+          const sig=JSON.parse(row.extra_html);
+          if(sig.action==='end')ended.add(row.sender_pin+sig.id);
+        }catch{}
+        for(const row of signals){
+          if(account?.uid!==owner||state.myPin!==myPin)return;
+          if(earlySignals.has(row.id)||seenIds.has(String(row.id))||row.id<=(state.inbox?.pin===myPin?state.inbox.lastId:0))continue;
+          const peer=row.sender_pin,at=Date.parse(row.created_at),age=Date.now()-at;
+          if(!verifiedPin.test(peer)||!Number.isFinite(age)||age< -60000)continue;
+          try{
+            const sig=JSON.parse(row.extra_html);
+            if(!/^[a-f0-9-]{36}$/.test(sig.id))continue;
+            const closed=ended.has(peer+sig.id)||pendingAction?.id===sig.id&&pendingAction.action==='history';
+            if(sig.action==='offer'&&(closed||age>=45000)){
+              if(age<86400000&&sig.description?.type==='offer'&&['voice','video'].includes(sig.mode))
+                recordCall({offer:true,id:sig.id,peer,room:sig.description.room,group:state.groups.find(g=>g.id===sig.description.room),mode:sig.mode,at},true);
+            }else if(age<45000)await handleSignal(peer,sig,at);
+            earlySignals.add(row.id);
+            if(earlySignals.size>512)earlySignals.delete(earlySignals.values().next().value);
+          }catch{}
+        }
+      });
+      return signalQueue;
+    }
+    function checkLatestCalls(){
+      if(!account||urgentSignals||Date.now()-lastSignalCheck<1000)return urgentSignals;
+      const owner=account.uid,pin=state.myPin;
+      lastSignalCheck=Date.now();
+      const after=state.inbox?.pin===pin?state.inbox.lastId:0;
+      const since=encodeURIComponent(new Date(Date.now()-60000).toISOString());
+      urgentSignals=inboxRows(pin,'id=gt.'+after+'&text=eq.__CALL_SIGNAL__&created_at=gte.'+since+'&order=id.desc&limit=120&select=id,sender_pin,created_at,text,extra_html')
+        .then(rows=>processSignals(rows.reverse(),owner,pin)).catch(()=>{}).finally(()=>{urgentSignals=null});
+      return urgentSignals;
+    }
     let pollPending=false;
     async function pollCloudIncoming(urgent=false) {
       const myPin = (state.myPin || '').toUpperCase().trim();
@@ -2996,11 +3038,9 @@
         let changed = false;
         let notify = false, pingReceived = false;
         const receipts = new Set();
-        const ended=new Set();
-        for(const row of rows)if(row.text==='__CALL_SIGNAL__')try{
-          const sig=JSON.parse(row.extra_html);
-          if(sig.action==='end')ended.add(row.sender_pin+sig.id);
-        }catch(_){}
+        if(rows.length===50)void checkLatestCalls();
+        await processSignals(rows,owner,myPin);
+        if(account?.uid!==owner||state.myPin!==myPin)return;
         for (const row of rows) {
           if (seenIds.has(String(row.id))) continue;
           const age = Date.now() - Date.parse(row.created_at);
@@ -3020,21 +3060,7 @@
             continue;
           }
 
-          if (txt === '__CALL_SIGNAL__') {
-            if(account)try{
-              const sig=JSON.parse(row.extra_html);
-              if(sig.action==='offer'&&(ended.has(sPin+sig.id)||pendingAction?.id===sig.id&&pendingAction.action==='history')&&
-                  sig.description?.type==='offer'&&age<86400000&&/^[a-f0-9-]{36}$/.test(sig.id)&&verifiedPin.test(sPin)){
-                recordCall({offer:true,id:sig.id,peer:sPin,room:sig.description.room,group:state.groups.find(g=>g.id===sig.description.room),mode:sig.mode,at:Date.parse(row.created_at)},true);
-              }else if(recent)await handleSignal(sPin,sig,Date.parse(row.created_at));
-              else if(age>=45000&&age<86400000&&sig.action==='offer'&&sig.description?.type==='offer'&&
-                /^[a-f0-9-]{36}$/.test(sig.id)&&['voice','video'].includes(sig.mode)&&verifiedPin.test(sPin)){
-                recordCall({offer:true,id:sig.id,peer:sPin,room:sig.description.room,group:state.groups.find(g=>g.id===sig.description.room),mode:sig.mode,at:Date.parse(row.created_at)},true);
-              }
-            }catch(_){}
-            continue;
-          }
-
+          if(txt==='__CALL_SIGNAL__')continue;
           if(account&&txt==='__CHANGE__'){
             try{
               const evt=JSON.parse(row.extra_html);
@@ -3116,6 +3142,7 @@
         if(account?.uid!==owner||myPin!==state.myPin)return;
         if(rows.length===50)pollPending=true;
         state.inbox = { pin: myPin, lastId: rows[rows.length - 1].id };
+        for(const id of earlySignals)if(id<=state.inbox.lastId)earlySignals.delete(id);
         if(rows.length<50)window.pmInboxAt=startedAt;
         saveState();
         if (changed) {
@@ -5740,7 +5767,7 @@
       };
       ring();
       if(pendingAction?.id===c.id&&pendingAction.action!=='history'){
-        const action=pendingAction.action;pendingAction=null;
+        const action=pendingAction.until<=Date.now()?'':pendingAction.action;pendingAction=null;
         if(action==='reject')rejectOrEndCall();
         if(action==='accept')void acceptIncomingCall();
       }
@@ -5752,6 +5779,7 @@
       navigator.serviceWorker?.controller?.postMessage({type:'CALL_DONE',id:c.id});
     }
     function notificationAction(data){
+      if(!account||data?.until<=Date.now())return;
       if(data?.action==='history'){
         pendingAction=data;
         if(account&&(state.callRecords||[]).some(c=>c.id===data.id))openMissed();
@@ -5762,11 +5790,13 @@
       if(!data?.id||!['accept','reject'].includes(data.action))return;
       if(call?.id===data.id&&call.phase==='ringing'){
         if(data.action==='reject')rejectOrEndCall();else void acceptIncomingCall();
-      }else{pendingAction=data;void pollCloudIncoming(true);}
+      }else{pendingAction=data;void checkLatestCalls();void pollCloudIncoming(true);}
     }
     navigator.serviceWorker?.addEventListener('message',e=>{
       if(e.data?.type==='CALL_ACTION_FROM_NOTIF')notificationAction(e.data);
+      if(e.data?.type==='PM_ACTION_READY'&&account)badgeToWorker({type:'PM_ACTION'});
       if(e.data?.type==='FORCE_POLL_NOW'&&account){
+        if(e.data.kind==='ring')void checkLatestCalls();
         void pollCloudIncoming(true);if(e.data.kind==='group')void refreshGroups(false,true);
       }
     });
@@ -5827,6 +5857,7 @@
     async function handleSignal(peer, sig, at=Date.now()) {
       if (!account || !verifiedPin.test(peer) || !sig || !/^[a-f0-9-]{36}$/.test(sig.id)) return;
       if (sig.action === 'offer') {
+        if(state.callRecords?.some(row=>row.id===sig.id&&row.peer===peer))return;
         if (!['voice','video'].includes(sig.mode) || sig.description?.type !== 'offer') return;
         if (call) {
           if (call.id !== sig.id){
@@ -5849,7 +5880,9 @@
         incoming.timer=setTimeout(()=>finishCall(incoming,'Panggilan tak terjawab.',true),Math.max(1000,45000-Math.max(0,Date.now()-at)));
         $call('incoming-call-label').textContent = (sig.mode === 'video' ? 'Video dari ' : 'Suara dari ') + (incoming.room?incoming.group.name+' · '+nameOf(incoming.group,peer):peerLabel(peer));
         $call('incoming-call-banner').classList.remove('hidden');
-        if(document.visibilityState==='visible')void signal(incoming,'ringing');
+        if(document.visibilityState==='visible'){
+          incoming.announced=true;void signal(incoming,'ringing');
+        }
         ringPhone(incoming);
         return;
       }
@@ -7829,7 +7862,13 @@
         window.addEventListener('focus',()=>{if(helpRole)void checkHelp()});
         const refresh=()=>refreshGroups();
         window.addEventListener('online',refresh);
-        const wake=()=>{if(!document.hidden){void pollCloudIncoming(true);void flushQueue(true);if(currentChat())void securityBar(currentChat());}};
+        const wake=()=>{
+          if(document.hidden)return;
+          if(call?.phase==='ringing'&&!call.announced){
+            call.announced=true;void signal(call,'ringing');
+          }
+          void pollCloudIncoming(true);void flushQueue(true);if(currentChat())void securityBar(currentChat());
+        };
         setInterval(()=>{const item=currentChat();if(!document.hidden&&item&&!item.id&&!item.secured)void securityBar(item);},20000);
         for(const ev of ['online','pageshow','focus'])window.addEventListener(ev,wake);
         document.addEventListener('visibilitychange',wake);
@@ -7892,6 +7931,7 @@
           setInterval(checkUpdate,60000);
         }
         if('serviceWorker' in navigator)badgeToWorker({type:'PM_ACTION'});
+        if(nativeEntry())void checkLatestCalls();
         void requestNotifPerm(false);
       }
       pollCloudIncoming();
