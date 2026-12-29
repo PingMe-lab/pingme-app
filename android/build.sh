@@ -83,6 +83,13 @@ s=s.replace(marker,marker+"""
            },5500);
          }
          if(getIntent().getBooleanExtra("attachment_test",false)){
+           askGeo("https://example.invalid",(o,a,r)->{
+             if(a||r)throw new AssertionError("foreign location grant");
+           });
+           askGeo(URL,(o,a,r)->{
+             if(!a||r)throw new AssertionError("missing one-time location grant");
+             android.util.Log.i("PingMe","PASS location origin and temporary grant");
+           });
            v.evaluateJavascript("(()=>{const a=document.createElement('a');a.textContent='Simpan uji';a.download='PingMe-sample.bin';a.style.cssText='position:fixed;inset:30% 0;display:block;background:green;z-index:2147483647';a.href=URL.createObjectURL(new Blob([Uint8Array.from({length:275123},(_,i)=>i%251)]));document.body.append(a)})()",null);
          }""")
 s=s.replace(' Saver saver;', ' boolean fixtureStarted; Saver saver;')

@@ -318,6 +318,31 @@ public class Main extends Activity {
  String last="",toneId="";
  ToneGenerator tone;
  PermissionRequest request;
+ GeolocationPermissions.Callback geo;
+ String geoOrigin;
+ int geoPage;
+ boolean geoPending;
+ boolean locationGranted(){
+   return checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION")==PackageManager.PERMISSION_GRANTED||
+     checkSelfPermission("android.permission.ACCESS_FINE_LOCATION")==PackageManager.PERMISSION_GRANTED;
+ }
+ void finishGeo(boolean allow){
+   GeolocationPermissions.Callback cb=geo;
+   String origin=geoOrigin;
+   geo=null;geoOrigin=null;
+   if(cb!=null)cb.invoke(origin,allow&&geoPage==generation&&ok()&&locationGranted(),false);
+ }
+ void askGeo(String origin,GeolocationPermissions.Callback cb){
+   if(!visible||!ok()||origin==null||!trusted(Uri.parse(origin))||geoPending||request!=null){
+     cb.invoke(origin,false,false);return;
+   }
+   geoPage=generation;geoOrigin=origin;geo=cb;
+   if(locationGranted()){finishGeo(true);return;}
+   geoPending=true;
+   try{
+     requestPermissions(new String[]{"android.permission.ACCESS_COARSE_LOCATION","android.permission.ACCESS_FINE_LOCATION"},4);
+   }catch(RuntimeException ex){geoPending=false;finishGeo(false);}
+ }
  ValueCallback<Uri[]> picker;
  int dp(int n){return (int)(getResources().getDisplayMetrics().density*n);}
  protected void onCreate(Bundle b){
@@ -446,7 +471,7 @@ public class Main extends Activity {
    if(!ringPanel.isShown())loading.setVisibility(View.VISIBLE);
  }
  void loadingPage(){
-   generation++;ready=false;failedLoad=false;saver.detach();
+   generation++;finishGeo(false);ready=false;failedLoad=false;saver.detach();
    if(!ringPanel.isShown())loading.setVisibility(View.VISIBLE);
    retry.setVisibility(View.GONE);
    loadMessage.setText("Membuka PingMe…");
@@ -489,7 +514,7 @@ public class Main extends Activity {
    add(loading,"Coba lagi",x->{if(renderGone)recreate();else{web.stopLoading();web.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);startPage();}});
    retry=(Button)loading.getChildAt(1);retry.setVisibility(View.GONE);
    f.addView(loading,-1,-1);
-   WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);
+   WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setGeolocationEnabled(true);
    try{android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
      w.setUserAgentString(w.getUserAgentString()+" PingMeAndroid/"+info.versionName+" ("+info.getLongVersionCode()+")");}catch(Exception ignored){}
    w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);
@@ -542,8 +567,12 @@ public class Main extends Activity {
        v.evaluateJavascript("(()=>{const anchor=document.getElementById('move-panel');if(anchor&&!document.getElementById('ring-settings')){const link=document.createElement('a');link.id='ring-settings';link.href='pingme-settings://ring';link.className='block rounded-xl bg-slate-800 p-4 text-emerald-300 text-sm font-bold';link.textContent='Setelan dan tes dering Android';anchor.before(link)}const row=document.querySelector('#incoming-call-banner button')?.parentElement;if(!row||document.getElementById('native-busy'))return;const b=document.createElement('button');b.id='native-busy';b.textContent='Sibuk';b.onclick=()=>{if(!call||call.phase!=='ringing')return;if(call.room)return rejectOrEndCall();signal(call,'busy');call.declined=true;finishCall(call,'')};row.append(b)})()",null);}
    });
    web.setWebChromeClient(new WebChromeClient(){
+     @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback cb){
+       askGeo(origin,cb);
+     }
+     @Override public void onGeolocationPermissionsHidePrompt(){geo=null;geoOrigin=null;}
      public void onPermissionRequest(PermissionRequest r){
-       if(!ok()||!trusted(r.getOrigin())||request!=null){r.deny();return;}
+       if(!ok()||!trusted(r.getOrigin())||geoPending||request!=null){r.deny();return;}
        ArrayList<String> ps=new ArrayList<>();
        for(String s:r.getResources()){
          if(s.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE))ps.add("android.permission.RECORD_AUDIO");
@@ -571,6 +600,7 @@ public class Main extends Activity {
  }
  public void onRequestPermissionsResult(int id,String[] ps,int[] results){
    boolean allow=results.length>0;for(int x:results)allow&=x==PackageManager.PERMISSION_GRANTED;
+   if(id==4){geoPending=false;finishGeo(results.length>0);return;}
    if(id==1){if(allow)test();else note.setText("Izin notifikasi diperlukan.");}
    if(id==2&&request!=null){if(allow&&ok())request.grant(request.getResources());else request.deny();request=null;}
  }
@@ -637,5 +667,5 @@ public class Main extends Activity {
    else moveTaskToBack(true);
  }
  boolean backPending;
- protected void onDestroy(){generation++;ready=false;if(saver!=null)saver.destroy();timer.removeCallbacksAndMessages(null);if(tone!=null)tone.release();if(instance==this)instance=null;if(web!=null)web.destroy();super.onDestroy();}
+ protected void onDestroy(){generation++;finishGeo(false);ready=false;if(saver!=null)saver.destroy();timer.removeCallbacksAndMessages(null);if(tone!=null)tone.release();if(instance==this)instance=null;if(web!=null)web.destroy();super.onDestroy();}
 }
