@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pingme-pwa-v23832';
+const CACHE_NAME = 'pingme-pwa-v23833';
 const ASSETS_TO_CACHE=['./','./index.html','./secure.js?v=23832','./app.css','./supabase.js','./jsQR.js','./qrcode.js','./pingme-192.png','./pingme-512.png','./pingme-mask.png','./manifest.json','./pingme.mp3'];
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -89,6 +89,13 @@ async function notify(title,options){
   try{await self.registration.showNotification(title,options)}
   catch(_){await self.registration.showNotification(title,{body:options.body,tag:options.tag,data:options.data,icon:options.icon})}
 }
+function appWindow(client){
+  try{
+    const u=new URL(client.url)
+    return u.origin===self.location.origin&&['/','/index.html'].includes(u.pathname)
+  }catch{return false}
+}
+const openActionKey=new URL('./.pm-open',self.location.href).href
 self.addEventListener('push',event=>{
   if(!event.data)return
   const d=event.data.json()
@@ -97,7 +104,7 @@ self.addEventListener('push',event=>{
   if(['ring','missed'].includes(d.kind)&&!/^[a-f0-9-]{36}$/.test(d.id))return
   if(['message','group'].includes(d.kind)&&!Number.isSafeInteger(d.seq))return
   transaction(event,async s=>{
-    const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    const tabs=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(appWindow)
     const visible=tabs.some(c=>c.focused&&c.visibilityState==='visible')
     for(const c of tabs)c.postMessage({type:'FORCE_POLL_NOW',kind:d.kind})
     if(d.kind==='test'){
@@ -126,9 +133,9 @@ self.addEventListener('push',event=>{
 })
 self.addEventListener('message',event=>{
   const m=event.data||{}
-  if(m.type==='PM_ACTION')event.waitUntil((async()=>{
+  if(m.type==='PM_ACTION'&&appWindow(event.source))event.waitUntil((async()=>{
     const cache=await caches.open('pingme-alerts')
-    const key=new URL('./.pm-open',self.location.href).href
+    const key=openActionKey
     const stored=await cache.match(key)
     if(stored&&await cache.delete(key)){
       const action=await stored.json()
@@ -145,6 +152,7 @@ self.addEventListener('message',event=>{
   if(m.type!=='PM_BADGE'&&m.type!=='PM_CLEAR')return
   transaction(event,async s=>{
     if(m.type==='PM_CLEAR'){
+      await (await caches.open('pingme-alerts')).delete(openActionKey)
       Object.assign(s,{total:0,dm:0,groups:{},calls:[],pending:{}})
       for(const n of await self.registration.getNotifications())n.close()
       return
@@ -152,7 +160,7 @@ self.addEventListener('message',event=>{
     Object.assign(s,{total:m.total,dm:m.dm,groups:m.groups,calls:m.calls})
     for(const [key,d] of Object.entries(s.pending))if(synced(s,d)||Date.now()>d.until+86400000)delete s.pending[key]
     for(const n of await self.registration.getNotifications()){
-      if((n.tag==='pm-summary'&&!m.total)||n.tag==='pm-test')n.close()
+      if((n.tag==='pm-summary'&&!m.total)||n.tag==='pm-test'&&n.data?.until<=Date.now())n.close()
       const d=n.data
       if(!d||!synced(s,d))continue
       if(d.kind==='message'&&!m.unreadDM.includes(d.seq)||
@@ -166,18 +174,22 @@ self.addEventListener('notificationclick',event=>{
   const action=d.kind==='missed'?'history':d.until>Date.now()?event.action:''
   event.notification.close()
   event.waitUntil((async()=>{
-    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    const windows=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(appWindow)
     const tab=windows.find(c=>c.focused)||windows[0]
-    if(tab){
-      await tab.focus().catch(()=>{})
-      tab.postMessage({type:'FORCE_POLL_NOW',kind:d.kind})
-      if(action)tab.postMessage({type:'CALL_ACTION_FROM_NOTIF',action,id:d.id})
-    }else if(self.clients.openWindow){
-      if(action){
-        const cache=await caches.open('pingme-alerts')
-        await cache.put(new URL('./.pm-open',self.location.href).href,new Response(JSON.stringify({type:'CALL_ACTION_FROM_NOTIF',action,id:d.id,until:d.until})))
-      }
-      await self.clients.openWindow('./')
+    const valid=action&&d.until>Date.now()&&/^[a-f0-9-]{36}$/.test(d.id)&&
+      (d.kind==='ring'&&['accept','reject'].includes(action)||d.kind==='missed'&&action==='history')
+    if(valid){
+      const cache=await caches.open('pingme-alerts')
+      await cache.put(openActionKey,new Response(JSON.stringify({type:'CALL_ACTION_FROM_NOTIF',action,id:d.id,until:d.until})))
     }
+    if(tab){
+      try{
+        await tab.focus()
+        if(valid)tab.postMessage({type:'PM_ACTION_READY'})
+        tab.postMessage({type:'FORCE_POLL_NOW',kind:d.kind})
+        return
+      }catch{}
+    }
+    if(self.clients.openWindow)await self.clients.openWindow('./')
   })())
 })
