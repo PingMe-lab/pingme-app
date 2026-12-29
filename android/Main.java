@@ -242,6 +242,94 @@ public class Main extends Activity {
      finish();
    }
  }
+ static final String JAGA="jaga_live";
+ String liveId;
+ void finishLive(){
+   if(liveId==null)return;
+   String id=liveId;liveId=null;
+   stopService(new Intent(this,Live.class));
+   if(saver!=null)saver.tell("jaga:end:"+id);
+ }
+ void startLive(String id,int minutes){
+   if(!id.matches("[a-f0-9-]{36}")||liveId!=null)return;
+   if(!visible||!ok()||!locationGranted()||!(minutes==15||minutes==60||minutes==480)||!nm(this).areNotificationsEnabled()){
+     saver.tell("jaga:end:"+id);return;
+   }
+   liveId=id;
+   try{
+     nm(this).createNotificationChannel(new NotificationChannel(JAGA,"Berbagi lokasi",NotificationManager.IMPORTANCE_LOW));
+     if(nm(this).getNotificationChannel(JAGA).getImportance()==0){finishLive();return;}
+     startForegroundService(new Intent(this,Live.class).putExtra("id",id).putExtra("minutes",minutes));
+   }catch(RuntimeException e){finishLive();}
+ }
+ public static class Live extends Service implements android.location.LocationListener {
+   final Handler h=new Handler(Looper.getMainLooper());
+   Main owner;
+   String id;
+   long deadline,last;
+   android.location.LocationManager manager;
+   public IBinder onBind(Intent i){return null;}
+   boolean valid(){
+     return owner!=null&&owner==instance&&id!=null&&id.equals(owner.liveId)&&owner.ok()&&owner.locationGranted()
+       &&SystemClock.elapsedRealtime()<deadline&&nm(this).areNotificationsEnabled()&&nm(this).getNotificationChannel(JAGA).getImportance()>0;
+   }
+   final Runnable tick=new Runnable(){
+     public void run(){
+       if(!valid()){stopSelf();return;}
+       h.postDelayed(this,5000);
+     }
+   };
+   public int onStartCommand(Intent i,int flags,int start){
+     if(i==null||"stop".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
+     owner=instance;id=i.getStringExtra("id");
+     int mins=i.getIntExtra("minutes",0);
+     deadline=SystemClock.elapsedRealtime()+mins*60000L;
+     try{
+       if(!valid()||!(mins==15||mins==60||mins==480)){stopSelf();return START_NOT_STICKY;}
+       PendingIntent cancel=PendingIntent.getService(this,715,new Intent(this,Live.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+       PendingIntent show=PendingIntent.getActivity(this,716,new Intent(this,Main.class),PendingIntent.FLAG_IMMUTABLE);
+       Notification n=new Notification.Builder(this,JAGA).setSmallIcon(android.R.drawable.ic_menu_mylocation)
+         .setContentTitle("PingMe · Berbagi lokasi aktif").setContentText("Batas "+mins+" menit. Ketuk Berhenti untuk mengakhiri.")
+         .setContentIntent(show).setDeleteIntent(cancel).setOngoing(true).setOnlyAlertOnce(true)
+         .addAction(android.R.drawable.ic_menu_close_clear_cancel,"Berhenti",cancel).build();
+       startForeground(715,n);
+       manager=getSystemService(android.location.LocationManager.class);
+       boolean listening=false;
+       for(String name:new String[]{"gps","network"})try{
+         if(manager.isProviderEnabled(name)){
+           manager.requestLocationUpdates(name,25000,0f,this,Looper.getMainLooper());
+           listening=true;
+         }
+       }catch(SecurityException ignored){}
+       if(!listening)throw new IllegalStateException();
+       owner.saver.tell("jaga:ready:"+id);
+       h.post(tick);h.postDelayed(()->stopSelf(),mins*60000L);
+     }catch(Exception ex){stopSelf();}
+     return START_NOT_STICKY;
+   }
+   public void onLocationChanged(android.location.Location loc){
+     if(!valid()){stopSelf();return;}
+     long now=SystemClock.elapsedRealtime();
+     if(!loc.hasAccuracy()||now-loc.getElapsedRealtimeNanos()/1000000L>45000||(last!=0&&now-last<24000))return;
+     last=now;
+     try{
+       JSONObject p=new JSONObject().put("lat",loc.getLatitude()).put("lon",loc.getLongitude()).put("accuracy",loc.getAccuracy()).put("at",loc.getTime());
+       owner.saver.tell("jaga:fix:"+id+":"+p);
+     }catch(Exception ex){stopSelf();}
+   }
+   public void onProviderEnabled(String p){}
+   public void onProviderDisabled(String p){}
+   public void onStatusChanged(String p,int s,Bundle b){}
+   public void onDestroy(){
+     h.removeCallbacksAndMessages(null);
+     if(manager!=null)try{manager.removeUpdates(this);}catch(Exception ignored){}
+     if(owner!=null&&id!=null&&id.equals(owner.liveId)){
+       owner.liveId=null;
+       if(owner.ok())owner.saver.tell("jaga:end:"+id);
+     }
+     stopForeground(true);super.onDestroy();
+   }
+ }
  static volatile Main instance;
  static String pendingId="",pendingAct="";
  static long pendingUntil;

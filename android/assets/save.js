@@ -28,7 +28,22 @@
       port.postMessage('product:'+JSON.stringify({target,image,text}));
       return true;
     };
+    window.pmPrepareLive=(id,minutes)=>{
+      if(!port||!navigator.userActivation?.isActive||![15,60,480].includes(minutes)||!/^[a-f0-9-]{36}$/.test(id))return null;
+      const at=performance.now(),source=port;
+      let started=false;
+      return ()=>{
+        if(started||port!==source||document.hidden||performance.now()-at>30000)return false;
+        started=true;
+        source.postMessage('jaga:start:'+id+':'+minutes);
+        return true;
+      };
+    };
+    window.pmStopLive=id=>port?.postMessage('jaga:stop:'+id);
     port.onmessage=async e=>{
+      if(typeof e.data==='string'&&e.data.startsWith('jaga:')){
+        window.pmLiveEvent?.(e.data);return;
+      }
       if(!job)return;
       if(e.data==='end'){job=null;return}
       if(e.data!=='next'||!job.blob||job.reading)return;

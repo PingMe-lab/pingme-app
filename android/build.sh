@@ -83,6 +83,21 @@ s=s.replace(marker,marker+"""
            },5500);
          }
          if(getIntent().getBooleanExtra("attachment_test",false)){
+           startLive("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",15);
+           timer.postDelayed(()->{
+             boolean found=false;
+             for(android.service.notification.StatusBarNotification sn:nm(Main.this).getActiveNotifications()){
+               if(sn.getId()==715&&sn.getNotification().actions.length>0){
+                 found=true;
+                 try{sn.getNotification().actions[0].actionIntent.send();}catch(Exception e){throw new AssertionError(e);}
+               }
+             }
+             if(!found)throw new AssertionError("no foreground location notification");
+             timer.postDelayed(()->{
+               if(liveId!=null)throw new AssertionError("location stop failed");
+               android.util.Log.i("PingMe","PASS foreground location notification and stop");
+             },900);
+           },1200);
            askGeo("https://example.invalid",(o,a,r)->{
              if(a||r)throw new AssertionError("foreign location grant");
            });

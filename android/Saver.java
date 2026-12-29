@@ -84,6 +84,12 @@ final class Saver {
     });
   }
   void receive(WebMessagePort p,String data){
+    if(data.startsWith("jaga:")){
+      String[] parts=data.split(":");
+      if(parts.length==3&&"stop".equals(parts[1])&&parts[2].equals(activity.liveId))activity.finishLive();
+      if(parts.length==4&&"start".equals(parts[1])&&parts[3].matches("15|60|480"))activity.startLive(parts[2],Integer.parseInt(parts[3]));
+      return;
+    }
     if(data.startsWith("update:")){Updater.request(activity,data.substring(7));return;}
     if(data.startsWith("product:")){
       try{
@@ -141,6 +147,7 @@ final class Saver {
     if(message!=null){tell("end");toast(message);}
   }
   void detach(){
+    activity.finishLive();
     if(port!=null){port.close();port=null;finish(null);}
   }
   void destroy(){detach();io.shutdown();}
