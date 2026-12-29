@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
-          for v in 13 14 15 16; do
+          for v in 13 14 15 16 17; do
             apk="android/PingMe-23.0.$v.apk"
             apksigner verify --print-certs "$apk" > "/tmp/signer$v"
             grep 'certificate SHA-256 digest' "/tmp/signer$v" > "/tmp/hash$v"
@@ -30,6 +30,9 @@ jobs:
           cmp /tmp/hash13 /tmp/hash14
           cmp /tmp/hash14 /tmp/hash15
           cmp /tmp/hash15 /tmp/hash16
+          cmp /tmp/hash16 /tmp/hash17
+          grep -q FOREGROUND_SERVICE_LOCATION /tmp/meta17
+          if grep -q ACCESS_BACKGROUND_LOCATION /tmp/meta17; then exit 1; fi
           grep -q ACCESS_FINE_LOCATION /tmp/meta16
           grep -q ACCESS_COARSE_LOCATION /tmp/meta16
           if grep -q ACCESS_BACKGROUND_LOCATION /tmp/meta16; then exit 1; fi

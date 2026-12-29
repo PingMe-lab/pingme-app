@@ -508,3 +508,30 @@ test('family removal is local first, including offline and stops sharing',async(
  await a.send('remove')
  assert.equal(a.get(),null);assert.equal(a.ctx.liveJaga,null)
 })
+test('Android background sharing only works with opt-in and ignores late or unrelated native fixes',async()=>{
+ const {ctx,byId,channel,events,callbacks,item}=sessionFixture()
+ let stopped=false,armed=false
+ ctx.window.pmPrepareLive=(token,minutes)=>()=>{armed=minutes===15;return true}
+ ctx.window.pmStopLive=()=>{stopped=true}
+ byId('jaga-duration').value='15';ctx.liveLabel()
+ assert.ok(!byId('jaga-bg').checked)
+ byId('jaga-bg').checked=true
+ await ctx.sendJaga()
+ const id=item.messages[0].jaga
+ assert.ok(armed)
+ channel.ready('SUBSCRIBED')
+ ctx.document.hidden=true
+ ctx.window.pmLiveEvent('jaga:ready:'+cid)
+ assert.equal(events.length,0)
+ ctx.window.pmLiveEvent('jaga:ready:'+id);await settle()
+ assert.equal(events.length,1)
+ vm.runInNewContext('liveJaga.next=0',ctx)
+ const update='jaga:fix:'+id+':'+JSON.stringify({lat:0,lon:2,accuracy:5,at:Date.now()+10})
+ ctx.window.pmLiveEvent(update);await settle()
+ assert.equal(events.length,2)
+ assert.equal(callbacks.length,1)
+ ctx.window.pmLiveEvent('jaga:end:'+id)
+ assert.ok(stopped&&channel.closed)
+ ctx.window.pmLiveEvent(update);await settle()
+ assert.equal(events.length,2)
+})
