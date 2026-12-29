@@ -51,6 +51,8 @@
     #incoming-call-label{max-width:48%;overflow-wrap:anywhere}
     #record-panel{background:#431526;padding:10px;color:#ffe4e6;font-size:13px}
     #record-panel button{padding:8px 12px;border-radius:12px;background:#9f1239}
+    #action-list article summary{cursor:pointer;color:#a7f3d0;font-weight:700;padding:10px 0}
+    #action-list article details p{margin-bottom:10px}
     #action-list button{min-height:42px;text-align:left;padding-inline:16px}
     #chat-messages{overflow-wrap:anywhere}
     #app-shell:has(#chat-room-view:not(.hidden)) > :is(header,nav){display:none!important}
@@ -207,7 +209,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.26</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.27</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -421,6 +423,7 @@
           <div id="ring-slot"></div>
         </div>
         <div id="privacy-body" class="space-y-3">
+        <button type="button" onclick="openPolicy()" class="w-full rounded-xl p-3 bg-slate-900 border border-slate-700 text-sm font-bold text-emerald-300">Kebijakan privasi dan pedoman komunitas</button>
         <details id="pingme-about" class="rounded-2xl bg-slate-900 p-4 text-sm">
           <summary>Tentang PingMe</summary>
           <div class="space-y-3">
@@ -450,6 +453,7 @@
             <button type="button" id="entry-signup" onclick="entryMode(true)">Daftar akun</button>
             <button type="button" id="entry-login" onclick="chooseLogin()">Masuk / Pindah</button>
           </div>
+        <button type="button" onclick="openPolicy()" class="w-full rounded-xl p-3 bg-slate-900 border border-slate-700 text-sm font-bold text-emerald-300">Kebijakan privasi dan pedoman komunitas</button>
           <ol id="signup-progress" hidden aria-label="Tahapan pendaftaran" class="space-y-2 text-sm"></ol>
           <button id="continue-entry" hidden type="button" class="w-full bg-emerald-400 rounded-xl py-3 text-slate-950 font-bold">Sudah konfirmasi · Masuk</button>
           <p id="account-status" role="status" class="text-xs text-slate-300">Isi email dan buat sandi, lalu pilih Daftar baru. Sudah punya akun? Pilih Masuk.</p>
@@ -640,6 +644,45 @@
       <button type="button" id="signup-success-enter" class="w-full rounded-xl bg-emerald-600 text-white p-3 font-bold" onclick="closeModal('signup-success')">Masuk ke PingMe</button>
     </div>
   </div>
+  <template id="pingme-policy">
+    <article class="space-y-3 text-sm leading-relaxed text-slate-200">
+      <p class="text-xs text-slate-400">PingMe · 29 Desember 2026 · Q’DD (Q’yuz Digital Developer)</p>
+      <h2 class="text-lg font-bold text-emerald-300">Kebijakan privasi</h2>
+      <p>Anda bisa menghubungi keluarga dan teman dengan PIN tanpa mendaftarkan nomor telepon. Sebelum berbagi, periksa siapa yang bisa melihat kiriman Anda.</p>
+      <details open><summary>Akun, kontak dan perangkat</summary>
+        <p>Email digunakan untuk verifikasi dan pemulihan. Nama, PIN dan foto membantu orang mengenali Anda. Lawan chat dan anggota grup dapat melihat foto profil. Identitas internal dan riwayat PIN membantu menjaga hubungan kontak saat PIN berubah.</p>
+        <p>PingMe menggunakan data sesi dan perangkat untuk memeriksa akses dan memindahkan akun. Jika notifikasi diaktifkan, alamat langganan atau token perangkat digunakan untuk mengirim pemberitahuan.</p>
+      </details>
+      <details><summary>Pesan, berkas dan panggilan</summary>
+        <p>PingMe menyimpan pesan, lampiran dan keanggotaan grup untuk mengirim dan menyinkronkan percakapan. Hanya pesan bertanda 🔒 beserta isi lampirannya yang memakai enkripsi ujung ke ujung PingMe. Admin grup perlu mengaktifkan perlindungan grup.</p>
+        <p>Server tetap memproses identitas peserta, waktu dan ukuran berkas. Perlindungan pesan tersebut tidak mencakup status, panggilan, transaksi atau laporan. Penerima bisa menyimpan atau meneruskan salinan.</p>
+        <p>Kamera digunakan untuk QR, foto dan video. Mikrofon digunakan untuk pesan suara dan panggilan. Anda dapat mengubah izin di pengaturan perangkat atau browser. Fitur terkait memerlukan izin untuk berfungsi.</p>
+      </details>
+      <details><summary>Status, grup dan Etalase</summary>
+        <p>Status tampil 24 jam bagi kontak yang saling berkirim pesan dan anggota grup bersama. Pembuat status dan pengirim pesan grup dapat melihat siapa yang membacanya. Berakhirnya tampilan tidak menjamin semua salinan terhapus.</p>
+        <p>Produk dan PIN penjual dapat dilihat pengguna terverifikasi. Jika tautan publik diaktifkan, orang di luar PingMe dapat membuka iklan dan menyimpan gambar serta keterangannya. Menutup tautan tidak menarik salinan yang sudah dibagikan.</p>
+        <p>Admin transaksi dapat memeriksa bukti pembayaran dan email pesanan PIN cantik. Tutupi informasi yang tidak diperlukan pada bukti pembayaran.</p>
+      </details>
+      <details><summary>Penyimpanan dan penyedia layanan</summary>
+        <p>PingMe menggunakan Supabase untuk akun dan penyimpanan, Vercel untuk aplikasi web, serta layanan notifikasi seperti Firebase. Koneksi panggilan dapat melibatkan Google, Cloudflare dan server penerus. Penyedia dapat memproses data teknis seperti alamat IP untuk menjalankan layanan.</p>
+        <p>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di perangkat setelah keluar. Hapus untukku hanya menghapus salinan lokal. Menghapus data aplikasi dapat menghilangkan kiriman tertunda. Amankan perangkat dan cadangan kunci.</p>
+        <p>Data akun, percakapan, pesanan dan laporan dapat tetap tersimpan di server. PingMe belum menetapkan jadwal penghapusan untuk setiap jenis data.</p>
+      </details>
+      <details><summary>Pelaporan, blokir dan keberatan</summary>
+        <p>Ketuk panah pada pesan masuk lalu pilih Laporkan pesan. Periksa pratinjau sebelum mengirim. Server mencocokkan nomor pesan dengan akun pengirim. Admin menerima PIN pelapor, informasi pengirim yang tersedia, alasan dan teks yang Anda pilih. Foto, berkas dan riwayat lain tidak otomatis dilampirkan.</p>
+        <p>Laporan dan tanggapan keberatan disimpan di server tanpa enkripsi ujung ke ujung. Peringatan resmi tidak menampilkan identitas pelapor. Untuk menanggapi, buka Privasi → Pesan resmi Admin PingMe → Ajukan keberatan. Anda dapat mengirim satu tanggapan per peringatan.</p>
+        <p>Menu ⋮ di chat pribadi menyediakan blokir dua arah untuk pesan pribadi, PING dan panggilan baru. Riwayat, status dan pesan grup bersama tetap terlihat. Kelola blokir di Privasi → Kontak diblokir.</p>
+      </details>
+      <details><summary>Pertanyaan dan permintaan data</summary>
+        <p>Untuk meminta akses, koreksi atau penghapusan data, buka Bantuan → FAQ dan keluhan → Keluhan dan jawaban saya. Jelaskan data dan tindakan yang Anda minta. Admin dapat meminta verifikasi akun sebelum menindaklanjuti. Jangan sertakan sandi, kode OTP atau kunci pemulihan.</p>
+      </details>
+      <h2 class="text-lg font-bold text-emerald-300">Pedoman komunitas</h2>
+      <p>Hormati pilihan orang lain. Minta izin sebelum menambahkan seseorang ke grup atau membagikan percakapan, foto, PIN dan data pribadinya. Hentikan kontak jika diminta.</p>
+      <p>Jangan mengirim spam, mengancam, merendahkan orang lain, menyamar untuk menipu, atau meminta kode rahasia. Jangan membagikan materi eksploitasi anak atau gambar intim tanpa persetujuan.</p>
+      <p>Di Etalase, gunakan foto yang berhak Anda bagikan. Jelaskan harga, kondisi barang dan biaya tambahan dengan jujur. Jangan menawarkan barang terlarang atau membuat bukti pembayaran palsu.</p>
+      <p>Laporkan kejadian dengan jujur. Jangan menyebarkan ulang materi berbahaya sebagai bukti. Admin meninjau laporan sebelum mengirim peringatan. Peringatan tidak otomatis membatasi akun. Admin dapat mencabut atau mempertahankannya setelah meninjau keberatan.</p>
+    </article>
+  </template>
   <div id="msg-actions" class="hidden fixed inset-0 z-50 items-center justify-center bg-black/80 p-4">
     <div class="rounded-3xl w-full max-w-sm bg-slate-900 p-4">
       <div class="flex justify-between items-center mb-3"><b id="action-title" class="text-sm"></b><button class="p-2" onclick="closeModal('msg-actions')">✕</button></div>
@@ -6088,6 +6131,12 @@
       };
       parent.append(b);
       return b;
+    }
+    function openPolicy(){
+      const box=settingScreen('Privasi dan komunitas');
+      box.append(byId('pingme-policy').content.cloneNode(true));
+      actionButton(box,'Tutup',()=>closeModal('msg-actions'));
+      box.scrollTop=0;
     }
     function settingScreen(title){
       byId('action-title').textContent=title;
