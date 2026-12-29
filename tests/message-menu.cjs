@@ -182,6 +182,24 @@ async function run(){
   await warning.evaluate(()=>warningPage(true))
   await warning.getByText('Cabut peringatan').click()
   assert.deepEqual(await warning.evaluate(()=>sent.filter(x=>['issue','appeal','review'].includes(x))),['issue','appeal','review'])
+  const policy=await browser.newPage({viewport:{width:320,height:680}})
+  policy.on('pageerror',e=>errors.push(e.message))
+  const links=html.match(/<button type="button" onclick="openPolicy\(\)"[^>]*>[^<]*<\/button>/g)
+  assert.equal(links.length,2)
+  await policy.setContent(links.join('')+extract('<template id="pingme-policy">','<!-- MODAL TAMBAH KONTAK PIN -->'))
+  await policy.addScriptTag({content:`
+    const byId=id=>document.getElementById(id),openModal=id=>byId(id).hidden=false,closeModal=id=>byId(id).hidden=true
+    ${extract('function actionButton(parent','function nameOf(g,pin)')}
+  `})
+  for(const link of await policy.locator('button[onclick="openPolicy()"]').all()){
+    await link.click()
+    assert.equal(await policy.locator('article').count(),1)
+    assert.equal(await policy.locator('article details').count(),6)
+    await policy.getByText('Pelaporan, blokir dan keberatan',{exact:true}).click()
+    assert.match(await policy.innerText('article'),/Ajukan keberatan/)
+    assert.ok(await policy.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    await policy.getByText('Tutup',{exact:true}).click()
+  }
   assert.deepEqual(errors,[])
   console.log('Direct and group menu checks passed')
  }finally{await browser.close()}
