@@ -27,6 +27,23 @@ s=open(p).read()
 marker='v.invalidate();saver.attach(v);'
 assert s.count(marker)==1
 s=s.replace(marker,marker+"""
+         if(getIntent().getBooleanExtra("gps_fixture",false)&&!fixtureStarted){
+           fixtureStarted=true;
+           timer.postDelayed(()->{
+             v.evaluateJavascript("window.pmLiveEvent=(data)=>{if(data.startsWith('jaga:fix:')){let p=JSON.parse(data.split(':').slice(3).join(':'));if(Math.abs(p.lat-1.25)<0.001&&Math.abs(p.lon-2.5)<0.001&&document.hidden)window.gpsLocked=true}}",ignored->{
+               startLive("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",15);
+               android.util.Log.i("PingMe","GPS fixture armed");
+             });
+           },2000);
+           timer.postDelayed(()->{
+             v.evaluateJavascript("window.gpsLocked===true",res->{
+               boolean off=!getSystemService(PowerManager.class).isInteractive();
+               android.util.Log.i("PingMe","Synthetic fix reached hidden webview="+res+" screenOff="+off);
+               if("true".equals(res)&&off)android.util.Log.i("PingMe","PASS locked GPS");
+               finishLive();
+             });
+           },49000);
+         }
          if(getIntent().hasExtra("ring_fixture")&&!fixtureStarted){
            fixtureStarted=true;
            NotificationManager manager=nm(Main.this);

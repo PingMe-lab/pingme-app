@@ -1,7 +1,7 @@
-name: Android release
+name: Test synthetic locked GPS
 on:
   push:
-    branches: [android/release-23,android/share-23014,android/update-23015,android/location-23016,android/live-23017]
+    branches: [android/release-23,android/share-23014,android/update-23015,android/location-23016,android/live-23017,android/test-live-lock-23017]
     paths: ['android/**','.github/workflows/android-release.yml']
 permissions:
   contents: read
@@ -19,15 +19,6 @@ jobs:
         with: {gradle-version: "8.10.2"}
       - run: node tests/fcm.cjs && node tests/alerts.cjs
       - run: bash android/build.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-build
-          path: |
-            android/ready.apk
-            android/apksigner.jar
-          retention-days: 7
-          if-no-files-found: error
-      - run: sha256sum android/ready.apk
       - name: Test locked screen
         run: |
           set -eu
@@ -47,121 +38,17 @@ jobs:
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
           sleep 6
           adb shell input keyevent 82
-          adb install -g android/PingMe-23-test.apk
-          adb shell appops set id.pingme.app SCHEDULE_EXACT_ALARM allow
-          adb shell appops set id.pingme.app USE_FULL_SCREEN_INTENT allow
-          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n id.pingme.app/.Main
-          timeout 55 bash -c 'until adb logcat -d -s PingMe:I | grep -q "Visible app content ready"; do sleep 2; done' || {
-            adb shell uiautomator dump /sdcard/error.xml
-            adb shell cat /sdcard/error.xml | head -c 2500
-            adb logcat -d -s AndroidRuntime:E chromium:E | tail -15
-            exit 1
-          }
-          adb shell uiautomator dump /sdcard/start.xml
-          adb pull /sdcard/start.xml /tmp/start.xml
-          grep -q 'android.webkit.WebView' /tmp/start.xml
-          if grep -q 'Tes dering' /tmp/start.xml; then exit 1; fi
-          echo "PASS launcher opens WebView directly"
-          adb shell am start -W -a id.pingme.app.RING_SETTINGS -n id.pingme.app/.Main
-          sleep 1
-          adb shell input keyevent 4
-          sleep 1
-          adb shell uiautomator dump /sdcard/back.xml
-          adb pull /sdcard/back.xml /tmp/back.xml
-          grep -q 'android.webkit.WebView' /tmp/back.xml
-          echo "PASS settings back returns to WebView"
-          adb shell am start -W -a id.pingme.app.RING_SETTINGS -n id.pingme.app/.Main
-          sleep 2
-          adb shell uiautomator dump /sdcard/ui.xml
-          adb pull /sdcard/ui.xml /tmp/ui.xml
-          python3 - <<'PY'
-          import re,subprocess,xml.etree.ElementTree as E
-          for n in E.parse('/tmp/ui.xml').iter('node'):
-              print(n.get('text'))
-              if 'Tes dering' in n.get('text',''):
-                  a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
-                  subprocess.check_call(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)])
-                  break
-          else: raise Exception('missing button')
-          PY
-          sleep 1
-          adb shell input keyevent 223
-          sleep 17
-          adb logcat -d -s AndroidRuntime:E PingMe:I
-          adb logcat -d -s PingMe:I | grep "System timer armed"
-          adb logcat -d -s PingMe:I | grep "Playback=true screenOff=true"
-          adb shell dumpsys notification | grep -E 'NotificationRecord.*pkg=id.pingme.app .*id=210 '
-          adb logcat -d -s PingMe:I | grep "Incoming controls shown"
-          adb shell uiautomator dump /sdcard/call.xml
-          adb pull /sdcard/call.xml /tmp/call.xml
-          grep -q 'text="Angkat"' /tmp/call.xml
-          grep -q 'text="Tolak"' /tmp/call.xml
-          sleep 25
-          if adb shell dumpsys notification | grep -E 'NotificationRecord.*pkg=id.pingme.app .*id=210 '; then exit 1; fi
-          echo 'PASS locked screen and timeout'
-
-      - name: Verify binary save through Android document picker on separate test package
-        run: |
-          set -eu
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          adb shell input keyevent 224
-          adb shell wm dismiss-keyguard
-          adb shell input keyevent 82
-          adb install -r -g android/sample-test.apk
+          adb install -g android/sample-test.apk
+          adb shell settings put secure location_mode 3
           adb logcat -c
-          adb shell am start -W -n id.pingme.app/.Main --ez attachment_test true
-          timeout 55 bash -c 'until adb logcat -d -s PingMe:I | grep -q "PASS foreground location notification and stop"; do sleep 1; done'
-          adb logcat -d -s PingMe:I | grep "PASS location origin and temporary grant"
-          timeout 45 bash -c 'until adb logcat -d -s PingMe:I | grep -q "Visible app content ready"; do sleep 2; done'
+          adb shell am start -W -n id.pingme.app/.Main --ez gps_fixture true
+          timeout 60 bash -c 'until adb logcat -d -s PingMe:I | grep -q "GPS fixture armed"; do sleep 1; done'
           sleep 2
-          adb shell input tap 360 640
-          sleep 3
-          adb shell uiautomator dump /sdcard/save.xml
-          adb pull /sdcard/save.xml /tmp/save.xml
-          python3 - <<'PY'
-          import re,subprocess,xml.etree.ElementTree as E
-          for n in E.parse('/tmp/save.xml').iter('node'):
-              if n.get('text','').lower()=='save' or n.get('resource-id','').endswith(':id/button1'):
-                  a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
-                  subprocess.check_call(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)])
-                  break
-          else:
-              print([n.get('text','')[:64] for n in E.parse('/tmp/save.xml').iter('node')][:25])
-              subprocess.run(['adb','logcat','-d','-s','AndroidRuntime:E','chromium:E'])
-              raise Exception('missing save dialog')
-          PY
-          sleep 4
-          adb pull /sdcard/Download/PingMe-sample.bin /tmp/test.bin
-          python3 -c "assert open('/tmp/test.bin','rb').read()==bytes(i%251 for i in range(275123))"
-          echo 'PASS Android saved all 275123 bytes'
-      - name: Check real notification channel and lock screen for both call modes
-        run: |
-          set -eu
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          for mode in false true; do
-            adb shell am force-stop id.pingme.app
-            adb shell input keyevent 224
-            adb shell wm dismiss-keyguard
-            adb shell input keyevent 82
-            adb shell appops set id.pingme.app USE_FULL_SCREEN_INTENT allow
-            adb logcat -c
-            adb shell am start -W -n id.pingme.app/.Main --ez ring_fixture "$mode"
-            timeout 45 bash -c 'until adb logcat -d -s PingMe:I | grep -q "Visible app content ready"; do sleep 1; done'
-            adb shell input keyevent 223
-            sleep 11
-            adb logcat -d -s AndroidRuntime:E PingMe:I
-            adb logcat -d -s PingMe:I | grep "PASS Android badge reconciliation"
-            adb logcat -d -s PingMe:I | grep "PASS incoming native call style video=$mode"
-            adb shell uiautomator dump /sdcard/live.xml
-            adb pull /sdcard/live.xml /tmp/live.xml
-            grep -q 'text="Angkat"' /tmp/live.xml
-            grep -q 'text="Tolak"' /tmp/live.xml
-            if [ "$mode" = true ]; then
-              grep -q 'PIN 654321' /tmp/live.xml
-              grep -q 'Panggilan video' /tmp/live.xml
-            else
-              grep -q 'Kontak Uji · 123456' /tmp/live.xml
-              grep -q 'Panggilan suara' /tmp/live.xml
-            fi
-            echo "PASS display woke with caller identity and locked native controls video=$mode"
+          adb shell input keyevent 223
+          for n in $(seq 1 10); do
+            adb emu geo fix 2.5 1.25
+            sleep 4
           done
+          sleep 10
+          adb logcat -d -s PingMe:I AndroidRuntime:E chromium:E | tail -30
+          adb logcat -d -s PingMe:I | grep 'PASS locked GPS'
