@@ -23,7 +23,7 @@ if(require.main===module){
  const release=hash.digest('hex')
  const html=fs.readFileSync('public/index.html','utf8').replace('<head>','<head><meta name="pingme-release" content="'+release+'">')
  fs.writeFileSync('public/index.html',html)
- fs.writeFileSync('public/release.json',JSON.stringify({id:release,version:(html.match(/PingMe v([\d.]+)/)||[])[1]||'',android:{version:'23.0.15',code:23016,bytes:bytes.length,sha256:require('node:crypto').createHash('sha256').update(bytes).digest('hex')},notes:['Ketuk panah pada pesan masuk lalu pilih Laporkan pesan.','Tinjau laporan sebelum mengirim. Teks pesan hanya disertakan jika Anda memilihnya.']}))
+ fs.writeFileSync('public/release.json',JSON.stringify({id:release,version:(html.match(/PingMe v([\d.]+)/)||[])[1]||'',android:{version:'23.0.15',code:23016,bytes:bytes.length,sha256:require('node:crypto').createHash('sha256').update(bytes).digest('hex')},notes:['Blokir pesan dan panggilan lewat menu ⋮ di chat pribadi.','Kelola daftar blokir di Privasi → Kontak diblokir.']}))
 
  for(const file of ['@supabase/supabase-js/dist/umd/supabase.js','qrcodejs/qrcode.js','jsqr/dist/jsQR.js'])
   fs.copyFileSync('node_modules/'+file,'public/'+file.split('/').pop())

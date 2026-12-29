@@ -1,7 +1,7 @@
 name: PingMe recovery tests
 on:
   push:
-    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819','test/links-23820','test/android-23821','test/android-23822','test/version-23823','test/report-23824']
+    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819','test/links-23820','test/android-23821','test/android-23822','test/version-23823','test/report-23824','test/block-23825']
 permissions:
   contents: read
 jobs:
@@ -33,6 +33,10 @@ jobs:
       - name: Test receipt permissions with isolated PostgreSQL fixtures
         run: |
           sudo systemctl start postgresql
+          sed '/^-- MIGRATION/{
+            r supabase/migrations/20261229090000_contact_blocks.sql
+            d
+          }' tests/blocks.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1
           sed '/^-- MIGRATION/{
             r supabase/migrations/20261228080000_product_links.sql
             d

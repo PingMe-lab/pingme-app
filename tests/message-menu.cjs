@@ -134,6 +134,25 @@ async function run(){
   await report.evaluate(()=>msg.text='changed')
   await click('Kirim laporan')
   assert.equal(await report.evaluate(()=>calls.length),2)
+  await report.addScriptTag({content:`
+    const verifiedPin=/^PM-/,labelPin=()=> '111111'
+    let blocked=false
+    window.confirm=()=>true
+    async function rpcValue(name,op,{peer}){
+      if(name!=='pingme_blocks')throw Error()
+      if(op==='list')return blocked?[{pin:'PM-A',number:'111111'}]:[]
+      if(peer!=='PM-A')throw Error()
+      if(op!=='status')blocked=op==='block'
+      return blocked
+    }
+    ${extract('const blockOp=', 'function renameContact()')}
+  `})
+  await report.evaluate(()=>{box.replaceChildren();chat={name:'A',pin:'PM-A'};state.contacts=[chat];return contactProtection()})
+  await click('Blokir · A · 111111')
+  assert.equal(await report.evaluate(()=>blocked),true)
+  await report.evaluate(()=>contactProtection(true))
+  await click('Buka blokir · A · PIN 111111')
+  assert.equal(await report.evaluate(()=>blocked),false)
   assert.deepEqual(errors,[])
   console.log('Direct and group menu checks passed')
  }finally{await browser.close()}
