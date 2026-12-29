@@ -447,3 +447,64 @@ test('viewer only links a verified fresh point for this session, cleared on clos
  await send(0);assert.match(byId('live-map').href,/1.00000,2.00000/)
  ctx.endLive();assert.equal(byId('live-map').href,undefined)
 })
+
+function familyFixture(){
+ const store=new Map(),sent=[],payloads=[]
+ const item={pin:'peer',name:'Saudara',contactPin:'112233',messages:[]}
+ const ctx=setup(extract('const familyBusy=', 'let jagaDraft=')+extract('function destination(', 'function recipientLabel(')+extract('async function dmWire(', 'async function dmSend('),{
+  liveJaga:null,verifiedPin:/^peer$/,roomVersion:1,mayPost:()=>true,currentChat:()=>item,
+  confirm:()=>true,showToast:noop,closeModal:noop,labelPin:i=>i.contactPin,renderMessages:noop,
+  localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
+  resolveContact:async()=>({pin:item.pin,contact_pin:item.contactPin}),blockOp:async()=>false,
+  setupJob:null,setupFailures:0,P22:{seal:async(i,p,required)=>{assert.ok(required);payloads.push(p);return 'P22.mock'}},
+  boundedSend:f=>f(),cloudSendRow:async(...args)=>sent.push(args)
+ })
+ Object.assign(ctx.state,{contacts:[item],activeChatId:'peer'})
+ const get=()=>ctx.familyGet('peer')
+ const send=op=>ctx.familySend(item,op,get())
+ const receive=(op,token,at=Date.now())=>ctx.familyReceive('peer',{op,token},at)
+ return {ctx,item,store,sent,payloads,get,send,receive}
+}
+test('family invitations use encrypted envelopes, require a matching acceptance and never send GPS',async()=>{
+ const a=familyFixture(),b=familyFixture()
+ await a.send('invite')
+ const token=a.payloads[0].family.token
+ assert.equal(a.get().status,'outgoing')
+ a.receive('accept',crypto.randomUUID());assert.equal(a.get().status,'outgoing')
+ await a.send('ask');assert.equal(a.sent.length,1)
+ b.receive('invite',token);assert.equal(b.get().status,'incoming')
+ await b.send('accept')
+ a.receive('accept',b.payloads[0].family.token)
+ for(const w of [a,b])assert.equal(w.get().status,'active')
+ await a.send('ask')
+ assert.equal(a.payloads[1].family.op,'ask')
+ for(const args of [...a.sent,...b.sent])assert.deepEqual(args.slice(0,4),['peer','P22.mock',false,''])
+ assert.ok(!JSON.stringify(a.payloads).includes('maps?q'))
+ await b.send('remove')
+ a.receive('remove',b.payloads[1].family.token)
+ for(const w of [a,b])assert.equal(w.get(),null)
+ a.receive('accept',token);assert.equal(a.get(),null)
+})
+test('family ignores expired invitations, account switches and denied or unencrypted requests',async()=>{
+ const a=familyFixture()
+ a.receive('invite',cid,Date.now()-8*86400000)
+ assert.equal(a.get(),null)
+ a.receive('invite',cid)
+ a.ctx.account.uid='another'
+ assert.equal(a.get(),null)
+ for(const change of [c=>c.confirm=()=>false,c=>c.blockOp=async()=>true,c=>c.P22.seal=async()=>null,c=>c.resolveContact=async()=>({pin:'changed'})]){
+  const b=familyFixture()
+  change(b.ctx);await b.send('invite')
+  assert.equal(b.sent.length,0)
+  assert.equal(b.get(),null)
+ }
+})
+test('family removal is local first, including offline and stops sharing',async()=>{
+ const a=familyFixture()
+ await a.send('invite');a.receive('accept',a.get().token)
+ a.ctx.liveJaga={route:{id:'peer'}}
+ a.ctx.endLive=()=>{a.ctx.liveJaga=null}
+ a.ctx.cloudSendRow=async()=>false
+ await a.send('remove')
+ assert.equal(a.get(),null);assert.equal(a.ctx.liveJaga,null)
+})

@@ -4,6 +4,25 @@ function part(a,b){const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i,
 async function run(){
  const browser=await chromium.launch({channel:'chrome'})
  try{
+ const f=await browser.newPage({viewport:{width:320,height:650}})
+ await f.route('https://fixture.test/**',r=>r.fulfill({contentType:'text/html',body:'<div id="list"></div>'}))
+ await f.goto('https://fixture.test/')
+ await f.addScriptTag({content:[
+  "const account={uid:'user'},state={myPin:'me',contacts:[{pin:'peer',name:'Orang tua'}]},verifiedPin=/^peer$/,labelPin=()=> '123456',settingScreen=()=>{list.replaceChildren();return list},list=document.querySelector('#list'),liveJaga=null",
+  part('function shopText(parent','async function receiptPhoto('),
+  part('function actionButton(parent','function openPolicy('),
+  part('const familyBusy=', 'let jagaDraft='),
+  "familyScreen()"
+ ].join(';')})
+ assert.ok(await f.getByRole('button',{name:'Undang',exact:true}).isVisible())
+ await f.evaluate(()=>{familyReceive('peer',{op:'invite',token:crypto.randomUUID()},Date.now());familyScreen()})
+ assert.ok(await f.getByText('Terima',{exact:true}).isVisible())
+ assert.ok(await f.getByText('Tolak',{exact:true}).isVisible())
+ assert.equal(await f.getByText('Minta lokasi',{exact:true}).count(),0)
+ await f.evaluate(()=>{const token=familyGet('peer').token;localStorage.setItem(familyKey('peer'),JSON.stringify({token,status:'active'}));familyScreen()})
+ assert.ok(await f.getByText('Minta lokasi',{exact:true}).isVisible())
+ assert.ok(await f.getByText('Bagikan lokasi saya',{exact:true}).isVisible())
+ await f.close()
  for(const version of [0,23016,23017]){
    const j=await browser.newPage({viewport:{width:320,height:640}})
    await j.setContent('<div id="attach-drawer">'+part('<button id="choose-location"','</button>')+'</button></div>'+part('<dialog id="jaga"','</dialog>')+'</dialog>')
@@ -52,19 +71,19 @@ async function run(){
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23017,version:'23.0.16',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.36',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.37',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.36')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.37')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
    assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.16'))
    assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.16'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.37'},current))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.38'},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.37 tersedia')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.38 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){

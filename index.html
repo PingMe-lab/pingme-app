@@ -221,7 +221,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.36</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.37</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -492,6 +492,7 @@
 
         </details>
         <button type="button" onclick="warningPage()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Pesan resmi Admin PingMe</button>
+        <button type="button" onclick="familyScreen()" class="w-full bg-slate-800 text-emerald-300 text-sm font-bold py-3 rounded-2xl">🛡️ Keluarga Terpercaya</button>
         <button type="button" onclick="contactProtection(true)" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Kontak diblokir</button>
         <button type="button" onclick="deskScreen()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Layanan informasi · FAQ dan keluhan</button>
         <button type="button" hidden id="desk-access" onclick="deskScreen(true)" class="w-full bg-emerald-400 text-slate-950 text-sm font-bold py-3 rounded-2xl">Pusat Admin Informasi</button>
@@ -552,6 +553,7 @@
               <div class="absolute right-0 top-full bg-slate-800 border border-slate-600 rounded-xl shadow-xl p-1" onclick="if(event.target.closest('button'))byId('room-options').open=false">
                 <button onclick="closeChatRoom()">Daftar obrolan</button>
                 <button id="secure-thread" hidden onclick="threadSettings()" class="text-emerald-300">Keamanan</button>
+                <button id="room-family" hidden onclick="familyScreen(currentChat())">Keluarga Terpercaya</button>
                 <button id="block-contact" hidden onclick="contactProtection()">Blokir / buka blokir</button>
                 <button id="rename-contact" onclick="renameContact()">Edit nama kontak</button>
                 <button id="btn-manage-group" onclick="openGroupManageModal()" class="hidden">Kelola grup</button>
@@ -693,7 +695,7 @@
         <p><b>Permintaan pindah perangkat · paling lama 10 menit.</b> Waktu persetujuan bisa lebih singkat jika sesi masuk sudah berjalan beberapa menit. Permintaan yang kedaluwarsa dibersihkan saat proses perpindahan berikutnya. Kedaluwarsa tidak menghapus akun atau riwayat chat Anda.</p>
         <p><b>Bantuan pendaftaran · 24 jam.</b> Permintaan bantuan pendaftaran yang melewati batas ini keluar dari daftar aktif. Pembersihan dilakukan saat layanan bantuan pendaftaran digunakan. Batas ini tidak berlaku untuk keluhan dan laporan pesan.</p>
         <p><b>Riwayat panggilan · 100 catatan terbaru di perangkat.</b> Saat daftar penuh, catatan baru menggantikan yang paling lama. Batas ini hanya untuk daftar panggilan di aplikasi.</p>
-        <p><b>PingMe Jaga.</b> Anda memilih titik atau tautan dan penerima sebelum mengirim. Lokasi sekali kirim tersimpan di chat pribadi terenkripsi. Saat berbagi langsung, hanya undangan sesi disimpan di chat. Titik dikirim terenkripsi selama obrolan terbuka dan berhenti ketika Anda keluar atau menyembunyikan aplikasi. Penerima dapat menyimpan atau meneruskannya. Saat tautan dibuka, layanan peta menerima informasi tujuan.</p>
+        <p><b>PingMe Jaga.</b> Anda memilih titik atau tautan dan penerima sebelum mengirim. Lokasi sekali kirim tersimpan di chat pribadi terenkripsi. Saat berbagi langsung, hanya undangan sesi disimpan di chat. Titik dikirim terenkripsi selama obrolan terbuka dan berhenti ketika Anda keluar atau menyembunyikan aplikasi. Penerima dapat menyimpan atau meneruskannya. Saat tautan dibuka, layanan peta menerima informasi tujuan. Undangan keluarga terenkripsi berlaku tujuh hari. Daftar keluarga disimpan di perangkat ini dan perlu disetujui kembali di perangkat baru. Keanggotaan tidak memberikan akses otomatis ke lokasi.</p>
         <p><b>Akun dan percakapan.</b> Identitas akun, riwayat PIN, pesan, grup, lampiran dan data pemulihan mendukung akses serta sinkronisasi. Belum ada batas waktu penghapusan otomatis yang berlaku untuk semuanya. Keluar dari akun atau memilih Hapus untukku tidak menghapus data server.</p>
         <p><b>Transaksi dan penanganan laporan.</b> Pesanan, bukti pembayaran, laporan, peringatan dan keberatan dapat tetap tersimpan setelah perkara selesai untuk pemeriksaan atau penyelesaian sengketa. Belum ada jadwal penghapusan otomatis untuk kategori ini.</p>
         <p><b>Jika data sudah tidak diperlukan,</b> minta peninjauan melalui Bantuan → FAQ dan keluhan → Keluhan dan jawaban saya. Sebutkan jenis data dan rentang tanggal. Admin perlu memeriksa kepemilikan, kepentingan pengguna lain dan kewajiban penyimpanan sebelum memutuskan. Permintaan tidak langsung menghapus data.</p>
@@ -2844,6 +2846,11 @@
           Object.assign(meta,info,{cryptoFile:p.file.info});
         }
         Object.assign(m,meta);delete m.unreadable;
+        delete m.familyAction;
+        if(!room&&!sentTo&&p.family){
+          if(['invite','ask'].includes(p.family.op))m.familyAction=p.family.op;
+          return p.family;
+        }
       }catch(_){
         m.text='Pesan terkunci atau tidak dapat diverifikasi. Periksa kunci di Privasi.';
         m.unreadable={wire,from,room,id,sentTo};delete m.encrypted;
@@ -2866,6 +2873,7 @@
     }
     async function dmWire(item,m,text){
       const payload={id:m.clientKey,text,quote:m.replyText||'',product:m.product||null};
+      if(m.family)payload.family=m.family;
       if(m.jaga)Object.assign(payload,{jaga:m.jaga,until:m.until});
       if(m.cryptoFile)payload.file={attachment:1,path:m.filePath,name:m.fileName,kind:m.mediaType,info:m.cryptoFile,album:m.album};
       if(payload.product?.image?.length>26000&&/^data:image[/]jpeg;base64,/.test(payload.product.image)){
@@ -3129,7 +3137,8 @@
             if(account&&txt.startsWith('P22.{')){
               const receiving=contact.messages,m=receiving.at(-1);
               m.clientKey=row.client_key;
-              await secureReceive(m,txt,sPin,null,row.client_key);
+              const family=await secureReceive(m,txt,sPin,null,row.client_key);
+              if(family&&account?.uid===owner&&state.myPin===myPin)try{familyReceive(sPin,family,m.sentAt)}catch{}
               if(contact.messages!==receiving&&!contact.messages.includes(m))continue;
               if(m.encrypted&&!contact.secured){contact.secured=true;if(currentChat()===contact)void securityBar(contact);}
             }
@@ -3917,6 +3926,7 @@
           ${groupAvatar(m,idx)}
           <div data-read-index="${idx}" data-post="${escapeText(m.postId)}" class="message-bubble ${actions?'with-menu':''} max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
             ${actions?menu(idx):""}
+            ${m.familyAction&&m.encrypted&&!m.mine&&!item.shared&&!state.activeIsGroup?'<button type="button" class="block p-2 mb-1 rounded-xl bg-emerald-400 text-slate-950 font-bold" onclick="event.stopPropagation();familyScreen(currentChat())">🛡️ Keluarga Terpercaya</button>':''}
             ${m.jaga&&m.encrypted&&!m.mine&&!item.shared&&m.until>Date.now()?'<button type="button" class="block p-2 mb-1 rounded-xl bg-emerald-400 text-slate-950 font-bold" onclick="event.stopPropagation();viewLive('+idx+')">📍 Lihat lokasi langsung</button>':''}
             ${productCard(m.product)}
             ${m.replyText ? `<div class="text-[10px] opacity-80 border-l-2 border-white/60 pl-2 mb-1 truncate">↩ ${escapeText(m.replyText)}</div>` : ''}
@@ -5076,7 +5086,7 @@
           actionButton(list,(dest.id?'Grup · ':labelPin(dest)+' · ')+dest.name,()=>forwardTo(item,m,dest));
         }
       });
-      if(m.mine&&!m.jaga&&!m.deliveryDenied&&!m.mediaType&&!m.mediaUrl&&!m.filePath&&mayPost(item)){
+      if(m.mine&&!m.familyNotice&&!m.jaga&&!m.deliveryDenied&&!m.mediaType&&!m.mediaUrl&&!m.filePath&&mayPost(item)){
         add(m.clientKey||item.shared?'Edit':'Edit di perangkat ini',()=>{
           const text=prompt('Edit pesan',m.text)?.trim();
           if(!text||text===m.text)return;
@@ -5111,6 +5121,114 @@
 
     document.addEventListener('visibilitychange',()=>{if(document.hidden)endLive();});
     window.addEventListener('pagehide',()=>endLive());
+    // Local consent is separate from message history, backups and public PINs.
+    const familyBusy=new Set();
+    const familyTTL=7*86400000;
+    function familyKey(peer){
+      if(!account?.uid||!verifiedPin.test(peer)||peer===state.myPin)return null;
+      return 'pm-family-v1:'+account.uid+':'+peer;
+    }
+    function familyGet(peer){
+      try{
+        const key=familyKey(peer),entry=key&&JSON.parse(localStorage.getItem(key));
+        if(entry&&entry.status!=='active'&&entry.until<=Date.now())return null;
+        return entry;
+      }catch{return null;}
+    }
+    function familyForget(peer){
+      const key=familyKey(peer);
+      if(liveJaga?.route.id===peer)endLive();
+      if(key)localStorage.removeItem(key);
+    }
+    function familyReceive(peer,event,at){
+      const key=familyKey(peer);
+      if(!key||!event||!Number.isFinite(at)||at>Date.now()+60000||typeof event.token!=='string'||!/^[a-f0-9-]{36}$/.test(event.token))return;
+      const old=familyGet(peer);
+      if(event.op==='invite'&&at+familyTTL>Date.now()){
+        if(old?.token===event.token||old?.status==='incoming'||old?.status==='outgoing'&&old.token<=event.token)return;
+        localStorage.setItem(key,JSON.stringify({token:event.token,status:'incoming',until:at+familyTTL}));
+      }else if(old?.token===event.token){
+        if(event.op==='accept'&&old.status==='outgoing'&&at<=old.until&&at>=old.until-familyTTL-60000)
+          localStorage.setItem(key,JSON.stringify({token:event.token,status:'active'}));
+        if(event.op==='remove')familyForget(peer);
+      }
+    }
+    function familyChat(item){
+      if(!account||!state.contacts.includes(item)||item.shared)return false;
+      closeModal('msg-actions');
+      if(currentChat()!==item){switchTab('chats');openChatRoom(item.pin,false);}
+      return currentChat()===item&&!state.activeIsGroup;
+    }
+    const familyLabels={
+      invite:'Mengundang Anda ke Keluarga Terpercaya. Buka menu ⋮ di chat ini untuk menanggapi dalam 7 hari. Lokasi tetap pribadi.',
+      accept:'Undangan Keluarga Terpercaya diterima. Berbagi lokasi tetap memerlukan persetujuan setiap kali.',
+      remove:'Undangan atau hubungan Keluarga Terpercaya telah diakhiri.',
+      ask:'Bisakah Anda membagikan lokasi? Pilih + → Lokasi saya jika bersedia. Anda boleh mengabaikan permintaan ini.'
+    };
+    async function familySend(item,op,expected){
+      const peer=item.pin,key=familyKey(peer),old=familyGet(peer);
+      if(!Object.hasOwn(familyLabels,op)||!key||familyBusy.has(key)||!state.contacts.includes(item)||old?.token!==expected?.token||old?.status!==expected?.status)return;
+      if(op==='invite'?old:op==='accept'?old?.status!=='incoming':op==='ask'?old?.status!=='active':op!=='remove'||!old)return;
+      const label=item.name+' · PIN '+labelPin(item);
+      if(!confirm(({invite:'Kirim undangan kepada ',accept:'Terima undangan dari ',remove:'Akhiri hubungan atau undangan dengan ',ask:'Minta lokasi dari '})[op]+label+'? Tidak ada lokasi yang dibagikan otomatis.'))return;
+      const token=old?.token||crypto.randomUUID();
+      if(op==='remove')familyForget(peer);
+      familyBusy.add(key);
+      try{
+        if(!familyChat(item))throw Error();
+        const route=destination(item);
+        const valid=()=>sameDestination(route)&&!state.activeIsGroup&&familyKey(peer)===key&&
+          (op==='remove'?!familyGet(peer):familyGet(peer)?.token===old?.token&&familyGet(peer)?.status===old?.status);
+        await verifiedDestination(route);
+        if(!valid()||op!=='remove'&&await blockOp('status',peer))throw Error();
+        const msg={mine:true,encrypted:true,sender:state.myName,text:'🛡️ '+familyLabels[op],clientKey:crypto.randomUUID(),family:{op,token}};
+        const wire=await dmWire(item,msg,msg.text);
+        if(!valid()||!wire?.startsWith('P22.'))throw Error();
+        const sentAt=Date.now();
+        const ok=await boundedSend(signal=>cloudSendRow(peer,wire,false,'',msg.clientKey,false,signal));
+        if(!ok||familyKey(peer)!==key||!state.contacts.includes(item))throw Error();
+        if(op==='invite'&&(!familyGet(peer)||familyGet(peer).status==='incoming'&&token<familyGet(peer).token))localStorage.setItem(key,JSON.stringify({token,status:'outgoing',until:sentAt+familyTTL}));
+        if(op==='accept'&&familyGet(peer)?.token===token)localStorage.setItem(key,JSON.stringify({token,status:'active'}));
+        delete msg.family;msg.familyNotice=true;
+        Object.assign(msg,{sentAt,time:new Date(sentAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),status:'[D]'});
+        item.messages.push(msg);saveState();renderChatList();if(currentChat()===item)renderMessages();
+      }catch{
+        showToast(op==='remove'?'Dihapus di HP ini. Pemberitahuan ke kontak belum terkonfirmasi.':'Belum berhasil. Periksa koneksi, kontak dan keamanan chat.');
+      }finally{familyBusy.delete(key);}
+    }
+    function familyScreen(only=null){
+      if(!account)return;
+      const owner=account.uid,box=settingScreen('🛡️ Keluarga Terpercaya');
+      shopText(box,'Pilih kontak yang Anda kenal. Persetujuan berlaku di perangkat ini. Setiap kali berbagi lokasi, Anda tetap memilih penerima dan durasi.');
+      const contacts=state.contacts.filter(c=>familyKey(c.pin)&&(!only||only===c));
+      if(!contacts.length)shopText(box,'Tambahkan kontak pribadi terlebih dahulu.');
+      const more=document.createElement('details'),summary=document.createElement('summary');
+      summary.textContent='＋ Undang kontak';summary.className='p-3 text-emerald-300 font-bold';more.append(summary);
+      let pending=0;
+      for(const item of contacts){
+        const f=familyGet(item.pin),card=document.createElement('div');
+        card.className='rounded-xl p-3 bg-slate-900 flex flex-wrap gap-2';
+        shopText(card,item.name+' · PIN '+labelPin(item),'w-full text-white font-bold break-words');
+        const add=(title,fn)=>actionButton(card,title,()=>{if(account?.uid===owner&&state.contacts.includes(item))return fn()});
+        const send=(label,op)=>add(label,()=>familySend(item,op,f));
+        if(!f)send('Undang','invite');
+        else{
+          pending++;
+          if(f.status==='active'){
+            shopText(card,'Terhubung · Lokasi hanya atas izin','w-full text-emerald-300 text-xs');
+            add('Bagikan lokasi saya',()=>{if(familyGet(item.pin)?.token===f.token&&familyChat(item))openJaga()});
+            send('Minta lokasi','ask');send('Hapus dari keluarga','remove');
+          }else{
+            shopText(card,(f.status==='incoming'?'Undangan masuk':'Menunggu persetujuan')+' · hingga '+new Date(f.until).toLocaleDateString('id-ID'),'w-full text-amber-200 text-xs');
+            if(f.status==='incoming')send('Terima','accept');
+            send(f.status==='incoming'?'Tolak':'Batalkan undangan','remove');
+          }
+        }
+        (f||only?box:more).append(card);
+      }
+      if(!only&&more.children.length>1){more.open=!pending;box.append(more);}
+      box.scrollTop=0;
+    }
     let jagaDraft=null;
     let liveJaga=null;
     function liveChoice(){
@@ -6649,6 +6767,7 @@
       byId('closed-label').hidden=!locked;
       byId('sync-sent').hidden=!!state.activeIsGroup||!account;
       byId('block-contact').hidden=!account||!!state.activeIsGroup||!verifiedPin.test(state.activeChatId);
+      byId('room-family').hidden=!!state.activeIsGroup||!account;
       byId('choose-location').hidden=!!state.activeIsGroup||!account;
       byId('rename-contact').hidden=!!state.activeIsGroup;
       if(g){
@@ -6679,6 +6798,7 @@
             if(!live()||!confirm(verb+' '+label+'?'))return;
             if(!blocked&&liveJaga?.route.id===pin)endLive();
             const active=await blockOp(blocked?'unblock':'block',pin);
+            if(active&&owner===account&&typeof familyForget==='function')familyForget(pin);
             if(!live())return;
             closeModal('msg-actions');
             showToast(active?'Kontak diblokir.':'Blokir dibuka.');
