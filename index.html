@@ -7179,6 +7179,22 @@
         if(admin){
           deskTitle(box,'AdminPingMe · PIN PingMe');
           shopText(box,s.users+' akun terdaftar · '+s.pending+' keluhan menunggu');
+          actionButton(box,'Panduan permintaan data pemerintah',()=>{
+            page('Permintaan data pemerintah');
+            shopText(box,'Panduan awal untuk pengelola · 29 Desember 2026. Periksa aturan terbaru bersama penasihat hukum untuk setiap permintaan. Halaman ini tidak menyimpan atau mengirim data.');
+            deskTitle(box,'1. Catat dan verifikasi segera');
+            shopText(box,'Simpan surat asli, waktu penerimaan, instansi, pejabat, nomor perkara dan tenggat di arsip terbatas. Konfirmasi identitas melalui kontak resmi instansi yang dicari secara terpisah. Jangan konfirmasi keberadaan akun melalui chat informal.');
+            deskTitle(box,'2. Bedakan jenis permintaan');
+            shopText(box,'Pisahkan pengawasan kementerian atau lembaga dari penegakan hukum. Periksa dasar kewenangan, tujuan, yurisdiksi, akun, periode, jenis data dan ruang lingkup. Untuk perkara pidana, periksa tahap perkara dan syarat ancaman pidana pada Pasal 32–33.');
+            shopText(box,'Dalam jalur Pasal 36, periksa surat resmi beserta lampiran untuk informasi pengguna atau data lalu lintas. Untuk isi komunikasi atau data pribadi spesifik, periksa juga penetapan ketua pengadilan negeri yang berwenang. Untuk akses sistem, periksa identitas petugas yang akan mengakses dan syarat Pasal 39 secara terpisah.');
+            deskTitle(box,'3. Kendalikan tenggat dan cakupan');
+            shopText(box,'Pasal 37 menetapkan paling lama 5 hari kalender untuk permintaan Pasal 36 sejak disampaikan narahubung institusi penegak hukum. Catat tenggat lain sesuai dasar permintaan. Jika tidak jelas, segera minta klarifikasi tertulis dan bantuan hukum. Jangan menganggap tenggat otomatis berhenti.');
+            deskTitle(box,'4. Lindungi data dan dokumentasikan keputusan');
+            shopText(box,'Jaga keutuhan bukti sesuai kewajiban yang berlaku. Periksa riwayat PIN dan waktu kejadian agar tidak salah akun. Pisahkan data pihak lain. Jelaskan batas teknis E2EE secara akurat. Jangan meminta kunci privat, sandi atau OTP pengguna.');
+            shopText(box,'Setelah kewajiban dan cakupan dikonfirmasi, gunakan saluran aman yang disepakati untuk data yang diwajibkan dan tersedia. Catat dasar keputusan, pemeriksa, data yang diserahkan, penerima, waktu dan bukti terima. Batasi akses arsip dan tetapkan waktu evaluasi retensinya.');
+            deskTitle(box,'Rujukan untuk pemeriksaan');
+            shopText(box,'Permenkominfo 5/2020, khususnya Pasal 32–39, beserta perubahan Permenkominfo 10/2021. Periksa pula UU 27/2022 tentang Pelindungan Data Pribadi dan aturan khusus perkara.');
+          });
           actionButton(box,'Pengumuman resmi',()=>{
             page('Pengumuman resmi');
             shopText(box,'Tampil di Obrolan semua pengguna saat membuka aplikasi. Kosongkan untuk menarik pengumuman.');
