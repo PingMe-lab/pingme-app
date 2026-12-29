@@ -322,3 +322,57 @@ test('ring routes Android and web through separate mocked transports',async()=>{
  }
  assert.deepEqual(deliveries,[['ring',cid,'video'],[cid,true,'high',40]])
 })
+
+function jagaFixture(){
+ const elements={},sent=[],callbacks=[],item={pin:'peer',contactPin:'123456',name:'Teman',messages:[]}
+ const byId=id=>elements[id]??={style:{},classList:{add:noop},showModal(){this.open=true},close(){this.open=false},value:''}
+ const ctx=setup(extract('let jagaDraft=', 'function toggleAttachDrawer(')+extract('function destination(', 'function recipientLabel(')+extract('async function dmWire(', 'async function dmSend('),{
+   byId,nativeEntry:()=>false,roomVersion:1,mayPost:()=>true,currentChat:()=>item,
+   navigator:{geolocation:{getCurrentPosition:(ok,fail)=>callbacks.push({ok,fail})}},
+   resolveContact:async()=>({pin:item.pin,contact_pin:item.contactPin}),showToast:noop,
+   setupJob:null,setupFailures:0,P22:{seal:async(i,p,required)=>required?'P22.test':null},
+   boundedSend:fn=>fn(),cloudSendRow:async(...args)=>sent.push(args),renderMessages:noop
+ })
+ Object.assign(ctx.state,{contacts:[item],activeChatId:'peer'})
+ ctx.openJaga()
+ return {ctx,item,sent,callbacks,byId}
+}
+const fix={coords:{latitude:-6.123,longitude:107.045,accuracy:25},timestamp:Date.now()}
+test('location requires opt-in, preview, confirmation and an encrypted private envelope',async()=>{
+ const {ctx,item,sent,callbacks,byId}=jagaFixture()
+ assert.equal(callbacks.length,0)
+ ctx.findJaga()
+ callbacks[0].ok(fix)
+ assert.match(byId('jaga-note').textContent,/±25 m/)
+ assert.equal(sent.length,0)
+ await Promise.all([ctx.sendJaga(),ctx.sendJaga()])
+ assert.equal(sent.length,1)
+ assert.deepEqual(sent[0].slice(0,4),['peer','P22.test',false,''])
+ assert.match(item.messages[0].text,/maps\?q=-6.12300,107.04500/)
+ assert.equal(byId('jaga').open,false)
+})
+test('location rejects fallback, recipient changes, groups and delayed GPS after cancellation',async()=>{
+ for(const change of [c=>c.P22.seal=async()=>null,c=>c.roomVersion++,c=>c.state.activeIsGroup=true,c=>c.account=null,c=>c.clearJaga(),c=>c.resolveContact=async()=>({pin:'peer',contact_pin:'000000'})]){
+   const {ctx,item,sent,callbacks}=jagaFixture()
+   ctx.findJaga()
+   callbacks[0].ok(fix)
+   change(ctx)
+   await ctx.sendJaga()
+   assert.equal(sent.length+item.messages.length,0)
+ }
+ const {ctx,callbacks,byId}=jagaFixture()
+ ctx.findJaga();ctx.clearJaga();ctx.openJaga()
+ callbacks[0].ok(fix)
+ assert.ok(byId('jaga-send').disabled)
+ ctx.findJaga();callbacks[1].fail({code:1})
+ assert.ok(byId('jaga-send').disabled)
+})
+test('manual location only allows valid points or Google Maps links and drops tracking parameters',async()=>{
+ const {ctx,byId,item}=jagaFixture()
+ for(const value of ['91,0','-7,181','https://maps.app.goo.gl.evil.test/abcde','javascript:alert(1)']){
+   byId('jaga-input').value=value;ctx.manualJaga();assert.ok(byId('jaga-send').disabled)
+ }
+ byId('jaga-input').value='https://maps.app.goo.gl/abcde123?g_st=aw'
+ ctx.manualJaga();await ctx.sendJaga()
+ assert.ok(item.messages[0].text.endsWith('/abcde123'))
+})

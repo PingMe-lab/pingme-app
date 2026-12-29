@@ -4,6 +4,25 @@ function part(a,b){const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i,
 async function run(){
  const browser=await chromium.launch({channel:'chrome'})
  try{
+ for(const apk of [true,false]){
+   const j=await browser.newPage({viewport:{width:320,height:640}})
+   await j.setContent('<div id="attach-drawer">'+part('<button id="choose-location"','</button>')+'</button></div>'+part('<dialog id="jaga"','</dialog>')+'</dialog>')
+   await j.addScriptTag({content:[
+     "const byId=id=>document.getElementById(id),account={},state={},destination=()=>({name:'Teman',number:'123456',item:{}}),sameDestination=()=>true,nativeEntry=()=>"+apk,
+     "Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:ok=>ok({coords:{latitude:1,longitude:2,accuracy:32},timestamp:Date.now()})}})",
+     part('let jagaDraft=','function toggleAttachDrawer(')
+   ].join(';')})
+   await j.click('#choose-location',{timeout:2500})
+   assert.equal(await j.isVisible('#jaga-find'),!apk)
+   assert.equal(await j.isDisabled('#jaga-send'),true)
+   if(apk)await j.fill('#jaga-input','-6.001,107.022')
+   else await j.click('#jaga-find')
+   assert.equal(await j.isEnabled('#jaga-send'),true)
+   assert.equal(await j.evaluate(()=>byId('jaga').scrollWidth<=byId('jaga').clientWidth),true)
+   await j.click('#jaga button:text("Batal")')
+   assert.equal(await j.isVisible('#jaga'),false)
+   await j.close()
+ }
  for(const modern of [true,false]){
    const page=await browser.newPage({userAgent:'Android; wv)'+(modern?' PingMeAndroid/23.0.15 (23016)':''),viewport:{width:360,height:740}})
    const errors=[]
@@ -24,19 +43,19 @@ async function run(){
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23016,version:'23.0.15',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.33',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.34',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.33')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.34')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
    assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.15'))
    assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.15'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.34'},current))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.35'},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.34 tersedia')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.35 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){
