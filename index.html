@@ -207,7 +207,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.24</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.25</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -508,6 +508,7 @@
           <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di browser tanpa enkripsi lokal tambahan. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
           <p><b>Apakah ada jaminan mutlak?</b><br>Tidak. Gunakan sandi unik dan amankan email. Jangan bagikan sandi, OTP atau tautan pemulihan. Jika merasa akun diambil alih, gunakan Lupa kata sandi dan hubungi admin. Perpindahan akun memerlukan verifikasi ulang.</p>
         </details>
+        <button type="button" onclick="contactProtection(true)" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Kontak diblokir</button>
         <button type="button" onclick="deskScreen()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Layanan informasi · FAQ dan keluhan</button>
         <button type="button" hidden id="desk-access" onclick="deskScreen(true)" class="w-full bg-emerald-400 text-slate-950 text-sm font-bold py-3 rounded-2xl">Pusat Admin Informasi</button>
         <button type="button" id="admin-access" hidden onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Pusat Admin · Pembayaran</button>
@@ -531,6 +532,7 @@
               <div class="absolute right-0 top-full bg-slate-800 border border-slate-600 rounded-xl shadow-xl p-1" onclick="if(event.target.closest('button'))byId('room-options').open=false">
                 <button onclick="closeChatRoom()">Daftar obrolan</button>
                 <button id="secure-thread" hidden onclick="threadSettings()" class="text-emerald-300">Keamanan</button>
+                <button id="block-contact" hidden onclick="contactProtection()">Blokir / buka blokir</button>
                 <button id="rename-contact" onclick="renameContact()">Edit nama kontak</button>
                 <button id="btn-manage-group" onclick="openGroupManageModal()" class="hidden">Kelola grup</button>
                 <button id="sync-sent" onclick="reconcileSent()">Pulihkan kiriman</button>
@@ -2667,7 +2669,9 @@
       catch(_){m.securityError=true;return null;}
       if(route&&!sameDestination(route))return false;
       delete m.securityError;
-      return cloudSendRow(item.pin,wire||text,ping,wire?'':extra,m.clientKey,queue,signal);
+      const result=await cloudSendRow(item.pin,wire||text,ping,wire?'':extra,m.clientKey,queue,signal);
+      if(result==='denied'){m.deliveryDenied=true;return false;}
+      return result;
     }
     async function dmEdit(item,m,text){
       const wire=await dmWire(item,m,text);
@@ -2695,6 +2699,7 @@
           })
         });
         if(account&&clientKey&&(res.ok||res.status===409))void pushApi({op:'message',peer:receiverPin,key:clientKey}).catch(()=>{});
+        if(queueable&&res.status===400&&(await res.json().catch(()=>null))?.code==='PM403')return 'denied';
         if(queueable&&res.status===409&&(await res.json()).code==='23505')return 'duplicate';
         if(queueable&&([401,408,425,429].includes(res.status)||res.status>=500))return null;
         return res.ok;
@@ -2725,6 +2730,11 @@
             const body=m.text;
             m.attempted=true;saveState();
             let ok=await boundedSend(signal=>dmSend(c,m,body,false,extra,true,signal));
+            if(m.deliveryDenied){
+              delete m.queued;delete m.pendingEdit;delete m.attempted;
+              m.status='✗ Pengiriman tidak tersedia';
+              saveState();if(currentChat()===c)renderMessages();renderChatList();continue;
+            }
             if(ok&&(m.text!==body||(ok==='duplicate'&&m.pendingEdit))){
               const edited=m.text;
               ok=await boundedSend(async()=>{await dmEdit(c,m,edited);return true;});
@@ -4809,7 +4819,7 @@
           actionButton(list,(dest.id?'Grup · ':labelPin(dest)+' · ')+dest.name,()=>forwardTo(item,m,dest));
         }
       });
-      if(m.mine&&!m.mediaType&&!m.mediaUrl&&!m.filePath&&mayPost(item)){
+      if(m.mine&&!m.deliveryDenied&&!m.mediaType&&!m.mediaUrl&&!m.filePath&&mayPost(item)){
         add(m.clientKey||item.shared?'Edit':'Edit di perangkat ini',()=>{
           const text=prompt('Edit pesan',m.text)?.trim();
           if(!text||text===m.text)return;
@@ -6093,6 +6103,7 @@
       byId('composer').hidden=locked;byId('room-ping').hidden=locked;
       byId('closed-label').hidden=!locked;
       byId('sync-sent').hidden=!!state.activeIsGroup||!account;
+      byId('block-contact').hidden=!account||!!state.activeIsGroup||!verifiedPin.test(state.activeChatId);
       byId('rename-contact').hidden=!!state.activeIsGroup;
       if(g){
         byId('room-title').textContent=g.name;
@@ -6104,6 +6115,36 @@
         const avatar=byId('room-avatar');avatar.textContent=g?'👥':item.name.slice(0,2).toUpperCase();
         if(item.photo){const img=new Image();img.src=item.photo;img.className='w-full h-full object-cover';avatar.replaceChildren(img);}
       }
+    }
+    const blockOp=(op,peer)=>rpcValue('pingme_blocks',op,{peer});
+    async function contactProtection(list=false){
+      const owner=account,item=currentChat(),peer=item?.pin;
+      if(!owner||(!list&&(state.activeIsGroup||!verifiedPin.test(peer))))return;
+      const box=settingScreen(list?'Kontak diblokir':'Blokir kontak');
+      const marker=shopText(box,'Memeriksa daftar blokir…');
+      const live=()=>owner===account&&marker.isConnected&&(list||currentChat()===item);
+      try{
+        const result=await blockOp(list?'list':'status',peer);
+        if(!live())return;
+        marker.textContent='Blokir menghentikan pesan pribadi, PING dan panggilan baru antara dua akun. Riwayat tetap tersimpan. Pesan grup bersama dan status tidak disembunyikan.';
+        function entry(pin,label,blocked){
+          const verb=blocked?'Buka blokir':'Blokir';
+          actionButton(box,verb+' · '+label,async()=>{
+            if(!live()||!confirm(verb+' '+label+'?'))return;
+            const active=await blockOp(blocked?'unblock':'block',pin);
+            if(!live())return;
+            closeModal('msg-actions');
+            showToast(active?'Kontak diblokir.':'Blokir dibuka.');
+            if(list)return contactProtection(true);
+          });
+        }
+        if(!list)return entry(peer,item.name+' · '+labelPin(item),result);
+        if(!result.length)shopText(box,'Belum ada kontak yang diblokir.');
+        for(const row of result){
+          const name=state.contacts.find(c=>c.pin===row.pin)?.name;
+          entry(row.pin,(name?name+' · ':'')+'PIN '+row.number,true);
+        }
+      }catch(_){if(live())marker.textContent='Daftar blokir belum tersedia. Periksa koneksi dan coba lagi.';}
     }
     function renameContact(){
       const item=currentChat();if(!item||state.activeIsGroup)return;
