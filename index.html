@@ -207,7 +207,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.25</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.26</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -242,6 +242,7 @@
         <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Masuk atau daftar untuk terhubung dengan akun terverifikasi</button>
         <button id="finish-protection" hidden class="rounded-xl bg-amber-950 text-amber-200 text-xs p-3 mx-3 mb-2" onclick="threadSettings(null)">🔒 Enkripsi belum aktif · Aktifkan sekarang</button>
         <button hidden id="restore-suggestion" onclick="moveScreen(true)" class="text-sm text-emerald-300 p-2">Pulihkan riwayat dari berkas .pingme</button>
+        <button hidden id="warning-alert" onclick="warningPage()" class="text-left bg-amber-950 text-amber-200 p-3 text-xs font-bold"></button>
         <button hidden id="desk-notice" onclick="deskScreen()" class="text-left truncate bg-emerald-950 text-emerald-200 p-3 text-xs font-bold"></button>
         <button hidden id="help-inbox" class="bg-indigo-950 text-indigo-100 p-3 text-xs font-bold" onclick="openHelpInbox()"></button>
         <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
@@ -508,6 +509,7 @@
           <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di browser tanpa enkripsi lokal tambahan. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
           <p><b>Apakah ada jaminan mutlak?</b><br>Tidak. Gunakan sandi unik dan amankan email. Jangan bagikan sandi, OTP atau tautan pemulihan. Jika merasa akun diambil alih, gunakan Lupa kata sandi dan hubungi admin. Perpindahan akun memerlukan verifikasi ulang.</p>
         </details>
+        <button type="button" onclick="warningPage()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Pesan resmi Admin PingMe</button>
         <button type="button" onclick="contactProtection(true)" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Kontak diblokir</button>
         <button type="button" onclick="deskScreen()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Layanan informasi · FAQ dan keluhan</button>
         <button type="button" hidden id="desk-access" onclick="deskScreen(true)" class="w-full bg-emerald-400 text-slate-950 text-sm font-bold py-3 rounded-2xl">Pusat Admin Informasi</button>
@@ -6904,7 +6906,96 @@
     }
     const desk=(op,data={})=>rpcValue('pingme_desk',op,data);
     let deskFAQ=[],deskEpoch=0;
+    const warnOp=(op,data={})=>rpcValue('pingme_warnings',op,data);
+    const warningsCopy={
+      spam:'Hindari mengirim pesan berulang atau promosi tanpa izin penerima.',
+      fraud:'Jangan meminta sandi, OTP atau uang dengan menyamar sebagai pihak lain.',
+      abuse:'Hindari ancaman, penghinaan dan pelecehan terhadap pengguna lain.'
+    };
+    async function warningCount(){
+      const owner=account,b=byId('warning-alert');
+      b.hidden=true;
+      if(!owner)return;
+      const n=await warnOp('count').catch(()=>0);
+      if(account===owner&&n>0){b.textContent='Pesan resmi Admin PingMe · '+n+' belum dibaca';b.hidden=false;}
+    }
+    async function warningPage(admin=false){
+      const owner=account;
+      if(!owner)return;
+      const box=settingScreen(admin?'Tinjau keberatan':'Pesan resmi Admin PingMe');
+      const marker=shopText(box,'Memuat…');
+      const live=()=>account===owner&&marker.isConnected;
+      try{
+        const rows=await warnOp(admin?'reviews':'mine');
+        if(!live())return;
+        marker.textContent=rows.length?(admin?'Periksa kedua keterangan sebelum memutuskan.':'Peringatan ini tidak membatasi akun Anda. Admin tidak meminta sandi, OTP atau transfer uang.'):'Belum ada pesan.';
+        for(const row of rows){
+          const ticket=row.ticket;
+          deskTitle(box,'Peringatan · '+new Date(row.issued).toLocaleString('id-ID'));
+          shopText(box,warningsCopy[row.reason]);
+          if(admin){
+            deskTitle(box,'Laporan awal');shopText(box,row.body);
+            deskTitle(box,'Tanggapan penerima');shopText(box,row.appeal);
+            for(const [decision,label] of [['withdraw','Cabut peringatan'],['keep','Pertahankan peringatan']]){
+              actionButton(box,label,async()=>{
+                if(!live()||!confirm(label+'? Keputusan akan terlihat oleh penerima.'))return;
+                await warnOp('review',{ticket,decision});if(live())return warningPage(true);
+              });
+            }
+            continue;
+          }
+          if(row.decision)deskTitle(box,row.decision==='withdraw'?'Peringatan dicabut':'Peringatan dipertahankan');
+          else if(row.appealed)shopText(box,'Keberatan menunggu tinjauan admin.');
+          else actionButton(box,'Ajukan keberatan',()=>{
+            if(!live())return;
+            box.replaceChildren();box.scrollTop=0;
+            shopText(box,warningsCopy[row.reason]);
+            const info=shopText(box,'Satu tanggapan per peringatan. Admin dapat membaca tanggapan ini. Tersimpan di server tanpa enkripsi ujung ke ujung. Jangan tulis sandi atau OTP.');
+            const field=deskField(box,'Alasan keberatan','',600);
+            actionButton(box,'Kirim keberatan',async()=>{
+              const body=field.value.trim();
+              if(!body)return showToast('Tulis alasan keberatan.');
+              if(owner!==account||!info.isConnected||!confirm('Kirim tanggapan ini ke Admin PingMe?'))return;
+              await warnOp('appeal',{ticket,body});
+              if(owner===account&&info.isConnected){void warningCount();return warningPage();}
+            });
+            actionButton(box,'Batal',()=>warningPage());
+          });
+          if(!row.seen)actionButton(box,'Tandai sudah dibaca',async()=>{
+            if(!live())return;
+            await warnOp('seen',{ticket});
+            if(live()){void warningCount();return warningPage();}
+          });
+        }
+      }catch(_){if(live())marker.textContent='Belum dapat memuat pesan. Periksa koneksi dan coba lagi.';}
+    }
+    async function warningOptions(box,ticket){
+      const owner=account,marker=shopText(box,'Memeriksa akun pengirim…');
+      const live=()=>owner===account&&marker.isConnected;
+      try{
+        const row=await warnOp('check',{ticket});
+        if(!live())return;
+        if(!row){marker.textContent='Tidak ada pengirim yang dapat diverifikasi untuk peringatan.';return;}
+        if(row.issued){marker.textContent='Peringatan sudah dikirim.';return;}
+        marker.textContent='Pengirim pesan · PIN '+row.number+'. Server mencocokkan akun pengirim. Isi laporan tetap perlu ditinjau.';
+        actionButton(box,'Tinjau peringatan',()=>{
+          box.replaceChildren();box.append(marker);box.scrollTop=0;
+          shopText(box,'Pilih satu pesan setelah memeriksa laporan. Penerima tidak melihat pelapor. Maksimal satu peringatan per akun dalam 24 jam.');
+          for(const [reason,body] of Object.entries(warningsCopy)){
+            actionButton(box,body,async()=>{
+              if(!live()||!confirm('Kirim peringatan ke PIN '+row.number+'?\n\n'+body))return;
+              try{
+                await warnOp('issue',{ticket,reason,number:row.number});
+                if(live()){box.replaceChildren();deskTitle(box,'Peringatan terkirim. Jawab keluhan pelapor secara terpisah.');actionButton(box,'Kembali ke panel',()=>deskScreen(true));}
+              }catch(_){if(live())showToast('Periksa kembali PIN, koneksi dan batas satu peringatan per 24 jam.');}
+            });
+          }
+          actionButton(box,'Batal',()=>deskScreen(true));
+        });
+      }catch(_){if(live())marker.textContent='Belum dapat memeriksa akun pengirim.';}
+    }
     async function refreshDesk(){
+      void warningCount();
       const epoch=++deskEpoch,owner=account;
       const pay=byId('admin-access'),panel=byId('desk-access'),notice=byId('desk-notice');
       pay.hidden=panel.hidden=notice.hidden=true;
@@ -6961,14 +7052,14 @@
           const body=header+'\nAlasan pelapor\n'+why+(check.checked?'\nTeks yang dilaporkan'+(text.length>600?' (dipotong)':'')+'\n'+text.slice(0,600).replace(/[\uD800-\uDBFF]$/,''):'');
           if(body.length>1200)return showToast('Persingkat alasan laporan.');
           box.replaceChildren();box.scrollTop=0;
-          deskTitle(box,'Admin akan menerima PIN Anda dan teks berikut');
+          deskTitle(box,'Server mencocokkan nomor pesan dengan akun pengirim. Admin menerima PIN Anda, PIN pengirim jika tersedia, dan teks berikut');
           shopText(box,body);
           const send=actionButton(box,'Kirim laporan',async()=>{
             if(busy||!send.isConnected)return;
             if(!valid())return showToast('Pesan atau akun berubah. Buka ulang pesan.');
             busy=true;change.disabled=true;stop.disabled=true;
             try{
-              await desk('report',{body});
+              await warnOp('report',{body,kind:group?'group':'dm',message:group?m.postId:m.cloudId,peer:group?m.author:item.pin});
               if(!send.isConnected||account!==owner)return;
               box.replaceChildren();deskTitle(box,'Laporan terkirim');
               shopText(box,'Lihat balasan di Bantuan → FAQ dan keluhan → Keluhan dan jawaban saya.');
@@ -7034,12 +7125,14 @@
             if(s.faq.length<20)primary(box,'+ Tambah FAQ',()=>edit(s.faq.length));
             s.faq.forEach((item,i)=>actionButton(box,item.q,()=>edit(i)));
           });
+          actionButton(box,'Tinjau keberatan',()=>warningPage(true));
           actionButton(box,'Keluhan masuk · '+s.pending,()=>{
             page('Keluhan menunggu jawaban');
             if(!s.pending)shopText(box,'Belum ada keluhan.');
             for(const t of s.tickets){
               actionButton(box,'PIN '+t.pin+' · '+new Date(t.created).toLocaleString('id-ID'),()=>{
                 page('Keluhan PIN '+t.pin);shopText(box,t.body);
+                void warningOptions(box,t.id);
                 const el=deskField(box,'Jawaban untuk pengguna','',1200);
                 primary(box,'Kirim jawaban dan selesaikan',async()=>{
                   if(!el.value.trim())return showToast('Tulis jawaban dahulu.');
@@ -7466,7 +7559,7 @@
         }
         void saveState();
         void fillChatDates().catch(()=>{});
-        void refreshDesk();void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},15000);
+        void refreshDesk();setInterval(()=>{if(!document.hidden&&account)void warningCount();},120000);void checkHelp();setInterval(()=>{if(helpRole)void checkHelp();},15000);
         window.addEventListener('focus',()=>{if(helpRole)void checkHelp()});
         const refresh=()=>refreshGroups();
         window.addEventListener('online',refresh);

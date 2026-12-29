@@ -95,7 +95,7 @@ async function run(){
   await report.setContent('<div id="box"></div>')
   await report.addScriptTag({content:`
     const box=document.querySelector('#box'),state={},calls=[],account={},showToast=()=>{},currentChat=()=>chat,
-      settingScreen=()=>box,closeModal=()=>box.replaceChildren(),desk=async(op,data)=>calls.push({op,...data})
+      settingScreen=()=>box,closeModal=()=>box.replaceChildren(),warnOp=async(op,data)=>calls.push({op,...data})
     let chat,msg
     ${extract('function actionButton(parent','function settingScreen(title)')}
     ${extract('function shopText(parent','async function receiptPhoto(')}
@@ -153,6 +153,35 @@ async function run(){
   await report.evaluate(()=>contactProtection(true))
   await click('Buka blokir · A · PIN 111111')
   assert.equal(await report.evaluate(()=>blocked),false)
+  const warning=await browser.newPage()
+  warning.on('pageerror',e=>errors.push(e.message))
+  await warning.setContent('<button id="warning-alert"></button><div id="box"></div>')
+  await warning.addScriptTag({content:`
+    const account={},byId=id=>document.getElementById(id),box=byId('box'),sent=[],
+      settingScreen=()=>{box.replaceChildren();return box},showToast=()=>{},confirm=()=>true
+    async function rpcValue(name,op,data){
+      sent.push(op)
+      if(op==='check')return {number:'222222'}
+      if(op==='mine')return [{reason:'spam',ticket:'test',issued:1,appealed:sent.includes('appeal')}]
+      if(op==='reviews')return sent.includes('review')?[]:[{body:'Report',appeal:'Response',ticket:'test',reason:'spam',issued:1}]
+      return true
+    }
+    ${extract('function actionButton(parent','function settingScreen(title)')}
+    ${extract('function shopText(parent','async function receiptPhoto(')}
+    ${extract('function deskField(box','function reportMessage(')}
+    ${extract('const warnOp=', 'async function refreshDesk(')}
+  `})
+  await warning.evaluate(()=>warningOptions(box,'test'))
+  await warning.getByText('Tinjau peringatan').click()
+  await warning.getByText(/Hindari mengirim/).click()
+  await warning.evaluate(()=>warningPage())
+  await warning.getByText('Ajukan keberatan').click()
+  await warning.fill('textarea','Response')
+  await warning.getByText('Kirim keberatan').click()
+  await warning.getByText(/menunggu tinjauan/).waitFor()
+  await warning.evaluate(()=>warningPage(true))
+  await warning.getByText('Cabut peringatan').click()
+  assert.deepEqual(await warning.evaluate(()=>sent.filter(x=>['issue','appeal','review'].includes(x))),['issue','appeal','review'])
   assert.deepEqual(errors,[])
   console.log('Direct and group menu checks passed')
  }finally{await browser.close()}
