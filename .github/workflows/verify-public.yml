@@ -1,7 +1,7 @@
 name: Check Android public release
 on:
   push:
-    branches: [test/verify-public-23016]
+    branches: [test/verify-public-23017]
 permissions: {}
 jobs:
   download:
@@ -9,13 +9,13 @@ jobs:
     steps:
       - run: |
           set -euo pipefail
-          curl --fail --silent --show-error --retry 2 https://pingme-app.vercel.app/PingMe-23.0.16.apk -o pingme.apk
-          echo "940865c10cfffe285635338a35ed1ba34653bf198e2e15455005450e944f1298  pingme.apk" | sha256sum -c -
+          curl --fail --silent --show-error --retry 2 https://pingme-app.vercel.app/PingMe-23.0.17.apk -o pingme.apk
+          echo "19d4ee236fadec450723d47dfc2eb01cf603d530d5b2925c815724c78c1a1627  pingme.apk" | sha256sum -c -
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs pingme.apk | grep '7f5b2aaa263c63e3f663d3069b2c990b5db6ca983bc31c2b072dd8f02a5ee3e7'
 
-          curl --fail --silent --show-error --retry 2 https://pingme-app.vercel.app/PingMe-23.0.15.apk -o previous.apk
-          echo "399f520ec1a2129fc720253b02542d7129458f1f30be9b742db75f6320697e25  previous.apk" | sha256sum -c -
-          curl -fsS https://pingme-app.vercel.app/release.json | jq -e '.android.code==23017 and .android.sha256=="940865c10cfffe285635338a35ed1ba34653bf198e2e15455005450e944f1298"'
+          curl --fail --silent --show-error --retry 2 https://pingme-app.vercel.app/PingMe-23.0.16.apk -o previous.apk
+          echo "940865c10cfffe285635338a35ed1ba34653bf198e2e15455005450e944f1298  previous.apk" | sha256sum -c -
+          curl -fsS https://pingme-app.vercel.app/release.json | jq -e '.android.code==23018 and .android.sha256=="19d4ee236fadec450723d47dfc2eb01cf603d530d5b2925c815724c78c1a1627"'
       - name: Upgrade on Android 15 without uninstalling
         run: |
           set -eu
@@ -37,7 +37,7 @@ jobs:
           adb shell input keyevent 82
 
           adb install previous.apk
-          adb shell dumpsys package id.pingme.app | grep 'versionName=23.0.15'
-          adb install -r pingme.apk
           adb shell dumpsys package id.pingme.app | grep 'versionName=23.0.16'
-          echo "PASS official APK upgrade 23.0.15 to 23.0.16"
+          adb install -r pingme.apk
+          adb shell dumpsys package id.pingme.app | grep 'versionName=23.0.17'
+          echo "PASS official APK upgrade 23.0.16 to 23.0.17"
