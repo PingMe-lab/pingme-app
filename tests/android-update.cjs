@@ -21,6 +21,11 @@ async function run(){
      await j.click('#jaga-other summary')
      await j.fill('#jaga-input','-6.001,107.022')
    }else assert.match(await j.innerText('#jaga-note'),/±32 m/)
+   if(version!==23016){
+     await j.selectOption("#jaga-duration","15")
+     assert.ok(await j.isVisible("#jaga-explain"))
+     assert.match(await j.innerText("#jaga-send"),/Mulai berbagi/)
+   }
    assert.equal(await j.isEnabled('#jaga-send'),true)
    assert.equal(await j.evaluate(()=>byId('jaga').scrollWidth<=byId('jaga').clientWidth),true)
    await j.click('#jaga button:text("Batal")')

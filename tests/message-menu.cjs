@@ -136,7 +136,8 @@ async function run(){
   assert.equal(await report.evaluate(()=>calls.length),2)
   await report.addScriptTag({content:`
     const verifiedPin=/^PM-/,labelPin=()=> '111111'
-    let blocked=false
+    let blocked=false,liveJaga={route:{id:'PM-A'}}
+    function endLive(){liveJaga=null}
     window.confirm=()=>true
     async function rpcValue(name,op,{peer}){
       if(name!=='pingme_blocks')throw Error()
@@ -150,6 +151,7 @@ async function run(){
   await report.evaluate(()=>{box.replaceChildren();chat={name:'A',pin:'PM-A'};state.contacts=[chat];return contactProtection()})
   await click('Blokir · A · 111111')
   assert.equal(await report.evaluate(()=>blocked),true)
+  assert.equal(await report.evaluate(()=>liveJaga),null)
   await report.evaluate(()=>contactProtection(true))
   await click('Buka blokir · A · PIN 111111')
   assert.equal(await report.evaluate(()=>blocked),false)
