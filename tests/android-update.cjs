@@ -24,19 +24,19 @@ async function run(){
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23016,version:'23.0.15',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.29',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.30',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.29')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.30')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
    assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.15'))
    assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.15'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.30'},current))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.31'},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.30 tersedia')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.31 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){
@@ -68,6 +68,39 @@ async function run(){
    assert.deepEqual(errors,[])
    await page.close()
  }
+ const context=await browser.newContext({viewport:{width:360,height:740}})
+ await context.route('https://push.test/**',route=>route.fulfill({contentType:'text/html',body:part('<div id="push-prompt"','<button id="missed-calls"')}))
+ async function launch(uid,apk){
+   const page=await context.newPage()
+   await page.goto('https://push.test/')
+   await page.addScriptTag({content:`
+     const account={uid:${JSON.stringify(uid)}},nativeEntry=()=>${apk},showToast=()=>{},extras={}
+     if(nativeEntry())Object.defineProperty(window,'PushManager',{value:undefined})
+     const byId=id=>document.getElementById(id)||(extras[id]??={})
+     const pushApi=async()=>({submitted:true})
+     ${part('let quickReady=', 'let pushReady,')}
+     pushStatus('Terdaftar',true)
+   `})
+   return page
+ }
+ for(const apk of [false,true]){
+   for(const action of ['later','confirmed','ignored','help']){
+     let p=await launch(action,apk)
+     assert.equal(await p.isVisible('#push-prompt'),true)
+     if(action==='later')await p.click('#push-later')
+     if(action==='confirmed'||action==='help'){
+       await p.click('#push-entry')
+       await p.click(action==='help'?'#push-later':'#push-entry')
+     }
+     await p.close()
+     p=await launch(action,apk)
+     assert.equal(await p.isVisible('#push-prompt'),action==='help')
+     await p.evaluate(()=>pushStatus('Izin nonaktif',false,true))
+     assert.equal(await p.isVisible('#push-prompt'),true)
+     await p.close()
+   }
+ }
+ await context.close()
  console.log('PASS unified version, status, Wi-Fi preparation, old APK verified download, Wi-Fi opt-in, chat guard, composer and system Back')
  }finally{await browser.close()}
 }

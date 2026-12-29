@@ -189,3 +189,32 @@ test('minimal handoff omits chat, media, vault and other private settings withou
  assert.doesNotMatch(JSON.stringify(light),/secret/)
  assert.equal(ctx.portableData().contacts[0].messages[0].text,'secret')
 })
+test('persist corrected group PIN even when the direct contact was current',async()=>{
+ const c={pin:'peer',name:'Alias',contactPin:'123456'},group={members:['peer'],shared:true,numbers:{peer:'111111'}}
+ let writes=0
+ const ctx=setup(extract('async function refreshPin(','function showQuota'),{resolveContact:async()=>({pin:'peer',contact_pin:c.contactPin}),saveState:()=>writes++})
+ ctx.state.contacts.push(c);ctx.state.groups.push(group)
+ await ctx.refreshPin(c);await ctx.refreshPin(c)
+ assert.equal(group.numbers.peer,c.contactPin);assert.equal(writes,1)
+})
+test('voice and video calls ring once and peer acknowledgements stay bound to the call',async()=>{
+ for(const mode of ['voice','video']){
+   const events=[],id='a'.repeat(36),ui={}
+   const ctx=setup(extract('async function handleSignal(','function peerLabel('),{
+     verifiedPin:/^peer$/,peerLabel:()=> 'Alias',document:{visibilityState:'visible'},
+     beginCall:(peer,mode,id,offer)=>ctx.call={peer,mode,id,offer},callNetwork:()=>({}),
+     clearTimeout:noop,setTimeout:noop,signal:(c,a)=>events.push(a),ringPhone:c=>events.push(c.mode),
+     $call:k=>ui[k]??={classList:{remove:noop}},stopRingback:()=>events.push('stop'),applyRemote:async()=>events.push('answer')
+   })
+   const offer={id,mode,action:'offer',description:{type:'offer'}}
+   await ctx.handleSignal('peer',offer);await ctx.handleSignal('peer',offer)
+   assert.deepEqual(events,['ringing',mode])
+   ctx.call={id,peer:'peer',phase:'waiting'}
+   await ctx.handleSignal('peer',{id:'b'.repeat(36),action:'ringing'})
+   assert.equal(ctx.call.ack,undefined)
+   await ctx.handleSignal('peer',{id,action:'ringing'})
+   assert.equal(ctx.call.ack,true)
+   await ctx.handleSignal('peer',{id,action:'answer',description:{type:'answer'}})
+   assert.deepEqual(events.slice(2),['stop','answer'])
+ }
+})
