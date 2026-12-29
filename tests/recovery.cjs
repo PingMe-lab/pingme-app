@@ -130,3 +130,62 @@ test('photo batch id survives metadata parsing only on valid image paths',()=>{
  assert.equal(parse('image','c/b/photo'),undefined)
  assert.equal(parse('file','a/b/photo').album,undefined)
 })
+
+function enrollment({remote=null,device=null,offline=false}={}){
+ const buttons={},events=[],timers=[]
+ const key={uid:'test',bundle:'A',ex:{},sig:{}}
+ const ctx=setup(extract('function completeSetup()', 'async function threadSettings('),{
+   navigator:{},byId:id=>buttons[id]??={},draftKeys:null,restoreUnread:()=>events.push('read'),
+   setTimeout:fn=>timers.push(fn),clearTimeout:noop,
+   P22:{
+     api:async(op,data)=>{
+       if(offline){offline=false;throw Error('offline')}
+       if(op==='register'){events.push(op);remote=data.bundle;return true}
+       return remote
+     },
+     fp:async b=>b,
+     load:async()=>{if(device)return device;throw Object.assign(Error(),{code:'LOCAL_KEY_MISSING'})},
+     prepareFile:async()=>{events.push('prepare');return {backup:'local'}},
+     restore:async(b,c,p,initial)=>{assert.equal(initial,true);device=key;remote=key.bundle;events.push('restore')}
+   }})
+ return {ctx,events,buttons,timers}
+}
+test('auto-setup covers returning accounts and moves and shares concurrent attempts',async()=>{
+ for(const moved of [true,false]){
+   const {ctx,events}=enrollment()
+   const a=ctx.prepareNewAccount(moved),b=ctx.prepareNewAccount(moved)
+   assert.equal(a,b);assert.equal(await a,true)
+   assert.equal(await ctx.prepareNewAccount(),true)
+   assert.deepEqual(events,['prepare','restore'])
+ }
+})
+test('resume interrupted registration with original device after network recovery',async()=>{
+ const {ctx,timers,events}=enrollment({offline:true,device:{uid:'test',bundle:'A',ex:{},sig:{}}})
+ assert.equal(await ctx.prepareNewAccount(),false)
+ assert.equal(timers.length,1)
+ timers[0]();assert.equal(await ctx.prepareNewAccount(),true)
+ assert.deepEqual(events,['register'])
+})
+test('never replace missing or mismatched keys when a public identity exists',async()=>{
+ for(const device of [null,{uid:'test',bundle:'B'}]){
+   const {ctx,events}=enrollment({remote:'A',device})
+   assert.equal(await ctx.prepareNewAccount(),false)
+   assert.equal(ctx.state.restoreNeeded,true)
+   assert.deepEqual(events,[])
+ }
+})
+test('matching device retries unreadable chat locally without file import',async()=>{
+ const {ctx,events}=enrollment({remote:'A',device:{uid:'test',bundle:'A'}})
+ ctx.state.restoreNeeded=true
+ ctx.state.contacts.push({messages:[{unreadable:{}}]})
+ assert.equal(await ctx.prepareNewAccount(),true)
+ assert.deepEqual(events,['read']);assert.equal(ctx.state.restoreNeeded,undefined)
+})
+test('minimal handoff omits chat, media, vault and other private settings without clearing source',()=>{
+ const ctx=setup(extract('function portableData(', 'function combineData('))
+ Object.assign(ctx.state,{myName:'Me',myPhoto:'secret',contacts:[{name:'A',pin:'id',photo:'secret',messages:[{text:'secret'}]}],vault:['secret'],bots:['secret']})
+ const light=ctx.portableData(true)
+ assert.equal(light.contacts[0].pin,'id')
+ assert.doesNotMatch(JSON.stringify(light),/secret/)
+ assert.equal(ctx.portableData().contacts[0].messages[0].text,'secret')
+})

@@ -38,7 +38,7 @@
   <script defer src="/supabase.js"></script>
   <script defer src="/qrcode.js"></script>
   <script defer src="/jsQR.js"></script>
-  <script defer src="/secure.js?v=23818"></script>
+  <script defer src="/secure.js?v=23828"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
@@ -209,7 +209,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.27</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.28</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -1748,11 +1748,16 @@
           input.placeholder='8 angka dari perangkat baru';input.className='w-full rounded-xl p-3 bg-slate-950';box.append(input);
           const warning=P22.modern(local.backup)?'Kunci chat akan ikut pindah.':'Kunci lama akan mengesahkan kunci baru. Pesan yang belum diterima dan sebagian riwayat grup lama mungkin tidak terbaca. Cadangan kunci lama tidak berlaku untuk pesan baru.';
           shopText(box,warning,'text-sm text-amber-200');
+          const option=document.createElement('label'),light=document.createElement('input');
+          light.type='checkbox';light.id='move-light';option.className='block text-sm p-2';
+          option.append(light,' Pindahkan kunci, nama dan kontak tanpa riwayat chat, foto profil atau Brankas');
+          box.append(option);
           primary(box,'Setujui perpindahan',async()=>{
             if(!/^\d{8}$/.test(input.value)){note.textContent='Masukkan 8 angka.';return}
-            if(!confirm('Pindahkan PIN '+myNumber()+', profil, kontak, chat pribadi dan brankas ke perangkat Anda? '+warning+' Perangkat ini keluar saat perpindahan selesai.'))return;
+            const minimal=light.checked;
+            if(!confirm('Pindahkan PIN '+myNumber()+(minimal?', kunci dan kontak tanpa riwayat ke perangkat Anda? ':', profil, kontak, chat pribadi dan brankas ke perangkat Anda? ')+warning+' Perangkat ini keluar saat perpindahan selesai.'))return;
             try{
-              await P22.approveMove(r,input.value,portableData());
+              await P22.approveMove(r,input.value,portableData(minimal));
               await approveScreen();
             }catch(e){note.textContent=e.message?.startsWith('Angka')||e.message?.startsWith('Riwayat')?e.message:'Persetujuan gagal. Periksa jaringan dan masa berlaku.'}
           }).id='source-approve';
@@ -1992,12 +1997,12 @@
       }).catch(e=>{historyHandle=null;throw e;});
       return historyHandle;
     }
-    async function dbHistory(key,raw){
+    async function dbHistory(key,raw,insertOnly=false){
       const db=await openHistory();
       return new Promise((resolve,reject)=>{
         const tx=db.transaction('accounts',raw===undefined?'readonly':'readwrite');
         const store=tx.objectStore('accounts');
-        const req=raw===undefined?store.get(key):store.put(raw,key);
+        const req=raw===undefined?store.get(key):insertOnly?store.add(raw,key):store.put(raw,key);
         tx.oncomplete=()=>resolve(req.result);
         tx.onabort=()=>reject(tx.error||Error('Write failed'));
       });
@@ -2277,7 +2282,8 @@
       label.firstChild.onchange=()=>done.disabled=!label.firstChild.checked;
       actionButton(box,'Kembali ke berkas',()=>{d.downloaded=false;showDownload(item)});
     }
-    function portableData(){
+    function portableData(minimal=false){
+      if(minimal)return {myName:state.myName,contacts:state.contacts.map(({pin,name,contactPin,secured})=>({pin,name,contactPin,secured,messages:[]})),groups:[],vault:[]};
       const {myName,myBio,myPhoto,contacts,groups,vault,bots,channels,tones,pingVibrate}=state;
       return {myName,myBio,myPhoto,contacts:contacts.map(c=>({...c,messages:(c.messages||[]).filter(m=>!m.queued&&m.status!=='Mengirim…')})),
         groups:groups.filter(g=>g.shared).map(({id,hiddenPosts})=>({id,hiddenPosts})),
@@ -2423,7 +2429,7 @@
         actionButton(box,'Periksa ulang kunci di sini',()=>threadSettings(item));
         shopText(box,'Jangan hapus data perangkat lama. Jika di sana muncul pilihan Gunakan kunci yang sudah ada, pilih itu dahulu. Setelah chat bisa dibaca di sana, masuk ulang di perangkat baru lalu pilih Pindah dari perangkat aktif.');
       }
-      shopText(box,'Pilih .p22 milik PIN '+myNumber()+'. Cadangan baru cukup satu berkas. Hanya berkas lama memerlukan kode asli.','text-sm text-slate-300');
+      shopText(box,'Tidak perlu mengunggah riwayat obrolan. Pilih berkas kunci .p22 milik PIN '+myNumber()+'. Cadangan baru cukup satu berkas. Hanya berkas lama memerlukan kode asli.','text-sm text-slate-300');
       const form=document.createElement('form');
       form.className='space-y-3 text-sm';
       form.innerHTML='<input type="file" id="key-file" required class="w-full text-xs" aria-label="Cadangan kunci"><input type="password" id="key-code" required aria-label="Kode pemulihan" placeholder="Tempel kode 43 karakter" autocomplete="off" class="w-full p-3 rounded-xl bg-slate-950"><div id="key-count" class="text-xs text-slate-300">0 / 43 karakter</div><button id="restore-key" class="w-full rounded-xl p-3 bg-emerald-400 text-slate-950 font-bold">Gunakan cadangan</button><p role="status" class="text-amber-200"></p>';
@@ -2478,58 +2484,81 @@
         throw error;
       }
     }
-    async function prepareNewAccount(moved){
-      const uid=account.uid,button=byId('finish-protection');
-      if(moved)byId('restore-suggestion').hidden=true;
-      if(account.firstRegistration){state.needsBackup=true;saveState();}
-      if(!moved&&!state.needsBackup&&!state.restoreNeeded)return;
-      button.textContent='Periksa keamanan obrolan';
-      button.hidden=false;
-      const key=await P22.api('key');
-      if(account?.uid!==uid)return;
+    let setupJob=null,setupTimer,setupFailures=0;
+    function prepareNewAccount(){
+      if(!account)return Promise.resolve(false);
+      const owner=account;
+      if(setupJob?.owner===owner)return setupJob.promise;
+      clearTimeout(setupTimer);
+      const job={owner};
+      setupJob=job;
+      const run=()=>checkChatDevice(owner);
+      job.promise=Promise.resolve().then(()=>navigator.locks?.request?
+        navigator.locks.request('pingme-setup-'+owner.uid,run):run()).then(ok=>{
+          if(account!==owner)return false;
+          setupFailures=0;
+          if(ok){
+            if(currentChat())void securityBar(currentChat());
+            void restoreUnreadIfNeeded(owner).catch(()=>{});
+          }
+          return ok;
+        }).catch(()=>{
+          if(account!==owner)return false;
+          const button=byId('finish-protection');
+          button.hidden=false;button.disabled=false;
+          button.textContent='Keamanan chat belum siap · Coba lagi otomatis atau ketuk untuk periksa';
+          setupFailures++;
+          setupTimer=setTimeout(()=>{if(account===owner)void prepareNewAccount();},Math.min(300000,5000*2**Math.min(6,setupFailures-1)));
+          return false;
+        }).finally(()=>{if(setupJob===job)setupJob=null;});
+      return job.promise;
+    }
+    async function restoreUnreadIfNeeded(owner){
+      if(account===owner&&[...state.contacts,...state.groups].some(c=>c.messages?.some(m=>m.unreadable)))await restoreUnread();
+    }
+    async function checkChatDevice(owner){
+      if(account!==owner)return false;
+      const uid=owner.uid,button=byId('finish-protection');
+      byId('restore-suggestion').hidden=true;
+      let key=await P22.api('key');
+      if(account!==owner)return false;
+      let local=await localChatKey();
+      if(account!==owner)return false;
+      if(key===null&&!draftKeys&&!state.restoreNeeded){
+        button.textContent='Menyiapkan keamanan chat…';button.hidden=false;button.disabled=true;
+        try{
+          if(local){
+            if(local.uid!==uid||!local.ex||!local.sig||!local.bundle)throw Error();
+            await P22.api('register',{bundle:local.bundle});
+          }else{
+            const fresh=await P22.prepareFile();
+            if(account!==owner||draftKeys)return false;
+            await P22.restore(fresh.backup,null,null,true);
+          }
+          if(account!==owner)return false;
+          key=await P22.api('key');
+          local=await localChatKey();
+        }finally{button.disabled=false;}
+      }
+      if(account!==owner)return false;
       if(!key){
-        state.needsBackup=true;saveState();
-        if(!moved&&!draftKeys&&account?.uid===uid&&!state.restoreNeeded){
-          button.textContent='Menyiapkan keamanan chat…';button.disabled=true;
-          try{
-            const setup=async()=>{
-              if(account?.uid!==uid||await P22.api('key')||await dbHistory('device22:'+uid))return;
-              const fresh=await P22.prepareFile();
-              if(account?.uid!==uid)return;
-              await P22.restore(fresh.backup,null);
-            };
-            if(navigator.locks?.request)await navigator.locks.request('pingme-setup-'+uid,setup);
-            else await setup();
-            if(account?.uid===uid&&await P22.localMatch(uid)){
-              completeSetup();showToast('Chat terlindungi. Simpan cadangan nanti di Privasi.');return;
-            }
-          }catch{}finally{button.disabled=false}
-        }
-        button.textContent='🔒 Periksa keamanan chat · Ketuk untuk melanjutkan';
-        return;
+        if(!draftKeys&&!state.restoreNeeded)throw Error();
+        button.hidden=false;button.textContent='Periksa keamanan obrolan';return false;
       }
-      let local;
-      try{local=await localChatKey();}catch{
-        if(account?.uid===uid)button.textContent='Penyimpanan belum terbaca · Periksa ulang';
-        return;
-      }
-      const matches=local&&await P22.fp(local.bundle)===await P22.fp(key);
-      if(account?.uid!==uid)return;
+      const matches=local&&local.uid===uid&&await P22.fp(local.bundle)===await P22.fp(key);
+      if(account!==owner)return false;
       if(matches){
-        completeSetup();
-        if(moved){
-          await restoreUnread();
-          if(account?.uid!==uid)return;
-          const messages=[...state.contacts,...state.groups].flatMap(room=>room.messages||[]);
-          byId('restore-suggestion').hidden=!messages.some(message=>message.unreadable);
-        }
-        return;
+        if(state.restoreNeeded||state.needsBackup)completeSetup();
+        button.hidden=true;return true;
       }
       delete state.needsBackup;state.restoreNeeded=true;saveState();
-      button.textContent='🔒 Chat terenkripsi terkunci · Periksa kunci atau pulihkan';
+      button.hidden=false;button.textContent='🔒 Kunci akun diperlukan · Riwayat tidak wajib';
+      return false;
     }
     async function threadSettings(item=currentChat()){
       if(!account)return showAccountLogin();
+      if(setupJob||setupFailures)await prepareNewAccount();
+      if(!account)return;
       endGuide();const epoch=guideEpoch;
       openModal('key-guide');guidePage('Memeriksa HP ini…','', 'PIN '+myNumber());
       const relevant=()=>epoch===guideEpoch&&(!item||item===currentChat());
@@ -2703,6 +2732,8 @@
         c.getContext('2d').drawImage(image,0,0,120,120);
         payload.product={...payload.product,image:c.toDataURL('image/jpeg',0.65)};
       }
+      if(setupJob)await setupJob.promise;
+      if(setupFailures||state.restoreNeeded)throw Error('Periksa kunci obrolan');
       const wire=await P22.seal(item,payload,!!m.encrypted||!!m.cryptoFile);
       if(wire)m.encrypted=true;
       if(wire&&m.filePath&&!m.cryptoFile)throw Error('Upload again');
@@ -4147,6 +4178,8 @@
           Object.assign(msg,draft.uploaded.meta);payload=draft.uploaded.payload;
         }else if (remote) {
           const path=state.myPin+'/'+(group?item.id:item.pin)+'/'+crypto.randomUUID();
+          if(setupJob)await setupJob.promise;
+          if(!group&&(setupFailures||state.restoreNeeded))throw Error('Periksa kunci obrolan');
           const thread=await P22.status(item);
           let uploadFile=file;
           if(thread.locked){
@@ -7599,7 +7632,8 @@
         }
         const moved=sessionStorage.getItem('restore-after-transfer')===account.uid;
         if(moved)sessionStorage.removeItem('restore-after-transfer');
-        void prepareNewAccount(moved).catch(()=>showToast('Cek koneksi lalu buka Keamanan obrolan di Privasi.'));
+        void prepareNewAccount();
+        window.addEventListener('online',()=>{if(setupFailures)void prepareNewAccount();});
         if(account.firstRegistration&&!moved&&sixPin.test(account.number)){
           byId('signup-success-pin').textContent=account.number;
           byId('signup-apk-next').hidden=nativeEntry();
