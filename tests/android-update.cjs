@@ -65,13 +65,13 @@ async function run(){
    if(modern){
      await page.click('#apk-start')
      assert.equal(await page.evaluate(()=>events.at(-1)),'enable')
-     await page.evaluate(()=>{pmUpdateStatus(true,true);offerApk({...info,code:23017,version:'23.0.16'})})
+     await page.evaluate(()=>{pmUpdateStatus(true,true);offerApk({...info,code:23018,version:'23.0.17'})})
      assert.equal(await page.evaluate(()=>events.at(-1)),'auto')
      assert.equal(await page.locator('#auto-status').textContent(),'Aktif')
      for(const group of [false,true]){
        const result=await page.evaluate(g=>{
          events.length=0;state.activeChatId='x';state.activeIsGroup=g;byId('chat-room-view').classList.remove('hidden')
-         rememberRoom();offerApk({...info,code:23017,version:'23.0.16'})
+         rememberRoom();offerApk({...info,code:23018,version:'23.0.17'})
          const handled=pmAndroidBack()
          return [handled,state.activeChatId,byId('chat-room-view').classList.contains('hidden'),events.slice(),pmAndroidBack()]
        },group)
