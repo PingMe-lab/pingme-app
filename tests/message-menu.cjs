@@ -59,6 +59,7 @@ async function run(){
     const actions=await take()
     assert.equal(actions.filter(x=>x==='Tindakan pesan').length,1)
     assert.equal(actions.includes('Dibaca oleh'),group&&i===0)
+    assert.equal(actions.includes('Laporkan pesan'),i===1)
     await arrow.press('Enter')
     assert.deepEqual(await take(),actions)
    }
@@ -89,6 +90,50 @@ async function run(){
    await links.last().tap()
    assert.deepEqual(await take(),['https://www.example.org/'])
   }
+  const report=await browser.newPage()
+  report.on('pageerror',e=>errors.push(e.message))
+  await report.setContent('<div id="box"></div>')
+  await report.addScriptTag({content:`
+    const box=document.querySelector('#box'),state={},calls=[],account={},showToast=()=>{},currentChat=()=>chat,
+      settingScreen=()=>box,closeModal=()=>box.replaceChildren(),desk=async(op,data)=>calls.push({op,...data})
+    let chat,msg
+    ${extract('function actionButton(parent','function settingScreen(title)')}
+    ${extract('function shopText(parent','async function receiptPhoto(')}
+    ${extract('function deskField(box','async function deskScreen(admin')}
+    function start(group,media=false){
+      state.activeIsGroup=group
+      msg={author:'internal',text:'<img src=x>private',replyText:'secret',mediaType:media?'image':null}
+      chat={messages:[msg,{text:'other'}],contactPin:'123456',numbers:{internal:'654321'}}
+      reportMessage(chat,msg)
+    }
+  `})
+  const click=name=>report.getByRole('button',{name,exact:true}).click({timeout:3000})
+  for(const group of [false,true]){
+    await report.evaluate(g=>start(g),group)
+    await report.fill('textarea','Spam')
+    await click('Tinjau laporan')
+    assert.ok(!(await report.innerText('#box')).includes('private'))
+    await click('Ubah laporan')
+    if(group)await report.check('input')
+    await click('Tinjau laporan')
+    assert.equal(await report.locator('img').count(),0)
+    assert.equal(await report.evaluate(()=>calls.length),Number(group))
+    await click('Kirim laporan')
+    const data=await report.evaluate(()=>calls.at(-1))
+    assert.equal(data.op,'report')
+    assert.ok(data.body.includes(group?'654321':'123456'))
+    assert.equal(data.body.includes('private'),group)
+    assert.doesNotMatch(data.body,/secret|internal|other/)
+  }
+  await report.evaluate(()=>start(true,true))
+  assert.equal(await report.locator('input').count(),0)
+  await click('Batal')
+  await report.evaluate(()=>start(false))
+  await report.fill('textarea','Spam')
+  await click('Tinjau laporan')
+  await report.evaluate(()=>msg.text='changed')
+  await click('Kirim laporan')
+  assert.equal(await report.evaluate(()=>calls.length),2)
   assert.deepEqual(errors,[])
   console.log('Direct and group menu checks passed')
  }finally{await browser.close()}

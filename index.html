@@ -207,7 +207,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.23</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.24</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -4824,6 +4824,7 @@
       if(item.shared?(m.mine||isAdmin(item)):m.mine&&m.clientKey&&!m.queued){
         add('Hapus untuk semua',()=>{if(confirm('Hapus pesan ini untuk semua peserta?'))return mutateMessage(item,m,'delete');});
       }
+      if(!m.mine)add('Laporkan pesan',()=>reportMessage(item,m));
       add('Hapus untukku',()=>{
         if(!confirm('Hapus salinan pesan di perangkat ini?'))return;
         if(item.shared&&m.postId)(item.hiddenPosts??={})[m.postId]=true;
@@ -6887,6 +6888,61 @@
     }
     function deskTitle(box,label){
       return shopText(box,label,'text-sm font-bold text-emerald-300 break-words');
+    }
+    function reportMessage(item,m){
+      if(!account)return showAccountLogin();
+      if(m.mine||!item.messages.includes(m))return;
+      const owner=account,group=state.activeIsGroup;
+      const sender=()=>group?item.numbers?.[m.author]:item.contactPin;
+      const pin=sender(),text=m.text||'',sent=m.sentAt;
+      const valid=()=>account===owner&&currentChat()===item&&item.messages.includes(m)&&
+        sender()===pin&&(m.text||'')===text&&!m.mine&&!m.unreadable&&text!=='[Pesan dihapus]';
+      const header=['Laporan pesan '+(group?'grup':'pribadi'),'PIN pengirim '+(pin||'tidak tersedia'),
+        ...(Number.isFinite(sent)?['Waktu pesan '+new Date(sent).toISOString()]:[])].join('\n');
+      const box=settingScreen('Laporkan pesan');
+      const cancel=()=>closeModal('msg-actions');
+      let busy=false;
+      function edit(reason='',include=false){
+        box.replaceChildren();box.scrollTop=0;
+        shopText(box,header);
+        shopText(box,'Admin PingMe melihat PIN Anda dan laporan ini. Laporan disimpan di server tanpa enkripsi ujung ke ujung. Jangan sertakan sandi, OTP atau kode pemulihan.');
+        const input=deskField(box,'Apa yang terjadi? Misalnya penipuan atau ancaman',reason,400);
+        const check=document.createElement('input');
+        check.type='checkbox';check.checked=include;
+        if(text&&!m.mediaType&&!m.filePath&&!m.mediaUrl){
+          const label=document.createElement('label');label.className='text-sm text-white p-2';
+          label.append(check,' Sertakan teks pesan ini (maks. 600 karakter)');box.append(label);
+        }
+        shopText(box,'Foto, berkas, kutipan balasan dan pesan lain tidak ikut dikirim.');
+        actionButton(box,'Tinjau laporan',()=>{
+          const why=input.value.trim();
+          if(!why)return showToast('Jelaskan alasan laporan terlebih dahulu.');
+          const body=header+'\nAlasan pelapor\n'+why+(check.checked?'\nTeks yang dilaporkan'+(text.length>600?' (dipotong)':'')+'\n'+text.slice(0,600).replace(/[\uD800-\uDBFF]$/,''):'');
+          if(body.length>1200)return showToast('Persingkat alasan laporan.');
+          box.replaceChildren();box.scrollTop=0;
+          deskTitle(box,'Admin akan menerima PIN Anda dan teks berikut');
+          shopText(box,body);
+          const send=actionButton(box,'Kirim laporan',async()=>{
+            if(busy||!send.isConnected)return;
+            if(!valid())return showToast('Pesan atau akun berubah. Buka ulang pesan.');
+            busy=true;change.disabled=true;stop.disabled=true;
+            try{
+              await desk('report',{body});
+              if(!send.isConnected||account!==owner)return;
+              box.replaceChildren();deskTitle(box,'Laporan terkirim');
+              shopText(box,'Lihat balasan di Bantuan → FAQ dan keluhan → Keluhan dan jawaban saya.');
+              actionButton(box,'Selesai',cancel);
+            }catch(_){
+              busy=false;change.disabled=false;stop.disabled=false;
+              if(send.isConnected)showToast('Pengiriman belum terkonfirmasi. Periksa koneksi dan keluhan aktif di Bantuan sebelum mencoba lagi.');
+            }
+          });
+          const change=actionButton(box,'Ubah laporan',()=>edit(why,check.checked));
+          const stop=actionButton(box,'Batal',cancel);
+        });
+        actionButton(box,'Batal',cancel);
+      }
+      edit();
     }
     async function deskScreen(admin=false){
       if(!account)return showAccountLogin();
