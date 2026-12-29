@@ -4,19 +4,23 @@ function part(a,b){const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i,
 async function run(){
  const browser=await chromium.launch({channel:'chrome'})
  try{
- for(const apk of [true,false]){
+ for(const version of [0,23016,23017]){
    const j=await browser.newPage({viewport:{width:320,height:640}})
    await j.setContent('<div id="attach-drawer">'+part('<button id="choose-location"','</button>')+'</button></div>'+part('<dialog id="jaga"','</dialog>')+'</dialog>')
    await j.addScriptTag({content:[
-     "const byId=id=>document.getElementById(id),account={},state={},destination=()=>({name:'Teman',number:'123456',item:{}}),sameDestination=()=>true,nativeEntry=()=>"+apk,
+     "const byId=id=>document.getElementById(id),account={},state={},destination=()=>({name:'Teman',number:'123456',item:{}}),sameDestination=()=>true,nativeEntry=()=>"+!!version+",installedApk=[0,0,"+version+"]",
      "Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:ok=>ok({coords:{latitude:1,longitude:2,accuracy:32},timestamp:Date.now()})}})",
      part('let jagaDraft=','function toggleAttachDrawer(')
    ].join(';')})
    await j.click('#choose-location',{timeout:2500})
-   assert.equal(await j.isVisible('#jaga-find'),!apk)
-   assert.equal(await j.isDisabled('#jaga-send'),true)
-   if(apk)await j.fill('#jaga-input','-6.001,107.022')
-   else await j.click('#jaga-find')
+   assert.equal(await j.isVisible('#jaga-find'),version!==23016)
+   assert.equal(await j.isVisible('#jaga-input'),false)
+   assert.equal(await j.isVisible('#jaga-update'),version===23016)
+   if(version===23016){
+     assert.equal(await j.isDisabled('#jaga-send'),true)
+     await j.click('#jaga-other summary')
+     await j.fill('#jaga-input','-6.001,107.022')
+   }else assert.match(await j.innerText('#jaga-note'),/±32 m/)
    assert.equal(await j.isEnabled('#jaga-send'),true)
    assert.equal(await j.evaluate(()=>byId('jaga').scrollWidth<=byId('jaga').clientWidth),true)
    await j.click('#jaga button:text("Batal")')
@@ -24,7 +28,7 @@ async function run(){
    await j.close()
  }
  for(const modern of [true,false]){
-   const page=await browser.newPage({userAgent:'Android; wv)'+(modern?' PingMeAndroid/23.0.15 (23016)':''),viewport:{width:360,height:740}})
+   const page=await browser.newPage({userAgent:'Android; wv)'+(modern?' PingMeAndroid/23.0.16 (23017)':''),viewport:{width:360,height:740}})
    const errors=[]
    page.on('pageerror',e=>errors.push(e.message))
    await page.route('https://fixture.test/**',route=>route.fulfill({contentType:'text/html',body:
@@ -41,48 +45,48 @@ async function run(){
      window.pmAndroidUpdate=cmd=>{events.push(cmd);return true}
      ${part('function nativeEntry()','function prefsPage(')}
      ${part('let returningFromRoom=', 'let productDraft=null;')}
-     const info={code:23016,version:'23.0.15',sha256:'a'.repeat(64)}
+     const info={code:23017,version:'23.0.16',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.34',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.35',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.34')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.35')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
-   assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.15'))
-   assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.15'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.35'},current))
+   assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.16'))
+   assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.16'))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.36'},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.35 tersedia')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.36 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){
      await page.click('#apk-start')
      assert.equal(await page.evaluate(()=>events.at(-1)),'enable')
-     await page.evaluate(()=>{pmUpdateStatus(true,true);offerApk({...info,code:23017,version:'23.0.16'})})
+     await page.evaluate(()=>{pmUpdateStatus(true,true);offerApk({...info,code:23018,version:'23.0.17'})})
      assert.equal(await page.evaluate(()=>events.at(-1)),'auto')
      assert.equal(await page.locator('#auto-status').textContent(),'Aktif')
      for(const group of [false,true]){
        const result=await page.evaluate(g=>{
          events.length=0;state.activeChatId='x';state.activeIsGroup=g;byId('chat-room-view').classList.remove('hidden')
-         rememberRoom();offerApk({...info,code:23017,version:'23.0.16'})
+         rememberRoom();offerApk({...info,code:23018,version:'23.0.17'})
          const handled=pmAndroidBack()
          return [handled,state.activeChatId,byId('chat-room-view').classList.contains('hidden'),events.slice(),pmAndroidBack()]
        },group)
        assert.deepEqual(result,[true,null,true,['chats'],false])
      }
    }else{
-     const bytes=fs.readFileSync('android/PingMe-23.0.15.apk')
+     const bytes=fs.readFileSync('android/PingMe-23.0.16.apk')
      const sha256=require('node:crypto').createHash('sha256').update(bytes).digest('hex')
-     await page.route('https://fixture.test/PingMe-23.0.15.apk',r=>r.fulfill({body:bytes}))
+     await page.route('https://fixture.test/PingMe-23.0.16.apk',r=>r.fulfill({body:bytes}))
      await page.evaluate(async meta=>{
        await saveApk(info);if(!byId('apk-save').hidden)throw Error('bad digest accepted')
        navigator.connection.type='wifi';offerApk({...info,...meta},true)
      },{sha256,bytes:bytes.length})
      await page.waitForSelector('#apk-save:visible')
-     assert.equal(await page.locator('#apk-save').getAttribute('download'),'PingMe-23.0.15.apk')
+     assert.equal(await page.locator('#apk-save').getAttribute('download'),'PingMe-23.0.16.apk')
    }
    assert.deepEqual(errors,[])
    await page.close()
