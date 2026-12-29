@@ -325,7 +325,7 @@ test('ring routes Android and web through separate mocked transports',async()=>{
 
 function jagaFixture(){
  const elements={},sent=[],callbacks=[],item={pin:'peer',contactPin:'123456',name:'Teman',messages:[]}
- const byId=id=>elements[id]??={style:{},classList:{add:noop},showModal(){this.open=true},close(){this.open=false},value:''}
+ const byId=id=>elements[id]??={removeAttribute(k){delete this[k]},style:{},classList:{add:noop},showModal(){this.open=true},close(){this.open=false},value:''}
  const ctx=setup(extract('let jagaDraft=', 'function toggleAttachDrawer(')+extract('function destination(', 'function recipientLabel(')+extract('async function dmWire(', 'async function dmSend('),{
    byId,nativeEntry:()=>false,roomVersion:1,mayPost:()=>true,currentChat:()=>item,
    navigator:{geolocation:{getCurrentPosition:(ok,fail,options)=>callbacks.push({ok,fail,options})}},
@@ -391,4 +391,59 @@ test('automatic location warns about approximate fixes and blocks stale and supe
  await ctx.sendJaga()
  assert.equal(sent.length,0)
  assert.match(byId('jaga-note').textContent,/satu menit/)
+})
+
+function sessionFixture(){
+ const w=jagaFixture(),events=[],timers=[],sealed=[]
+ const channel={subscribe(fn){this.ready=fn},send:async packet=>{events.push(packet);return 'ok'},on(_,__,fn){this.receive=fn}}
+ Object.assign(w.ctx,{performance,setInterval:fn=>{timers.push(fn);return timers.length},clearInterval:noop,
+  blockOp:async()=>false,dmEdit:async()=>true,client:()=>({channel:()=>channel,removeChannel:async()=>{channel.closed=true}})})
+ w.ctx.P22.seal=async(_,p,required)=>{assert.ok(required);sealed.push(p);return 'P22.simulation'}
+ w.callbacks[0].ok({...fix,timestamp:Date.now()})
+ return {...w,events,timers,sealed,channel}
+}
+const settle=()=>new Promise(done=>setImmediate(done))
+test('live durations require consent, only one invitation is stored and late fixes are ignored',async()=>{
+ for(const minutes of [15,60,480]){
+  const {ctx,byId,channel,events,sent,callbacks,item,sealed}=sessionFixture()
+  byId('jaga-duration').value=String(minutes)
+  await ctx.sendJaga()
+  assert.equal(sent.length,1)
+  assert.ok(Math.abs(sealed[0].until-Date.now()-minutes*60000)<2000)
+  assert.ok(!JSON.stringify(item.messages).includes('-6.123'))
+  assert.equal(events.length,0)
+  channel.ready('SUBSCRIBED');await settle()
+  assert.equal(events.length,1)
+  assert.equal(events[0].payload.wire,'P22.simulation')
+  assert.equal(sealed[1].id,sealed[0].jaga)
+  assert.equal(sealed[1].point.lat,-6.123)
+  const pending=vm.runInNewContext('publishLive(liveJaga)',ctx)
+  ctx.endLive()
+  callbacks[1].ok(fix);await pending
+  assert.equal(events.length,1)
+  assert.ok(channel.closed&&byId('live-panel').hidden)
+ }
+})
+test('expiry, leaving the chat and changed identities end sharing before any further send',async()=>{
+ for(const invalidate of ['liveJaga.until=Date.now()-1','document.hidden=true','roomVersion++','account=null']){
+  const {ctx,byId,timers,channel,events}=sessionFixture()
+  byId('jaga-duration').value='15';await ctx.sendJaga()
+  vm.runInNewContext(invalidate,ctx);timers[0]();channel.ready('SUBSCRIBED');await settle()
+  assert.equal(events.length,0)
+  assert.ok(channel.closed)
+ }
+})
+test('viewer only links a verified fresh point for this session, cleared on close',async()=>{
+ const {ctx,item,byId,channel}=sessionFixture()
+ ctx.clearJaga()
+ const until=Date.now()+900000
+ item.messages.push({mine:false,encrypted:true,jaga:cid,until})
+ ctx.viewLive(0);channel.ready('SUBSCRIBED')
+ const send=async age=>{
+  ctx.P22.read=async(w,p,r,id)=>{assert.equal(id,cid);assert.equal(p,'peer');return {until,point:{lat:1,lon:2,accuracy:10,at:Date.now()-age}}}
+  channel.receive({payload:{wire:'P22.test'}});await settle()
+ }
+ await send(90000);assert.equal(byId('live-map').hidden,true)
+ await send(0);assert.match(byId('live-map').href,/1.00000,2.00000/)
+ ctx.endLive();assert.equal(byId('live-map').href,undefined)
 })
