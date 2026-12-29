@@ -11,7 +11,7 @@ async function run(){
    await page.route('https://fixture.test/**',route=>route.fulfill({contentType:'text/html',body:
       '<style>.hidden{display:none}'+html.split('\n').filter(l=>l.includes('#composer{')).join('\n')+'</style>'+
       '<div id="app-shell"><section id="tab-chats">'+part('<span id="pingme-version"','</span>')+'</span>'+part('<div id="apk-notice"','<div id="push-prompt"')+'</section>'+
-      part('<details id="pingme-about"','<div id="privacy-apk-download"')+
+      part('<details id="pingme-about"','<details class="rounded-2xl bg-slate-900 p-4 space-y-2"')+
       '<div id="chat-room-view" class="hidden"><details id="room-options"></details><form id="composer"><input></form></div></div>'}))
    await page.goto('https://fixture.test/')
    await page.addScriptTag({content:`
@@ -24,19 +24,19 @@ async function run(){
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23016,version:'23.0.15',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.30',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.31',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.30')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.31')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
    assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.15'))
    assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.15'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.31'},current))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.32'},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.31 tersedia')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.32 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){
