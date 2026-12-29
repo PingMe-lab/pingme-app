@@ -3554,6 +3554,7 @@
       if(!document.querySelector('[id$="-modal"]:not(.hidden),#msg-actions:not(.hidden),#key-guide:not(.hidden)'))closeChatRoom();
     });
     function leaveRoom(){
+      if(byId('peta')?.open)closePeta();
       if(byId('live-panel')&&!byId('live-panel').hidden)endLive();
       if(byId('jaga')?.open)clearJaga();
       stopChatThumbs();renderedRoom=null;
@@ -5124,7 +5125,7 @@
       document.getElementById('reply-preview-bar').classList.add('hidden');
     }
 
-    document.addEventListener('visibilitychange',()=>{if(document.hidden&&!liveJaga?.native)endLive();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){if(peta)closePeta();if(!liveJaga?.native)endLive();}});
     window.addEventListener('pagehide',()=>endLive());
     // Local consent is separate from message history, backups and public PINs.
     const familyBusy=new Set();
@@ -5298,7 +5299,7 @@
           const p=JSON.parse(rest.join(':'));
           if(!freshPoint(p)||p.at<=s.last)return;
           s.first=p;
-          if(s.next<=Date.now())void publishLive(s);
+          if(s.next<=Date.now()+6000)void publishLive(s);
         }catch{}
       }
     };
@@ -5382,7 +5383,7 @@
         const ok=await s.channel.send({type:'broadcast',event:'point',payload:{wire}});
         if(ok!=='ok')throw Error();
         s.last=p.at;
-        liveNote(s,'Posisi '+new Date(p.at).toLocaleTimeString('id-ID')+' · ±'+Math.ceil(p.accuracy)+' m');
+        liveNote(s,'Posisi '+new Date(p.at).toLocaleTimeString('id-ID')+' · ±'+Math.ceil(p.accuracy)+' m',freshPoint(p));
       }catch(e){
         if(e?.code===1)return endLive(s,'Izin lokasi dinonaktifkan.');
         liveNote(s,'Posisi belum terkirim. Mencoba lagi…');
@@ -5394,7 +5395,7 @@
         msg.until>Date.now()+28920000||!!msg.mine!==!!first)return;
       const s=liveJaga={route,msg,first,until:msg.until,token:msg.jaga,deadline:performance.now()+msg.until-Date.now(),last:0,next:0};
       if(enableNative){
-        s.native=true;
+        s.native=true;s.readyBy=Date.now()+15000;
         if(!enableNative())return endLive(s,'Buka kembali chat dan ulangi berbagi.');
       }
       byId('live-panel').hidden=false;
@@ -5403,6 +5404,7 @@
       liveNote(s,'Menghubungkan…');
       s.timer=setInterval(()=>{
         if(!liveValid(s))return endLive(s);
+        if(s.native&&!s.ready&&Date.now()>s.readyBy)return endLive(s,'Berbagi latar belakang belum siap. Periksa izin notifikasi.');
         if(s.last&&Date.now()-s.last>=60000)liveNote(s,'Belum ada posisi baru.');
         if(msg.mine&&s.next<=Date.now())void publishLive(s);
       },1000);
@@ -5436,6 +5438,7 @@
       byId('jaga-mode').hidden=!text||!jagaDraft.at;
       if(!jagaDraft.at){byId('jaga-duration').value='0';liveLabel();}
       byId('jaga-note').textContent=note;
+      byId('jaga-preview-map').hidden=!jagaDraft.at||!text;
       const btn=byId('jaga-send');
       btn.disabled=!text;btn.style.opacity=text?'1':'.5';
     }
@@ -6226,6 +6229,7 @@
       stopRingback(c);prepareRingback();ringback(c,alternate);
     }
     function ringPhone(c){
+      if(byId('peta')?.open)closePeta();
       if(byId('jaga')?.open)clearJaga();
       const ring=()=>{
         if(c!==call||c.phase!=='ringing')return;
@@ -8436,6 +8440,7 @@
         <button id="jaga-find" type="button" onclick="findJaga()" class="w-full p-3 rounded-xl bg-slate-800 text-emerald-300 font-bold">Cari ulang lokasi</button>
         <button id="jaga-update" hidden type="button" onclick="updateJaga()" class="w-full p-3 rounded-xl bg-emerald-400 text-slate-950 font-bold">Perbarui Android PingMe</button>
         <p id="jaga-note" role="status" class="text-emerald-200 whitespace-pre-wrap break-words"></p>
+        <button id="jaga-preview-map" type="button" hidden class="text-emerald-300 underline" onclick="if(jagaDraft?.fix)showPeta('https://www.google.com/maps?q='+jagaPoint(jagaDraft.fix.lat,jagaDraft.fix.lon))">⛶ Lihat peta layar penuh</button>
         <div id="jaga-mode" hidden>
           <label class="block font-bold" for="jaga-duration">Bagikan lokasi</label>
           <select id="jaga-duration" onchange="liveLabel()" class="w-full rounded-xl p-3 bg-slate-800 text-white">
