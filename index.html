@@ -209,7 +209,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.28</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.29</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -424,6 +424,10 @@
         </div>
         <div id="privacy-body" class="space-y-3">
         <button type="button" onclick="openPolicy()" class="w-full rounded-xl p-3 bg-slate-900 border border-slate-700 text-sm font-bold text-emerald-300">Kebijakan privasi dan pedoman komunitas</button>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="openPolicy('retensi')" class="rounded-xl bg-slate-800 p-3 text-sm text-emerald-200">Masa simpan data</button>
+          <button type="button" onclick="openPolicy('amanah')" class="rounded-xl bg-slate-800 p-3 text-sm text-emerald-200">Piagam Amanah</button>
+        </div>
         <details id="pingme-about" class="rounded-2xl bg-slate-900 p-4 text-sm">
           <summary>Tentang PingMe</summary>
           <div class="space-y-3">
@@ -666,7 +670,15 @@
       <details><summary>Penyimpanan dan penyedia layanan</summary>
         <p>PingMe menggunakan Supabase untuk akun dan penyimpanan, Vercel untuk aplikasi web, serta layanan notifikasi seperti Firebase. Koneksi panggilan dapat melibatkan Google, Cloudflare dan server penerus. Penyedia dapat memproses data teknis seperti alamat IP untuk menjalankan layanan.</p>
         <p>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di perangkat setelah keluar. Hapus untukku hanya menghapus salinan lokal. Menghapus data aplikasi dapat menghilangkan kiriman tertunda. Amankan perangkat dan cadangan kunci.</p>
-        <p>Data akun, percakapan, pesanan dan laporan dapat tetap tersimpan di server. PingMe belum menetapkan jadwal penghapusan untuk setiap jenis data.</p>
+      </details>
+      <details id="retensi"><summary>Berapa lama data disimpan?</summary>
+        <p><b>Status · 24 jam.</b> Setelah itu status tidak muncul di daftar. Server membersihkan status kedaluwarsa saat proses pengelolaan status berjalan. Salinan yang disimpan orang lain dapat tetap ada.</p>
+        <p><b>Permintaan pindah perangkat · paling lama 10 menit.</b> Waktu persetujuan bisa lebih singkat jika sesi masuk sudah berjalan beberapa menit. Permintaan yang kedaluwarsa dibersihkan saat proses perpindahan berikutnya. Kedaluwarsa tidak menghapus akun atau riwayat chat Anda.</p>
+        <p><b>Bantuan pendaftaran · 24 jam.</b> Permintaan bantuan pendaftaran yang melewati batas ini keluar dari daftar aktif. Pembersihan dilakukan saat layanan bantuan pendaftaran digunakan. Batas ini tidak berlaku untuk keluhan dan laporan pesan.</p>
+        <p><b>Riwayat panggilan · 100 catatan terbaru di perangkat.</b> Saat daftar penuh, catatan baru menggantikan yang paling lama. Batas ini hanya untuk daftar panggilan di aplikasi.</p>
+        <p><b>Akun dan percakapan.</b> Identitas akun, riwayat PIN, pesan, grup, lampiran dan data pemulihan mendukung akses serta sinkronisasi. Belum ada batas waktu penghapusan otomatis yang berlaku untuk semuanya. Keluar dari akun atau memilih Hapus untukku tidak menghapus data server.</p>
+        <p><b>Transaksi dan penanganan laporan.</b> Pesanan, bukti pembayaran, laporan, peringatan dan keberatan dapat tetap tersimpan setelah perkara selesai untuk pemeriksaan atau penyelesaian sengketa. Belum ada jadwal penghapusan otomatis untuk kategori ini.</p>
+        <p><b>Jika data sudah tidak diperlukan,</b> minta peninjauan melalui Bantuan → FAQ dan keluhan → Keluhan dan jawaban saya. Sebutkan jenis data dan rentang tanggal. Admin perlu memeriksa kepemilikan, kepentingan pengguna lain dan kewajiban penyimpanan sebelum memutuskan. Permintaan tidak langsung menghapus data.</p>
       </details>
       <details><summary>Pelaporan, blokir dan keberatan</summary>
         <p>Ketuk panah pada pesan masuk lalu pilih Laporkan pesan. Periksa pratinjau sebelum mengirim. Server mencocokkan nomor pesan dengan akun pengirim. Admin menerima PIN pelapor, informasi pengirim yang tersedia, alasan dan teks yang Anda pilih. Foto, berkas dan riwayat lain tidak otomatis dilampirkan.</p>
@@ -681,6 +693,24 @@
       <p>Jangan mengirim spam, mengancam, merendahkan orang lain, menyamar untuk menipu, atau meminta kode rahasia. Jangan membagikan materi eksploitasi anak atau gambar intim tanpa persetujuan.</p>
       <p>Di Etalase, gunakan foto yang berhak Anda bagikan. Jelaskan harga, kondisi barang dan biaya tambahan dengan jujur. Jangan menawarkan barang terlarang atau membuat bukti pembayaran palsu.</p>
       <p>Laporkan kejadian dengan jujur. Jangan menyebarkan ulang materi berbahaya sebagai bukti. Admin meninjau laporan sebelum mengirim peringatan. Peringatan tidak otomatis membatasi akun. Admin dapat mencabut atau mempertahankannya setelah meninjau keberatan.</p>
+      <section id="amanah" class="space-y-3">
+        <h2 class="text-lg font-bold text-emerald-300">Piagam Amanah PingMe</h2>
+        <p><b>Menghubungkan dengan amanah</b></p>
+        <p>Kami ingin keluarga, sahabat dan teman tetap bisa saling menyapa meski nomor telepon berganti atau kartu sudah tidak aktif. Kami berpegang pada sepuluh prinsip berikut saat mengembangkan PingMe.</p>
+        <ol class="list-decimal pl-5 space-y-3">
+          <li><b>Kemanfaatan.</b> Dahulukan kebutuhan sehari-hari, dari mengirim kabar hingga menghubungi keluarga saat diperlukan.</li>
+          <li><b>Amanah.</b> Jaga data yang dipercayakan pengguna dan batasi penggunaannya sesuai tujuan yang dijelaskan.</li>
+          <li><b>Privasi.</b> Beri pengguna kendali atas informasi yang mereka bagikan. Jelaskan batas perlindungan setiap fitur.</li>
+          <li><b>Kebebasan yang bertanggung jawab.</b> Hormati perbedaan pendapat dan hak setiap orang untuk menghentikan komunikasi.</li>
+          <li><b>Keadilan.</b> Periksa laporan dengan cermat dan beri penerima peringatan kesempatan untuk menjelaskan.</li>
+          <li><b>Perlindungan.</b> Mudahkan orang memblokir gangguan dan melaporkan penipuan atau pelecehan.</li>
+          <li><b>Kepatuhan hukum.</b> Periksa kewenangan dan ruang lingkup permintaan data sebelum mengambil tindakan.</li>
+          <li><b>Kemandirian.</b> Pertahankan cara terhubung dengan PIN tanpa mewajibkan nomor telepon.</li>
+          <li><b>Keberlanjutan.</b> Sesuaikan pengembangan dengan kemampuan pengelola dan jelaskan biaya sebelum pengguna memesan layanan.</li>
+          <li><b>Pertanggungjawaban.</b> Terima masukan, akui kekurangan dan perbaiki kesalahan yang merugikan pengguna.</li>
+        </ol>
+        <p>Jika pengalaman Anda belum sesuai dengan prinsip ini, sampaikan melalui Bantuan → FAQ dan keluhan.</p>
+      </section>
     </article>
   </template>
   <div id="msg-actions" class="hidden fixed inset-0 z-50 items-center justify-center bg-black/80 p-4">
@@ -6165,9 +6195,15 @@
       parent.append(b);
       return b;
     }
-    function openPolicy(){
-      const box=settingScreen('Privasi dan komunitas');
-      box.append(byId('pingme-policy').content.cloneNode(true));
+    function openPolicy(section){
+      const box=settingScreen(section==='amanah'?'PingMe':section==='retensi'?'Masa simpan data':'Privasi dan komunitas');
+      const article=byId('pingme-policy').content.cloneNode(true);
+      if(section){
+        const part=article.getElementById(section);
+        if(part.tagName==='DETAILS')part.open=true;
+        article.querySelector('article').replaceChildren(part);
+      }
+      box.append(article);
       actionButton(box,'Tutup',()=>closeModal('msg-actions'));
       box.scrollTop=0;
     }
