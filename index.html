@@ -125,7 +125,19 @@
     #welcome-card>div{max-width:430px;margin:auto}
     #welcome-card #account-status{font-size:15px}
     #entry-modes button,#prefs-nav button{padding:12px 4px;border-radius:12px;font-weight:700;font-size:14px}
-    #prefs-nav{position:sticky;top:0;z-index:2}
+    #prefs-nav{position:sticky;top:0;z-index:2;box-shadow:0 -18px 0 2px #0f172a}
+    .move-steps{counter-reset:step;display:grid;gap:12px;font-size:14px;color:#cbd5e1;line-height:1.45}
+    .move-steps li{position:relative;padding-left:36px}
+    .move-steps li::before{counter-increment:step;content:counter(step);position:absolute;left:0;top:1px;width:25px;line-height:25px;background:#064e3b;color:#a7f3d0;text-align:center;font-weight:bold;border-radius:50%}
+    .move-steps b,.privacy-row b{display:block;color:#f8fafc}
+    .privacy-row{position:relative;text-align:left;width:100%;padding:13px 18px 13px 0;font-size:15px}
+    .privacy-row span{display:block;color:#94a3b8;font-size:13px}
+    .privacy-row::after{content:'›';position:absolute;top:50%;right:0;transform:translateY(-50%);font-size:22px;color:#6ee7b7}
+    #privacy-body #ring-settings,#account-details button[onclick="openPolicy()"]{display:none}
+    #privacy-body>button:not([hidden]){text-align:left}
+    #source-code{font-size:19px;letter-spacing:2px;text-align:center}
+    #source-code::placeholder{font-size:14px;letter-spacing:normal}
+    #pair-number{overflow-wrap:anywhere;text-align:center;font-size:clamp(20px,7vw,30px);letter-spacing:.12em}
     #tab-privasi select{max-width:42vw;font-size:13px}
     </style>
 <style>
@@ -209,7 +221,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.30</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.31</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -423,32 +435,24 @@
           <div id="ring-slot"></div>
         </div>
         <div id="privacy-body" class="space-y-3">
-        <button type="button" onclick="openPolicy()" class="w-full rounded-xl p-3 bg-slate-900 border border-slate-700 text-sm font-bold text-emerald-300">Kebijakan privasi dan pedoman komunitas</button>
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="openPolicy('retensi')" class="rounded-xl bg-slate-800 p-3 text-sm text-emerald-200">Masa simpan data</button>
-          <button type="button" onclick="openPolicy('amanah')" class="rounded-xl bg-slate-800 p-3 text-sm text-emerald-200">Piagam Amanah</button>
-        </div>
-        <details id="pingme-about" class="rounded-2xl bg-slate-900 p-4 text-sm">
-          <summary>Tentang PingMe</summary>
-          <div class="space-y-3">
-            <b id="about-version" class="text-lg text-white"></b>
-            <div class="flex justify-between gap-3"><span>Sistem aplikasi</span><strong id="system-status" class="text-emerald-200 text-right">Belum diperiksa</strong></div>
-            <button hidden type="button" id="about-reload" onclick="location.reload()" class="rounded-xl bg-emerald-400 p-2 font-bold text-slate-950">Muat ulang PingMe</button>
-            <div id="android-updates" hidden class="text-sm rounded-xl p-3 bg-slate-900 space-y-2">
-          <div class="flex justify-between gap-3"><span>Komponen Android</span><strong id="component-status" class="text-emerald-200 text-right">Belum diperiksa</strong></div>
-          <div class="flex justify-between gap-3"><span>Pembaruan otomatis</span><strong id="auto-status" class="text-emerald-200 text-right">Memeriksa…</strong></div>
-          <p id="android-status" class="text-xs text-emerald-200"></p>
-          <button id="android-auto" type="button" class="rounded-xl p-2 bg-slate-800">Aktifkan pembaruan otomatis</button>
-          <button id="android-check" type="button" class="rounded-xl p-2 bg-slate-800">Cek pembaruan</button>
-        </div>
-            <p id="android-installed" hidden class="border-t border-slate-700 pt-3 text-xs text-slate-400"></p>
-            <p id="web-only" class="text-xs text-slate-300">Anda menggunakan PingMe Web. Perubahan sistem tersedia saat halaman dimuat ulang.</p>
+        <button hidden type="button" id="storage-note" onclick="saveState()" aria-live="polite"></button>
+        <div hidden id="move-guide" class="rounded-2xl border border-emerald-800 bg-slate-900 p-4 space-y-3">
+          <h2 class="font-bold text-lg text-white">Pindah perangkat</h2>
+          <p class="text-sm text-emerald-200" id="transfer-origin">Akun aktif di sini</p>
+          <ol class="move-steps">
+            <li><b>Di HP baru atau APK</b>Masuk dengan akun yang sama. Pilih <strong>Pindah dari perangkat aktif</strong> untuk melihat 8 angka.</li>
+            <li><b>Di sini</b>Jika 8 angka sudah muncul, tekan tombol di bawah dan masukkan angkanya.</li>
+          </ol>
+          <button type="button" hidden id="approve-direct" class="w-full rounded-xl p-3 font-bold text-slate-950 bg-emerald-400" onclick="approveScreen().catch(()=>showToast('Periksa koneksi dan coba lagi.'))">Setujui perangkat baru</button>
+          <p class="text-xs text-slate-300">Setelah menyetujui, kembali ke HP baru atau APK. Akun di sini akan keluar saat perpindahan selesai.</p>
+          <div id="privacy-apk-download" hidden class="border-t border-slate-700 pt-3 space-y-2">
+            <p class="text-sm text-slate-300">Pindah dari web ke APK di HP yang sama? Biarkan web ini terbuka untuk menyetujui perpindahan.</p>
+            <a class="block rounded-xl bg-slate-800 p-3 text-center text-emerald-200 text-sm font-bold" download href="/PingMe-23.0.15.apk">Unduh APK Android</a>
           </div>
-        </details>
-        <div id="privacy-apk-download"  hidden class="bg-slate-900 border border-emerald-700 rounded-2xl p-4 space-y-2">
-          <p class="font-bold text-emerald-300">Aplikasi PingMe Android</p>
-          <a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.15.apk">Unduh APK PingMe</a>
-          <p class="text-xs text-slate-300">Pasang APK, lalu pilih Masuk / Pindah dengan email dan sandi akun yang sama. Jangan daftar ulang atau hapus data web sebelum perpindahan selesai.</p>
+        </div>
+        <div id="backup-options" hidden class="rounded-2xl bg-slate-900 border border-slate-800 px-4">
+          <button type="button" hidden id="secure-panel" onclick="threadSettings(null)" class="privacy-row"><b>Kunci enkripsi chat</b><span>Periksa perlindungan atau pulihkan kunci .p22</span></button>
+          <button type="button" hidden id="move-panel" onclick="moveScreen()" class="privacy-row border-t border-slate-800"><b>Cadangan riwayat</b><span>Simpan atau pulihkan berkas .pingme</span></button>
         </div>
         <details id="account-details" class="bg-slate-900 p-4 rounded-2xl">
           <summary>Akun dan akses masuk</summary>
@@ -487,26 +491,35 @@
         </div>
 
         </details>
-        <button type="button" hidden id="approve-direct" class="w-full rounded-xl p-3 font-bold text-slate-950 bg-emerald-400" onclick="approveScreen().catch(()=>showToast('Periksa koneksi dan coba lagi.'))">Setujui perangkat baru</button>
-        <details hidden id="move-guide" class="rounded-2xl border border-emerald-700 bg-slate-900 p-4 space-y-3">
-          <summary>Pindah akun dan setujui perangkat</summary>
-          <p class="text-sm font-bold text-white">Bisa membaca pesan di sini? Setujui perpindahan dengan 8 angka.</p>
-          <div hidden id="apk-move" class="space-y-2">
-            <a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.15.apk">Pindah ke APK · Unduh 5,5 MB</a>
-            <p class="text-sm">HP yang sama? Pasang dan buka APK. Ikuti langkah di bawah dengan browser ini sebagai perangkat lama. Jangan pilih Daftar lagi.</p>
+        <button type="button" onclick="warningPage()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Pesan resmi Admin PingMe</button>
+        <button type="button" onclick="contactProtection(true)" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Kontak diblokir</button>
+        <button type="button" onclick="deskScreen()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Layanan informasi · FAQ dan keluhan</button>
+        <button type="button" hidden id="desk-access" onclick="deskScreen(true)" class="w-full bg-emerald-400 text-slate-950 text-sm font-bold py-3 rounded-2xl">Pusat Admin Informasi</button>
+        <button type="button" id="admin-access" hidden onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Pusat Admin · Pembayaran</button>
+        <details id="pingme-about" class="rounded-2xl bg-slate-900 p-4 text-sm">
+          <summary>Tentang PingMe</summary>
+          <div class="space-y-3">
+            <b id="about-version" class="text-lg text-white"></b>
+            <div class="flex justify-between gap-3"><span>Sistem aplikasi</span><strong id="system-status" class="text-emerald-200 text-right">Belum diperiksa</strong></div>
+            <button hidden type="button" id="about-reload" onclick="location.reload()" class="rounded-xl bg-emerald-400 p-2 font-bold text-slate-950">Muat ulang PingMe</button>
+            <div id="android-updates" hidden class="text-sm rounded-xl p-3 bg-slate-900 space-y-2">
+          <div class="flex justify-between gap-3"><span>Komponen Android</span><strong id="component-status" class="text-emerald-200 text-right">Belum diperiksa</strong></div>
+          <div class="flex justify-between gap-3"><span>Pembaruan otomatis</span><strong id="auto-status" class="text-emerald-200 text-right">Memeriksa…</strong></div>
+          <p id="android-status" class="text-xs text-emerald-200"></p>
+          <button id="android-auto" type="button" class="rounded-xl p-2 bg-slate-800">Aktifkan pembaruan otomatis</button>
+          <button id="android-check" type="button" class="rounded-xl p-2 bg-slate-800">Cek pembaruan</button>
+        </div>
+            <p id="android-installed" hidden class="border-t border-slate-700 pt-3 text-xs text-slate-400"></p>
+            <p id="web-only" class="text-xs text-slate-300">Anda menggunakan PingMe Web. Perubahan sistem tersedia saat halaman dimuat ulang.</p>
           </div>
-          <ol class="list-decimal pl-5 text-sm space-y-2">
-            <li><b>Di APK atau HP baru</b>, masuk dengan akun yang sama. Pilih <b>Pindah dari perangkat aktif</b> dan lihat 8 angka.</li>
-            <li><b>Di perangkat lama</b> yang bisa membaca chat, buka Privasi → <b>Setujui perangkat baru</b>. Masukkan 8 angka, cek PIN dan setujui.</li>
-            <li><b>Kembali ke APK atau HP baru.</b> Tunggu hingga obrolan terbuka. Jika perlu, ketuk <b>Selesaikan perpindahan</b>.</li>
-          </ol>
-          <p class="text-sm font-semibold text-amber-200">Maksimal 10 menit. Jangan kirim angka kepada siapa pun. Jangan keluar atau hapus data lama sebelum chat terbaca di tujuan.</p>
-          <p class="text-xs text-slate-300">Perangkat lama keluar saat selesai. Pesan antre tidak ikut. Jika kunci lama perlu diganti, sebagian riwayat grup dan pesan yang belum diterima bisa tidak terbaca.</p>
-          <button type="button" onclick="approveScreen().catch(()=>showToast('Periksa koneksi dan coba lagi.'))" class="w-full rounded-xl p-3 font-bold text-emerald-200 bg-emerald-950">Setujui perangkat baru</button>
         </details>
-        <button type="button" hidden id="move-panel" onclick="moveScreen()" class="w-full rounded-xl text-left p-4 bg-emerald-950 text-emerald-200 font-bold text-sm">Cadangan dan pemulihan manual</button>
-        <button type="button" hidden id="secure-panel" onclick="threadSettings(null)" class="w-full rounded-xl p-4 border border-emerald-800 bg-slate-900 text-emerald-300 font-bold text-sm">Keamanan obrolan dan pemulihan</button>
-        <button hidden type="button" id="storage-note" onclick="saveState()" aria-live="polite"></button>
+        <details class="rounded-2xl bg-slate-900 p-4 space-y-2">
+          <summary>Privasi dan pedoman komunitas</summary>
+        <button type="button" onclick="openPolicy()" class="w-full rounded-xl p-3 bg-slate-900 border border-slate-700 text-sm font-bold text-emerald-300">Kebijakan privasi dan pedoman komunitas</button>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="openPolicy('retensi')" class="rounded-xl bg-slate-800 p-3 text-sm text-emerald-200">Masa simpan data</button>
+          <button type="button" onclick="openPolicy('amanah')" class="rounded-xl bg-slate-800 p-3 text-sm text-emerald-200">Piagam Amanah</button>
+        </div>
         <details id="security-faq" class="rounded-2xl p-4 bg-slate-900 border border-slate-700 text-xs space-y-3 leading-relaxed">
           <summary class="font-bold text-emerald-300 cursor-pointer py-1">Informasi aplikasi · FAQ keamanan data</summary>
           <p class="rounded-xl px-3 py-3 bg-slate-950 text-emerald-300 font-semibold">Developer PingMe : Q'DD (Q'yuz Digital Developer) 2026</p>
@@ -517,11 +530,7 @@
           <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di browser tanpa enkripsi lokal tambahan. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
           <p><b>Apakah ada jaminan mutlak?</b><br>Tidak. Gunakan sandi unik dan amankan email. Jangan bagikan sandi, OTP atau tautan pemulihan. Jika merasa akun diambil alih, gunakan Lupa kata sandi dan hubungi admin. Perpindahan akun memerlukan verifikasi ulang.</p>
         </details>
-        <button type="button" onclick="warningPage()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Pesan resmi Admin PingMe</button>
-        <button type="button" onclick="contactProtection(true)" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Kontak diblokir</button>
-        <button type="button" onclick="deskScreen()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Layanan informasi · FAQ dan keluhan</button>
-        <button type="button" hidden id="desk-access" onclick="deskScreen(true)" class="w-full bg-emerald-400 text-slate-950 text-sm font-bold py-3 rounded-2xl">Pusat Admin Informasi</button>
-        <button type="button" id="admin-access" hidden onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Pusat Admin · Pembayaran</button>
+        </details>
         </div>
       </section>
 
@@ -1719,10 +1728,12 @@
         const r=await P22.beginMove(owner);
         const form=byId('account-form');
         const panel=document.createElement('div');panel.className='space-y-3 text-sm';
-        form.before(panel);form.hidden=true;
-        shopText(panel,'Buka Privasi → Setujui perangkat baru di browser atau HP lama. Masukkan angka ini di sana. Setelah disetujui, kembali ke layar ini untuk melanjutkan otomatis.');
+        form.before(panel);form.hidden=true;byId('account-status').hidden=true;
+        deskTitle(panel,'Langkah 2 dari 3 · Setujui di perangkat lama');
+        shopText(panel,'Buka Privasi → Setujui perangkat baru di HP lama. Jika pindah dari web ke APK di HP yang sama, buka kembali browser tempat Anda biasa membaca chat. Masukkan 8 angka ini di sana.');
         shopText(panel,r.code,'text-3xl font-bold tracking-widest text-emerald-300').id='pair-number';
-        shopText(panel,'Berlaku maksimal 10 menit. Jangan kirim angka ini kepada siapa pun. Biarkan halaman ini terbuka.');
+        shopText(panel,'Berlaku maksimal 10 menit. Jangan bagikan angka ini. Setelah disetujui, kembali ke layar ini. PingMe akan memeriksa persetujuan secara otomatis.');
+        byId('welcome-card').scrollTop=0;
         const feedback=shopText(panel,'','text-amber-200');feedback.id='pair-status';
         let busy=false,stopped=false;
         const until=Date.now()+600000;
@@ -1745,11 +1756,15 @@
         actionButton(panel,'Batalkan',async()=>{
           if(busy)return;
           stopped=true;busy=true;
-          try{await P22.handoff('cancel',{id:r.id});panel.remove();form.hidden=false}
+          try{await P22.handoff('cancel',{id:r.id});panel.remove();form.hidden=false;byId('account-status').hidden=false}
           finally{busy=false}
         }).id='pair-cancel';
         const auto=()=>{
-          if(!panel.isConnected||stopped||Date.now()>=until){
+          if(!stopped&&!busy&&Date.now()>=until&&panel.isConnected){
+            feedback.textContent='Waktu habis. Ketuk Batalkan, lalu mulai lagi untuk mendapatkan 8 angka baru.';
+            finish.disabled=true;byId('pair-number').hidden=true;stopped=true;
+          }
+          if(!panel.isConnected||stopped){
             document.removeEventListener('visibilitychange',resume);clearInterval(timer);return;
           }
           if(!busy&&!document.hidden)finish.click();
@@ -1761,9 +1776,19 @@
     }
     async function approveScreen(){
       const box=settingScreen('Setujui perangkat baru');
-      const r=await P22.handoff('pending');
+      const checking=shopText(box,'Memeriksa permintaan…');
+      let r;
+      try{r=await P22.handoff('pending')}catch{
+        if(checking.isConnected){
+          checking.textContent='Permintaan belum bisa diperiksa. Cek koneksi internet.';
+          actionButton(box,'Coba lagi',approveScreen);
+        }
+        return;
+      }
+      if(!checking.isConnected)return;
+      checking.remove();
       if(!r){
-        shopText(box,'Belum ada permintaan. Masuk di HP baru lalu pilih Pindah dari perangkat aktif.');
+        shopText(box,'Belum ada permintaan. Buka APK atau HP baru, masuk dengan akun yang sama dan pilih Pindah dari perangkat aktif. Setelah 8 angka muncul, kembali ke sini.');
         actionButton(box,'Periksa lagi',approveScreen);return;
       }
       const note=shopText(box,'','text-emerald-200 text-sm');note.id='source-status';
@@ -1772,12 +1797,15 @@
         try{local=await P22.load()}catch{}
         if(!local||!await P22.localMatch(account.uid))note.textContent='Kunci tidak ditemukan di sini. Gunakan perangkat yang masih bisa membaca chat.';
         else{
-          shopText(box,'Hanya untuk perangkat Anda sendiri. Masukkan 8 angka dari layar perangkat baru. Jangan gunakan angka dari pesan atau telepon.');
+          if(!note.isConnected)return;
+          deskTitle(box,'Langkah 2 dari 3 · PIN '+myNumber());
+          shopText(box,'Masukkan 8 angka yang muncul di APK atau HP baru milik Anda. Abaikan kode dari pesan atau telepon.');
           const input=document.createElement('input');
-          input.id='source-code';input.inputMode='numeric';input.autocomplete='off';input.maxLength=8;
+          input.id='source-code';input.setAttribute('aria-label','8 angka dari perangkat baru');input.inputMode='numeric';input.autocomplete='off';input.maxLength=8;
           input.placeholder='8 angka dari perangkat baru';input.className='w-full rounded-xl p-3 bg-slate-950';box.append(input);
           const warning=P22.modern(local.backup)?'Kunci chat akan ikut pindah.':'Kunci lama akan mengesahkan kunci baru. Pesan yang belum diterima dan sebagian riwayat grup lama mungkin tidak terbaca. Cadangan kunci lama tidak berlaku untuk pesan baru.';
           shopText(box,warning,'text-sm text-amber-200');
+          shopText(box,'Secara bawaan, profil, kontak, chat pribadi dan Brankas ikut pindah. Pesan yang belum terkirim tetap di sini.');
           const option=document.createElement('label'),light=document.createElement('input');
           light.type='checkbox';light.id='move-light';option.className='block text-sm p-2';
           option.append(light,' Pindahkan kunci, nama dan kontak tanpa riwayat chat, foto profil atau Brankas');
@@ -1792,7 +1820,7 @@
             }catch(e){note.textContent=e.message?.startsWith('Angka')||e.message?.startsWith('Riwayat')?e.message:'Persetujuan gagal. Periksa jaringan dan masa berlaku.'}
           }).id='source-approve';
         }
-      }else note.textContent='Disetujui. Ketuk Selesaikan perpindahan di perangkat baru. Jangan keluar dulu.';
+      }else note.textContent='Langkah 3 dari 3 · Kembali ke APK atau HP baru. Tunggu hingga obrolan terbuka. Jika perlu, ketuk Selesaikan perpindahan. Jangan keluar dari sini dulu.';
       actionButton(box,'Batalkan permintaan',async()=>{await P22.handoff('cancel',{id:r.id});await approveScreen()}).id='source-cancel';
     }
     function showTransfer(form,owner){
@@ -1801,10 +1829,13 @@
       welcome.querySelector('h1').textContent='Pindah ke perangkat ini';
       welcome.querySelectorAll('p,button').forEach(el=>{if(!byId('welcome-form').contains(el))el.hidden=true;});
       const status=byId('account-status');
-      status.textContent='PIN '+owner.number+' · Perangkat lama tetap aktif sampai perpindahan selesai.';
+      status.textContent='Langkah 1 dari 3 · PIN '+owner.number;
+      byId('apk-direct').hidden=true;
+      byId('welcome-form').querySelector('button[onclick="openPolicy()"]').hidden=true;
+      form.elements.email.hidden=true;
       const box=document.createElement('div');
       box.className='space-y-3 text-sm';
-      box.innerHTML='<p>Di perangkat lama, buka Privasi → Cadangan dan pemulihan manual. Unduh cadangan lengkap (.pingme). Masuk dengan akun yang sama dan pilih berkas di sini. Kode hanya untuk format lama. Berkas .p22 hanya membawa kunci chat.</p>'+
+      box.innerHTML='<p>Di perangkat lama, buka Privasi → Cadangan riwayat. Unduh cadangan lengkap (.pingme). Masuk dengan akun yang sama dan pilih berkas di sini. Kode hanya untuk format lama. Berkas .p22 hanya membawa kunci chat.</p>'+
         '<label class="block">Pilih satu berkas cadangan<input type="file" id="transfer-file" class="block mt-2 w-full text-xs"></label>'+
         '<input type="password" id="transfer-code" aria-label="Kode cadangan" autocomplete="off" spellcheck="false" placeholder="Tempel kode cadangan" class="w-full rounded-xl p-3 bg-slate-950">'+
         '<p id="transfer-note" role="status" class="text-amber-200"></p>';
@@ -1815,7 +1846,9 @@
       const noteEl=box.querySelector('#transfer-note');
       for(const child of [...box.children])if(child!==start&&child!==noteEl)more.append(child);
       box.append(more,noteEl);
-      start.after(Object.assign(document.createElement('p'),{textContent:'Bisa membuka chat di Chrome atau HP lama? Pilih tombol di atas dan setujui 8 angka di perangkat lama. Tidak perlu berkas.'}));
+      const hint=document.createElement('p');
+      hint.textContent='Masih bisa membaca chat di HP lama atau browser? Tekan tombol berikut untuk mendapatkan 8 angka. Tidak perlu mengunggah riwayat.';
+      box.prepend(hint);
       form.prepend(box);
       // UI hint only. The server validates session age and password authentication.
       try{
@@ -1836,13 +1869,25 @@
       const lost=document.createElement('details');
       lost.innerHTML='<summary class="text-sm text-slate-300 py-2">Tidak punya perangkat lama atau cadangan?</summary><p class="text-sm text-amber-200">Masuk tanpa kunci dapat membuat chat lama tidak terbaca. Jika masih bisa membuka chat, pilih Pindah dari perangkat aktif.</p>';
       form.append(lost);lost.append(skip);
-      form.onsubmit=e=>{e.preventDefault();if(more.open)button.click();else start.click()};
+      const passwordWrap=form.elements.password.parentElement;
+      const showOptions=()=>{
+        const local=skip.dataset.local==='yes';
+        start.hidden=hint.hidden=local||more.open||lost.open;
+        if(local)skip.hidden=more.open;
+        passwordWrap.hidden=!!form.dataset.freshUntil||!(local||more.open||lost.open);
+        field.disabled=!more.open;
+      };
+      more.ontoggle=()=>{if(more.open)lost.open=false;showOptions()};
+      lost.ontoggle=()=>{if(lost.open)more.open=false;showOptions()};
+      form.onsubmit=e=>{e.preventDefault();if(more.open)button.click();else if(lost.open||skip.dataset.local==='yes')skip.click();else start.click()};
       const input=byId('transfer-file'),field=byId('transfer-code'),note=byId('transfer-note');
-      linkBackup(input,field,note);
+      linkBackup(input,field,note);showOptions();
       P22.localMatch(owner.uid).then(ok=>{
         if(ok&&skip.isConnected){
           skip.dataset.local='yes';skip.textContent='Gunakan kunci yang sudah ada di perangkat ini';
-          box.prepend(skip);
+          start.hidden=hint.hidden=lost.hidden=true;
+          skip.className=start.className;
+          box.prepend(skip);lost.open=false;showOptions();
           status.textContent='Kunci untuk PIN '+owner.number+' ditemukan di perangkat ini. Pilih Gunakan kunci untuk kembali tanpa berkas.';
         }
       }).catch(()=>{});
@@ -2037,12 +2082,12 @@
         tx.onabort=()=>reject(tx.error||Error('Write failed'));
       });
     }
-    function storageNote(error,bytes){
+    function storageNote(error){
       const el=document.getElementById('storage-note');
       if(!el)return;
-      const size=bytes?' · '+Math.ceil(bytes/1024)+' KB':'';
-      el.textContent=error?'Perubahan belum tersimpan di HP. '+(error.name==='QuotaExceededError'?'Ruang penyimpanan penuh. ':error.name==='SecurityError'?'Akses penyimpanan ditolak. ':'')+'Jangan hapus data situs. Ketuk untuk mencoba lagi.':'Data lokal tersimpan · '+(account?.large?'IndexedDB':'Browser')+size;
-      el.className='text-xs text-left rounded-xl p-3 '+(error?'text-amber-200 bg-amber-950':'text-emerald-300 bg-slate-950');
+      if(!error){el.hidden=true;el.textContent='';return;}
+      el.textContent='Perubahan belum tersimpan di HP. '+(error.name==='QuotaExceededError'?'Ruang penyimpanan penuh. ':error.name==='SecurityError'?'Akses penyimpanan ditolak. ':'')+'Jangan hapus data situs. Ketuk untuk mencoba lagi.';
+      el.className='text-xs text-left rounded-xl p-3 text-amber-200 bg-amber-950';
       el.hidden=false;
     }
     function saveState(){
@@ -2374,15 +2419,10 @@
     }
     async function moveScreen(importing=false){
       if(!account)return;
-      let box=settingScreen(importing?'Pulihkan di perangkat ini':'Pindah HP atau laptop');
+      const box=settingScreen(importing?'Pulihkan riwayat':'Cadangan riwayat');
       shopText(box,'PIN '+myNumber()+' · Gunakan akun yang sama di kedua perangkat.','text-emerald-300 text-sm');
       if(!importing){
-        primary(box,'Setujui perangkat baru',approveScreen).id='pair-source';
-        shopText(box,'Untuk pindah tanpa berkas, masuk di perangkat baru dan pilih Pindah dari perangkat aktif. Untuk cara lain, gunakan cadangan di bawah.');
-        const manualBox=document.createElement('details');
-        manualBox.innerHTML='<summary class="py-3 text-emerald-300">Buat atau pulihkan cadangan manual</summary>';
-        box.append(manualBox);box=manualBox;
-        shopText(box,'1. Buat dan unduh cadangan .pingme di sini. Jangan bagikan berkas.\n2. Masuk di APK atau HP baru dengan email yang sama. Pilih berkas .pingme. Kode hanya diperlukan untuk format lama.\n3. Ketuk Periksa cadangan dan pindah. Konfirmasi untuk mengeluarkan perangkat lama.');
+        shopText(box,'Berkas .pingme bersifat pribadi. Simpan di tempat aman dan jangan bagikan. Pindah langsung dengan 8 angka tidak memerlukan berkas.');
         actionButton(box,'Pulihkan data di perangkat ini',()=>moveScreen(true)).id='import-device';
         shopText(box,'Cadangan berisi profil, kontak, riwayat pribadi, catatan, bot, kanal, nada dan kunci jika aktif. Grup dan lampiran dimuat dari server sesuai izin. Pesan yang menunggu pengiriman tidak ikut.');
       }else shopText(box,'Gunakan cadangan pribadi dari perangkat lama. Riwayat akan digabungkan. Jika hanya punya berkas .p22, gunakan Pemulihan kunci.');
@@ -2402,7 +2442,7 @@
             const manual=actionButton(box,'Cara lain · Cadangan dengan kode lama',()=>{form.hidden=false;manual.hidden=true});
             manual.id='manual-backup';
           }
-          note.textContent=needsCode?'Untuk pindah langsung, pilih Setujui perangkat baru di atas. Kode lama hanya untuk membuat berkas cadangan.':'Simpan satu berkas .pingme. Pemulihan memerlukan akun yang sama dan internet.';
+          note.textContent=needsCode?'Kode lama hanya diperlukan jika ingin membuat cadangan dengan kunci lama.':'Simpan satu berkas .pingme. Pemulihan memerlukan akun yang sama dan internet.';
         }
         button.disabled=false;
       }catch{note.textContent='Periksa koneksi lalu buka kembali menu ini.';return;}
@@ -7710,7 +7750,8 @@
         byId('secure-panel').hidden=false;
         byId('move-panel').hidden=false;
         byId('move-guide').hidden=false;byId('approve-direct').hidden=false;
-        byId('apk-move').hidden=!apkBrowser();
+        byId('backup-options').hidden=false;
+        byId('transfer-origin').textContent='Akun aktif di sini · '+(nativeEntry()?'APK Android':'Web / PWA');
         if(sessionStorage.getItem('move-success')===account.uid){
           sessionStorage.removeItem('move-success');showToast('Cadangan berhasil dipulihkan · PIN '+myNumber());
         }

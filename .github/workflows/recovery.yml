@@ -1,7 +1,7 @@
 name: PingMe recovery tests
 on:
   push:
-    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819','test/links-23820','test/android-23821','test/android-23822','test/version-23823','test/report-23824','test/block-23825','test/warnings-23826','test/privacy-23827','test/auto-23828','test/amanah-23829','test/notify-23830']
+    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819','test/links-23820','test/android-23821','test/android-23822','test/version-23823','test/report-23824','test/block-23825','test/warnings-23826','test/privacy-23827','test/auto-23828','test/amanah-23829','test/notify-23830','test/privacy-23831']
 permissions:
   contents: read
 jobs:
@@ -58,6 +58,7 @@ jobs:
       - run: node tests/message-menu.cjs
       - run: node tests/sharing.cjs
       - run: node tests/android-update.cjs
+      - run: node tests/transfer-ui.cjs
       - run: node tests/photo.cjs
       - run: node tests/interop.cjs
       - run: node tests/activity.cjs
