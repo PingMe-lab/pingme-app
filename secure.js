@@ -84,7 +84,8 @@ async function openBackup(backup,code,pin){
   validate(raw.pin===pin,'Cadangan ini milik akun lain.')
   return raw
 }
-async function restore(backup,code,previous=null){
+async function restore(backup,code,previous=null,initial=false){
+  const owner=account
   const raw=await openBackup(backup,code,state.myPin)
   const value=await importDevice(raw,account.uid,backup),bundle=value.bundle
   const old=await api('key')
@@ -92,8 +93,11 @@ async function restore(backup,code,previous=null){
     validate(await fp(old)===await fp(previous))
     validate(await rpcValue('pingme_renew_key','replace',{bundle,previous})===true)
   }else validate(!old||await fp(old)===await fp(bundle),'Cadangan tidak sesuai dengan kunci terdaftar.')
-  await dbHistory(keyId(),value)
+  validate(account===owner&&(!initial||!old))
+  await dbHistory(keyId(),value,initial)
+  validate(account===owner)
   await api('register',{bundle})
+  validate(account===owner)
   await dbHistory('trusted22:'+account.uid+':'+state.myPin,{hash:await fp(bundle),verified:true})
   active=value
   return fp(bundle)

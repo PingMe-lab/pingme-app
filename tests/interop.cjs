@@ -34,3 +34,25 @@ test('encrypted three-member group without saved contacts, replies, membership a
  await client(members[2])
  await assert.rejects(b.seal(room,{id:'4',text:'x'},true),{code:'KEY_CHANGED'})
 })
+test('automatic enrollment stores one device, registers its public key and rejects replacement',async()=>{
+ const pin=members[0],store=new Map(),uid='fixture',id=crypto.randomUUID()
+ let sealed,key=null
+ const dbHistory=async(k,v,only)=>{
+   if(v===undefined)return store.get(k)
+   if(only&&store.has(k))throw Error('duplicate')
+   store.set(k,v)
+ }
+ const rpcValue=async(method,op,data)=>{
+   if(op==='put'){sealed=data.sealed;return id}
+   if(op==='get')return sealed
+   if(op==='key'||op==='public_key')return key
+   assert.equal(op,'register');assert.equal(key,null);key=data.bundle;return true
+ }
+ const api=new Function('window','state','account','dbHistory','rpcValue','saveState',source+';return window.P22')({},{myPin:pin},{uid},dbHistory,rpcValue,()=>true)
+ const fresh=await api.prepareFile()
+ await api.restore(fresh.backup,null,null,true)
+ assert.equal(await api.localMatch(uid),true)
+ assert.equal((await api.load()).ex.extractable,false)
+ await assert.rejects(api.restore(fresh.backup,null,null,true))
+ assert.equal(await api.localMatch(uid),true)
+})
