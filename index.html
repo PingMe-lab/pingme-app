@@ -209,7 +209,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.29</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.30</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -4302,10 +4302,16 @@
       if(account?.uid!==owner||p.pin!==pin)return;
       if(contact){
         if(!state.contacts.includes(contact)||contact.pin!==pin||contact.contactPin!==original)return;
+        let groupChanged=false;
         for(const group of state.groups){
-          if(group.shared&&group.members?.includes(pin)&&group.numbers)group.numbers[pin]=p.contact_pin;
+          if(group.shared&&group.members?.includes(pin)&&group.numbers&&group.numbers[pin]!==p.contact_pin){
+            group.numbers[pin]=p.contact_pin;groupChanged=true;
+          }
         }
-        if(contact.contactPin===p.contact_pin)return;
+        if(contact.contactPin===p.contact_pin){
+          if(groupChanged)saveState();
+          return;
+        }
         if(contact.name==='PIN '+original)contact.name='PIN '+p.contact_pin;
         contact.contactPin=p.contact_pin;saveState();renderChatList();
         if(currentChat()===contact)byId('room-subtitle').textContent='PIN: '+labelPin(contact);
@@ -5210,14 +5216,34 @@
     let quickReady=false,quickBlocked=false,quickStep='',quickOwner='',quickMessage='';
     const quickNative=()=>nativeEntry()&&!window.PushManager;
     const quickKey=()=> 'pm_notif_checked_v1:'+account.uid+':'+(quickNative()?'apk':'web');
-    function checkedHere(){
-      try{return sessionStorage.getItem(quickKey())==='yes'}catch{return false}
+    const quickMemory=new Map();
+    function rememberQuick(value){
+      const key=quickKey();
+      quickMemory.set(key,value);
+      try{localStorage.setItem(key,value)}catch{}
+      try{sessionStorage.setItem(key,value)}catch{}
+    }
+    function quickChoice(){
+      const key=quickKey();
+      if(quickMemory.has(key))return quickMemory.get(key);
+      let value;
+      try{value=localStorage.getItem(key)}catch{}
+      if(!value)try{value=sessionStorage.getItem(key)}catch{}
+      if(value==='yes')rememberQuick(value);
+      return value;
     }
     function drawQuick(){
       if(!account||quickOwner!==account.uid)return;
       const panel=byId('push-prompt'),main=byId('push-entry'),later=byId('push-later'),note=byId('push-summary');
-      panel.hidden=quickReady&&checkedHere()&&!quickStep;
+      // A registration check is independent of whether the user wants a test.
+      const choice=quickChoice();
+      if(quickReady&&!quickStep&&choice==='help')quickStep='help';
+      panel.hidden=quickReady&&!quickStep&&['offered','later','yes'].includes(choice);
       if(panel.hidden)return;
+      if(quickReady&&!quickStep){
+        quickStep='offer';
+        if(!document.hidden)rememberQuick('offered');
+      }
       const compact=quickStep==='later';
       note.hidden=compact;later.hidden=compact||quickStep==='sending';main.disabled=quickStep==='sending';
       later.textContent='Nanti';
@@ -5239,12 +5265,18 @@
       }
     }
     function dismissPush(){
-      quickStep=quickStep==='confirm'?'help':'later';drawQuick();
+      if(!account||quickOwner!==account.uid||quickStep==='sending')return;
+      if(quickStep==='confirm'){rememberQuick('help');quickStep='help';}
+      else if(quickReady){
+        rememberQuick('later');quickStep='';
+        showToast('Tes tersedia di Privasi → Pengaturan → Suara dan notifikasi.');
+      }else quickStep='later';
+      drawQuick();
     }
     async function quickPush(){
       if(!account||quickOwner!==account.uid||quickStep==='sending')return;
       if(quickStep==='confirm'){
-        try{sessionStorage.setItem(quickKey(),'yes')}catch{}
+        rememberQuick('yes');
         quickStep='';byId('push-prompt').hidden=true;
         showToast('Notifikasi tes diterima.');return;
       }
@@ -5282,7 +5314,7 @@
         if(quickOwner!==account.uid||ready!==quickReady||blocked!==quickBlocked)quickStep='';
         quickOwner=account.uid;quickReady=ready;quickBlocked=blocked;
         if(!ready){
-          try{sessionStorage.removeItem(quickKey())}catch{}
+          if(blocked)rememberQuick('disabled');
           if(!quickStep&&msg.startsWith('Notifikasi ·')){quickMessage=msg;quickStep='retry'}
         }
         drawQuick();
