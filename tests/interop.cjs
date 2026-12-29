@@ -56,3 +56,59 @@ test('automatic enrollment stores one device, registers its public key and rejec
  await assert.rejects(api.restore(fresh.backup,null,null,true))
  assert.equal(await api.localMatch(uid),true)
 })
+test('resume approved handoff after restart and install only with a matching receipt',async()=>{
+ const uid='fixture',pin=members[0],owner={uid,pin},old=new Map(),dest=new Map(),secrets=new Map()
+ let registered,request,receipt=false,installed,offline=false
+ function device(store){
+   const state={myPin:pin,contacts:[],groups:[]},win={state}
+   const dbHistory=async(k,v)=>v===undefined?structuredClone(store.get(k)):store.set(k,structuredClone(v))
+   const rpcValue=async(method,op,data)=>{
+     if(offline)throw Error('offline')
+     if(method==='pingme_portable'){
+       if(op==='put'){const id=crypto.randomUUID();secrets.set(id,data.sealed);return id}
+       if(op==='get')return secrets.get(data.id)
+     }
+     if(method==='pingme_secure'){
+       if(op==='key')return registered||null
+       if(op==='register'){registered=data.bundle;return true}
+     }
+     assert.equal(method,'pingme_handoff')
+     if(op==='start'){request={id:data.id,candidate:data.candidate,prev:registered};return registered}
+     if(op==='receipt')return receipt&&request.id===data.id
+     if(op==='collect')return request?.id===data.id?structuredClone(request):null
+     if(op==='approve'){Object.assign(request,data);return true}
+     if(op==='finish'){assert.equal(request.proof,data.proof);receipt=true;return true}
+     throw Error('unexpected '+op)
+   }
+   const storage={removeItem(){},setItem(){}}
+   return new Function('window','state','account','dbHistory','rpcValue','saveState','combineData','verifiedPin','localStorage','sessionStorage',source+';return window.P22')(
+     win,state,owner,dbHistory,rpcValue,()=>{installed=win.state;return true},d=>d,/^PM-/,storage,storage)
+ }
+ const a=device(old)
+ const fresh=await a.prepareFile()
+ await a.restore(fresh.backup,null,null,true)
+ const first=await device(dest).beginMove(owner)
+ const slot='pairing:'+uid
+ assert.equal(dest.get(slot).code,undefined)
+ assert.equal(dest.get(slot).key.ex.extractable,false)
+ assert.equal(await device(dest).collectMove(owner,first),false)
+ const data={contacts:[{name:'Test',messages:[]}],myName:'Simulasi',groups:[],vault:[]}
+ await assert.rejects(a.approveMove(request,'invalid',data))
+ await a.approveMove(request,first.code,data)
+ offline=true;await assert.rejects(device(dest).resumeMove(owner),/offline/)
+ assert.equal(dest.get(slot).id,first.id)
+ offline=false
+ const b=device(dest),pending=await b.resumeMove(owner)
+ assert.equal(pending.code,first.code);assert.equal(pending.until,first.until)
+ assert.equal(await b.collectMove(owner,pending),true)
+ await b.installMove();assert.equal(installed,undefined)
+ await b.handoff('finish',{id:pending.id,proof:pending.proof})
+ await device(dest).installMove()
+ assert.deepEqual(installed,data)
+ assert.deepEqual(dest.get('device22:'+uid).bundle,registered)
+ assert.equal(dest.get(slot),null)
+ await b.beginMove(owner)
+ dest.get(slot).until=Date.now()-1
+ assert.equal(await device(dest).resumeMove(owner),null)
+ assert.equal(dest.get(slot),null)
+})

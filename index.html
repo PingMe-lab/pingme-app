@@ -38,7 +38,7 @@
   <script defer src="/supabase.js"></script>
   <script defer src="/qrcode.js"></script>
   <script defer src="/jsQR.js"></script>
-  <script defer src="/secure.js?v=23828"></script>
+  <script defer src="/secure.js?v=23832"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
@@ -221,7 +221,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.31</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.32</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -1719,13 +1719,14 @@
         if (event === 'SIGNED_OUT' || (session && session.user.id !== user.id)) location.reload();
       });
     }
-    async function requestMove(box,owner){
+    async function requestMove(box,owner,resumed=null){
       const note=byId('transfer-note');
       try{
         if(otherOwner(owner.uid)||await P22.localMatch(owner.uid)){
           note.textContent='Kunci sudah tersedia. Gunakan kunci yang sudah ada di perangkat ini.';return;
         }
-        const r=await P22.beginMove(owner);
+        const r=resumed||await P22.beginMove(owner);
+        if(!box.isConnected||byId('pair-number'))return;
         const form=byId('account-form');
         const panel=document.createElement('div');panel.className='space-y-3 text-sm';
         form.before(panel);form.hidden=true;byId('account-status').hidden=true;
@@ -1736,42 +1737,84 @@
         byId('welcome-card').scrollTop=0;
         const feedback=shopText(panel,'','text-amber-200');feedback.id='pair-status';
         let busy=false,stopped=false;
-        const until=Date.now()+600000;
+        const until=r.until;
+        const wasCompleted=async()=>{
+          if(localStorage.getItem('pending-move:'+owner.uid)!==r.id)return false;
+          try{return await P22.handoff('receipt',{id:r.id})===true}
+          catch(error){
+            // A destination session that has not yet taken over cannot read receipts.
+            if(error.message==='Invalid request')return false;
+            throw error;
+          }
+        };
+        const expired=()=>{
+          stopped=true;finish.disabled=true;byId('pair-number').hidden=true;
+          feedback.textContent='Permintaan sudah berakhir. Kembali untuk meminta 8 angka baru.';
+          cancel.textContent='Kembali';
+          cleanup();
+        };
+        let ended=false,committed=false;
+        const completed=async()=>{
+          stopped=committed=true;
+          cleanup();
+          feedback.textContent='Langkah 3 dari 3 · Perpindahan disetujui. Membuka obrolan…';
+          await client().auth.signOut({scope:'others'}).catch(()=>{});
+          location.reload();
+        };
         const finish=primary(panel,'Selesaikan perpindahan',async()=>{
-          if(busy)return;busy=true;
+          if(busy||ended||committed)return;
+          busy=true;
           try{
-            if(!feedback.textContent)feedback.textContent='Memeriksa persetujuan…';
+            if(await wasCompleted())return await completed();
+            if(Date.now()>=until){ended=true;expired();return;}
+            feedback.textContent='Memeriksa persetujuan…';
             if(!await P22.collectMove(owner,r)){
               feedback.textContent='Menunggu persetujuan dari perangkat lama…';return;
             }
-            stopped=true;feedback.textContent='Menyimpan data…';
+            feedback.textContent='Langkah 3 dari 3 · Menyimpan data di perangkat ini…';
             localStorage.setItem('pending-move:'+owner.uid,r.id);
             if(!await P22.handoff('finish',{id:r.id,proof:r.proof}))throw Error();
-            await client().auth.signOut({scope:'others'}).catch(()=>{});
-            location.reload();
+            await completed();
           }catch(e){
-            stopped=true;feedback.textContent='Belum selesai. Periksa koneksi dan ruang penyimpanan. Jika waktu habis, buka ulang PingMe.';
+            if(e.code==='MOVE_EXPIRED'||e.message==='Request changed'||e.message==='Sign in again'){
+              ended=true;expired();return;
+            }
+            if(e.name==='QuotaExceededError'){
+              feedback.textContent='Ruang penyimpanan penuh. Kosongkan ruang tanpa menghapus data PingMe, lalu ketuk Selesaikan perpindahan.';
+            }else{
+              feedback.textContent='Belum tersambung. PingMe akan mencoba lagi. Biarkan layar ini terbuka.';
+            }
           }finally{busy=false}
         });finish.id='pair-finish';
-        actionButton(panel,'Batalkan',async()=>{
-          if(busy)return;
-          stopped=true;busy=true;
-          try{await P22.handoff('cancel',{id:r.id});panel.remove();form.hidden=false;byId('account-status').hidden=false}
+        const cancel=actionButton(panel,'Batalkan',async()=>{
+          if(busy||committed)return;
+          busy=true;
+          try{
+            if(await wasCompleted())return await completed();
+            if(!ended)await P22.handoff('cancel',{id:r.id});
+            stopped=true;cleanup();
+            if((await dbHistory('pairing:'+owner.uid))?.id===r.id)await dbHistory('pairing:'+owner.uid,null);
+            if(localStorage.getItem('pending-move:'+owner.uid)===r.id){
+              localStorage.removeItem('pending-move:'+owner.uid);
+              if((await dbHistory('incoming:'+owner.uid))?.id===r.id)await dbHistory('incoming:'+owner.uid,null);
+            }
+            panel.remove();form.hidden=false;byId('account-status').hidden=false;
+          }catch{feedback.textContent='Pembatalan belum terkonfirmasi. Periksa koneksi dan coba lagi.'}
           finally{busy=false}
-        }).id='pair-cancel';
+        });cancel.id='pair-cancel';
         const auto=()=>{
-          if(!stopped&&!busy&&Date.now()>=until&&panel.isConnected){
-            feedback.textContent='Waktu habis. Ketuk Batalkan, lalu mulai lagi untuk mendapatkan 8 angka baru.';
-            finish.disabled=true;byId('pair-number').hidden=true;stopped=true;
-          }
-          if(!panel.isConnected||stopped){
-            document.removeEventListener('visibilitychange',resume);clearInterval(timer);return;
-          }
-          if(!busy&&!document.hidden)finish.click();
+          if(!panel.isConnected||stopped){cleanup();return;}
+          if(!busy&&!document.hidden&&navigator.onLine!==false)finish.click();
         };
-        const resume=()=>{if(!document.hidden)auto()};
         const timer=setInterval(auto,5000);
-        document.addEventListener('visibilitychange',resume);
+        function cleanup(){
+          clearInterval(timer);
+          document.removeEventListener('visibilitychange',auto);
+          window.removeEventListener('online',auto);
+        }
+        document.addEventListener('visibilitychange',auto);
+        window.addEventListener('online',auto);
+        if(resumed)auto();
       }catch{note.textContent='Tidak bisa memulai. Masuk ulang dengan sandi di perangkat baru. Jika ada permintaan sebelumnya, batalkan di perangkat lama atau tunggu 10 menit.'}
     }
     async function approveScreen(){
@@ -1882,7 +1925,14 @@
       form.onsubmit=e=>{e.preventDefault();if(more.open)button.click();else if(lost.open||skip.dataset.local==='yes')skip.click();else start.click()};
       const input=byId('transfer-file'),field=byId('transfer-code'),note=byId('transfer-note');
       linkBackup(input,field,note);showOptions();
-      P22.localMatch(owner.uid).then(ok=>{
+      start.disabled=true;
+      P22.localMatch(owner.uid).then(async ok=>{
+        if(!skip.isConnected)return;
+        if(!ok){
+          const pending=await P22.resumeMove(owner);
+          if(pending&&start.isConnected&&!more.open&&!lost.open)await requestMove(box,owner,pending);
+          return;
+        }
         if(ok&&skip.isConnected){
           skip.dataset.local='yes';skip.textContent='Gunakan kunci yang sudah ada di perangkat ini';
           start.hidden=hint.hidden=lost.hidden=true;
@@ -1890,7 +1940,15 @@
           box.prepend(skip);lost.open=false;showOptions();
           status.textContent='Kunci untuk PIN '+owner.number+' ditemukan di perangkat ini. Pilih Gunakan kunci untuk kembali tanpa berkas.';
         }
-      }).catch(()=>{});
+      }).catch(error=>{
+        if(error.message==='Sign in again'){
+          note.textContent='Sesi pindah berakhir. Keluar lalu masuk kembali di perangkat baru dengan sandi akun.';
+          start.hidden=true;return;
+        }
+        note.textContent='Belum dapat memeriksa perpindahan sebelumnya. Coba periksa lagi saat terhubung.';
+        start.textContent='Periksa lagi';
+        start.onclick=()=>location.reload();
+      }).finally(()=>{start.disabled=false});
     }
     function linkBackup(input,field,note){
       field.hidden=true;field.required=false;field.autocomplete='off';

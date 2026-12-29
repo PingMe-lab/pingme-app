@@ -222,7 +222,7 @@ async function reveal(blob,path,info){
   const type=/^(image\/(png|jpeg|webp|gif|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|application\/pdf)$/i.test(info.type)?info.type:'application/octet-stream'
   return new Blob([clear],{type})
 }
-window.P22={refreshTrusted,beginMove,approveMove,collectMove,installMove,handoff,restoreFile,modern,prepareFile,localMatch,inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
+window.P22={refreshTrusted,beginMove,resumeMove,approveMove,collectMove,installMove,handoff,restoreFile,modern,prepareFile,localMatch,inspectTransfer,renewable,archive,unarchive,prepare,restore,status,seal,read,protect,reveal,verify,check,load,fp,api}
 
 // Portable history is separate from the login session. Use the original recovery
 // code when a protected key exists. Never write the code into the file.
@@ -295,8 +295,36 @@ async function beginMove(owner){
   const backup=['PM23',id,enc(secret),d.backup].join('|')
   const key=await importDevice(await openBackup(d.backup,d.code,pin),uid,backup)
   const candidate=key.bundle
+  const until=Date.now()+600000
   const prev=await handoff('start',{id,candidate,sealed})
-  return {id,key,candidate,prev,code:await matchCode(pin,{id,candidate})}
+  const request={id,key,candidate,prev,until}
+  try{await dbHistory('pairing:'+uid,request)}
+  catch(error){
+    await handoff('cancel',{id}).catch(()=>{})
+    throw error
+  }
+  return {...request,code:await matchCode(pin,request)}
+}
+async function resumeMove({uid,pin}){
+  const slot='pairing:'+uid
+  const request=await dbHistory(slot)
+  if(!request)return null
+  const {id,key,candidate,until}=request
+  if(key?.uid!==uid||!Number.isFinite(until)||Date.now()>=until){
+    await dbHistory(slot,null)
+    return null
+  }
+  // Only the original target session can collect this specific active request.
+  const reply=await handoff('collect',{id}).catch(error=>{
+    if(error.message==='Request changed')return null
+    throw error
+  })
+  if(!reply){
+    await dbHistory(slot,null)
+    return null
+  }
+  validate(await fp(key.bundle)===await fp(candidate))
+  return {...request,code:await matchCode(pin,request)}
 }
 async function approveMove(r,code,data){
   const device=await load(),pin=state.myPin
@@ -319,7 +347,7 @@ async function approveMove(r,code,data){
 async function collectMove(owner,r){
   const {uid,pin}=owner
   const reply=await handoff('collect',{id:r.id})
-  validate(reply,'Permintaan berakhir. Mulai lagi.')
+  if(!reply)throw Object.assign(Error('Permintaan berakhir.'),{code:'MOVE_EXPIRED'})
   if(!reply.proof)return false
   const {proof,parcel,rotate}=reply
   await verifyMove(pin,{...r,proof},rotate,parcel)
@@ -346,6 +374,7 @@ async function installMove(){
   window.state=combineData(data)
   delete state.needsBackup
   validate(await saveState(),'Penyimpanan penuh')
+  await dbHistory('pairing:'+uid,null)
   await dbHistory(slot,null)
   localStorage.removeItem('pending-move:'+uid)
   sessionStorage.setItem('move-success',uid)
