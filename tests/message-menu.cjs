@@ -194,12 +194,20 @@ async function run(){
   for(const link of await policy.locator('button[onclick="openPolicy()"]').all()){
     await link.click()
     assert.equal(await policy.locator('article').count(),1)
-    assert.equal(await policy.locator('article details').count(),6)
+    assert.equal(await policy.locator('article details').count(),7)
     await policy.getByText('Pelaporan, blokir dan keberatan',{exact:true}).click()
     assert.match(await policy.innerText('article'),/Ajukan keberatan/)
     assert.ok(await policy.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     await policy.getByText('Tutup',{exact:true}).click()
   }
+  await policy.evaluate(()=>openPolicy('retensi'))
+  assert.ok(await policy.locator('#retensi[open]').isVisible())
+  assert.match(await policy.innerText('article'),/100 catatan/)
+  assert.equal(await policy.locator('#amanah').count(),0)
+  await policy.evaluate(()=>openPolicy('amanah'))
+  assert.equal(await policy.locator('#amanah li').count(),10)
+  assert.equal(await policy.locator('#retensi').count(),0)
+  assert.ok(await policy.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.deepEqual(errors,[])
   console.log('Direct and group menu checks passed')
  }finally{await browser.close()}
