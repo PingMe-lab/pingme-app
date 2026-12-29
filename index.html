@@ -173,12 +173,12 @@
         <section hidden id="apk-welcome" class="rounded-2xl border border-emerald-700 bg-emerald-950 p-4 space-y-3 text-sm">
           <h2 class="font-bold text-lg text-emerald-200" id="install-title">Gunakan aplikasi Android</h2>
           <p id="install-note">Sudah punya APK? Buka PingMe di HP dan pilih Masuk. Jika belum, unduh lalu buka berkas APK dan pilih Instal.</p>
-          <a class="block rounded-xl p-3 bg-emerald-400 font-bold text-center text-slate-950" download href="/PingMe-23.0.15.apk">Unduh APK Android · 5,5 MB</a>
+          <a class="block rounded-xl p-3 bg-emerald-400 font-bold text-center text-slate-950" download href="/PingMe-23.0.16.apk">Unduh APK Android · 5,5 MB</a>
           <button class="text-emerald-200 underline py-2" type="button" onclick="webEntry()">Lanjut di web tanpa instalasi</button>
           <button id="apk-back-register" type="button" class="block text-sm py-2" onclick="webEntry();entryMode(true)">Kembali ke pendaftaran</button>
         </section>
         <div id="welcome-form"></div>
-        <a hidden id="apk-direct" class="text-center text-sm font-bold text-emerald-300 py-2" download href="/PingMe-23.0.15.apk">Unduh APK Android lebih dulu</a>
+        <a hidden id="apk-direct" class="text-center text-sm font-bold text-emerald-300 py-2" download href="/PingMe-23.0.16.apk">Unduh APK Android lebih dulu</a>
         <button type="button" class="text-emerald-300 text-xs py-2" onclick="closeWelcome()">Lihat aplikasi tanpa masuk</button>
       </div>
     </section>
@@ -221,7 +221,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.34</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.35</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -447,7 +447,7 @@
           <p class="text-xs text-slate-300">Setelah menyetujui, kembali ke HP baru atau APK. Akun di sini akan keluar saat perpindahan selesai.</p>
           <div id="privacy-apk-download" hidden class="border-t border-slate-700 pt-3 space-y-2">
             <p class="text-sm text-slate-300">Pindah dari web ke APK di HP yang sama? Biarkan web ini terbuka untuk menyetujui perpindahan.</p>
-            <a class="block rounded-xl bg-slate-800 p-3 text-center text-emerald-200 text-sm font-bold" download href="/PingMe-23.0.15.apk">Unduh APK Android</a>
+            <a class="block rounded-xl bg-slate-800 p-3 text-center text-emerald-200 text-sm font-bold" download href="/PingMe-23.0.16.apk">Unduh APK Android</a>
           </div>
         </div>
         <div id="backup-options" hidden class="rounded-2xl bg-slate-900 border border-slate-800 px-4">
@@ -593,7 +593,7 @@
             <span class="text-sm">📁</span><span>File</span>
           </button>
           <input hidden id="pick-file" type="file" accept="" onchange="sendMediaFile(event,'file')" />
-          <button id="choose-location" type="button" onclick="openJaga()" class="p-2 rounded-xl bg-slate-800"><span class="block text-sm">📍</span>Lokasi</button>
+          <button id="choose-location" type="button" onclick="openJaga()" class="p-2 rounded-xl bg-slate-800"><span class="block text-sm">📍</span>Lokasi saya</button>
           <button type="button" onclick="toggleStickerDrawer()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer flex flex-col items-center">
             <span class="text-sm">😊</span><span>Stiker</span>
           </button>
@@ -655,7 +655,7 @@
       <p class="text-sm">✓ Data pendaftaran · ✓ Email terverifikasi · ✓ PIN diterbitkan</p>
       <p class="text-sm">PIN PingMe Anda</p>
       <p id="signup-success-pin" class="text-3xl font-bold tracking-widest"></p>
-      <div id="signup-apk-next" hidden class="space-y-2"><a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.15.apk">Unduh APK PingMe Android</a><p class="text-sm">Pasang APK dan masuk dengan email dan sandi yang sama. Jika PIN sudah aktif di web, setujui perpindahan melalui Privasi. Jangan daftar ulang atau hapus data web.</p></div>
+      <div id="signup-apk-next" hidden class="space-y-2"><a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.16.apk">Unduh APK PingMe Android</a><p class="text-sm">Pasang APK dan masuk dengan email dan sandi yang sama. Jika PIN sudah aktif di web, setujui perpindahan melalui Privasi. Jangan daftar ulang atau hapus data web.</p></div>
       <button type="button" id="signup-success-enter" class="w-full rounded-xl bg-emerald-600 text-white p-3 font-bold" onclick="closeModal('signup-success')">Masuk ke PingMe</button>
     </div>
   </div>
@@ -5109,17 +5109,32 @@
       const btn=byId('jaga-send');
       btn.disabled=!text;btn.style.opacity=text?'1':'.5';
     }
+    function updateJaga(){
+      clearJaga();
+      if(window.pmAndroidUpdate)updateCommand('manual');
+      else{
+        closeChatRoom();
+        switchTab('chats');
+        byId('apk-notice').hidden=false;
+        byId('apk-notice').scrollIntoView();
+      }
+    }
     function openJaga(){
       byId('attach-drawer').classList.add('hidden');
       const route=destination();
       if(!account||state.activeIsGroup||!sameDestination(route)||route.item.shared)return;
       jagaDraft={route,request:0};
       byId('jaga-to').textContent='Untuk '+route.name+' · PIN '+(route.number||route.id);
-      const manual=nativeEntry()||!navigator.geolocation;
+      const outdated=nativeEntry()&&!(Number(installedApk?.[2])>=23017);
+      const manual=outdated||!navigator.geolocation;
+      byId('jaga-update').hidden=!outdated;
+      byId('jaga-other').open=false;
+      byId('jaga-find').disabled=false;
       byId('jaga-find').hidden=manual;
       byId('jaga-input').disabled=false;
-      jagaPreview(manual?'Buka Google Maps, tekan lama titik tujuan, lalu salin koordinat atau tautan Bagikan dan tempel di sini.':'Izin lokasi hanya diminta saat Anda memilih lokasi perangkat.');
+      jagaPreview(outdated?'Perbarui komponen Android agar PingMe dapat membaca lokasi HP secara otomatis.':'Lokasi perangkat tidak tersedia di peramban ini.');
       byId('jaga').showModal();
+      if(!manual)findJaga();
     }
     function jagaPoint(lat,lon){
       if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return '';
@@ -5127,7 +5142,7 @@
     }
     function manualJaga(){
       const d=jagaDraft;if(!d||d.busy)return;
-      d.request++;
+      d.request++;d.at=null;byId('jaga-find').disabled=false;
       const value=byId('jaga-input').value.trim();
       const pair=value.replace(/^https:\/\/(?:www\.)?google\.com\/maps\/?\?(?:api=1&)?(?:query|q)=/,'').replace(/%2C/i,',').match(/^([+-]?\d{1,3}(?:\.\d+)?)\s*,\s*([+-]?\d{1,3}(?:\.\d+)?)$/);
       const point=pair&&jagaPoint(Number(pair[1]),Number(pair[2]));
@@ -5142,10 +5157,17 @@
       const d=jagaDraft;
       if(!d||d.busy||!sameDestination(d.route)||state.activeIsGroup||document.hidden)return;
       const request=++d.request;
+      d.at=null;
+      byId('jaga-find').disabled=true;
+      byId('jaga-other').open=false;
       byId('jaga-input').value='';
-      jagaPreview('Mencari lokasi satu kali…');
+      jagaPreview('Mencari posisi HP… Jika diminta, pilih Lokasi presisi dan izinkan saat aplikasi digunakan.');
       const valid=()=>jagaDraft===d&&request===d.request&&sameDestination(d.route)&&!state.activeIsGroup;
-      const fail=e=>{if(valid())jagaPreview(e?.code===1?'Izin lokasi ditolak. Anda tetap bisa menempel titik sendiri.':'Lokasi belum tersedia. Coba lagi atau tempel titik sendiri.')};
+      const fail=e=>{
+        if(!valid())return;
+        byId('jaga-find').disabled=false;
+        jagaPreview(e?.code===1?'Izin lokasi belum aktif. Izinkan lokasi untuk PingMe di pengaturan perangkat atau situs, lalu cari ulang.':'Aktifkan lokasi di HP dan coba lagi di tempat terbuka.');
+      };
       try{
         navigator.geolocation.getCurrentPosition(pos=>{
           if(!valid())return;
@@ -5153,13 +5175,19 @@
           const point=jagaPoint(latitude,longitude);
           if(!point||!Number.isFinite(accuracy)||accuracy<0||!Number.isFinite(pos.timestamp)||Math.abs(Date.now()-pos.timestamp)>60000)return fail();
           const info='Posisi HP pada '+new Date(pos.timestamp).toLocaleString('id-ID',{timeZoneName:'short'})+' · ±'+Math.ceil(accuracy)+' m';
-          jagaPreview(info+'\n'+point,'📍 '+info+'\nhttps://www.google.com/maps?q='+point);
-        },fail,{maximumAge:0,timeout:15000,enableHighAccuracy:false});
+          byId('jaga-find').disabled=false;
+          d.at=pos.timestamp;
+          jagaPreview(info+(accuracy>100?'\nLokasi masih perkiraan. Aktifkan lokasi presisi dan cari ulang untuk hasil lebih akurat.':''),'📍 '+info+'\nhttps://www.google.com/maps?q='+point);
+        },fail,{maximumAge:0,timeout:25000,enableHighAccuracy:true});
       }catch{fail()}
     }
     async function sendJaga(){
       const d=jagaDraft;
       if(!d||!d.text||d.busy||document.hidden)return;
+      if(d.at&&Math.abs(Date.now()-d.at)>60000){
+        jagaPreview('Posisi sudah lebih dari satu menit. Ketuk Cari ulang lokasi.');
+        return;
+      }
       const {route,text}=d;
       const valid=()=>jagaDraft===d&&account&&!state.activeIsGroup&&!route.item.shared&&sameDestination(route);
       if(!valid()){clearJaga();return showToast('Tujuan berubah. Pilih ulang kontak.');}
@@ -5172,7 +5200,7 @@
         await verifiedDestination(route);
         if(!valid())throw Error();
         const wire=await dmWire(item,msg,text);
-        if(!valid()||document.hidden||typeof wire!=='string'||!wire.startsWith('P22.'))throw Error();
+        if(!valid()||document.hidden||(d.at&&Math.abs(Date.now()-d.at)>60000)||typeof wire!=='string'||!wire.startsWith('P22.'))throw Error();
         clearJaga();
         msg.sentAt=Date.now();
         msg.time=new Date(msg.sentAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
@@ -8048,13 +8076,17 @@
     <dialog id="jaga" aria-labelledby="jaga-title" oncancel="clearJaga()" style="margin:auto;width:min(92vw,400px);max-height:88dvh;overflow:auto;border:1px solid #334155;color:#f8fafc;background:#101b30;border-radius:22px;padding:20px">
       <div class="space-y-3 text-sm">
         <b class="text-emerald-300">🛡️ PingMe Jaga</b>
-        <h2 id="jaga-title" class="text-xl font-bold">Bagikan satu lokasi</h2>
+        <h2 id="jaga-title" class="text-xl font-bold">Kirim lokasi saya</h2>
         <p id="jaga-to" class="break-words font-bold"></p>
-        <p class="text-slate-300">Lokasi dikirim sekali dan tersimpan di chat. Penerima bisa menyalin atau meneruskannya. Tidak ada pelacakan.</p>
-        <button id="jaga-find" type="button" onclick="findJaga()" class="w-full p-3 rounded-xl bg-slate-800 text-emerald-300 font-bold">📍 Gunakan lokasi perangkat</button>
+        <p class="text-slate-300">Hanya dikirim setelah Anda menekan Kirim. Penerima bisa menyimpan dan meneruskannya.</p>
+        <button id="jaga-find" type="button" onclick="findJaga()" class="w-full p-3 rounded-xl bg-slate-800 text-emerald-300 font-bold">Cari ulang lokasi</button>
+        <button id="jaga-update" hidden type="button" onclick="updateJaga()" class="w-full p-3 rounded-xl bg-emerald-400 text-slate-950 font-bold">Perbarui Android PingMe</button>
+        <p id="jaga-note" role="status" class="text-emerald-200 whitespace-pre-wrap break-words"></p>
+        <details id="jaga-other" class="text-slate-300">
+        <summary class="py-2">Pilih titik lain (opsional)</summary>
         <label for="jaga-input" class="block">Tempel koordinat atau tautan Google Maps</label>
         <input id="jaga-input" autocomplete="off" spellcheck="false" maxlength="512" oninput="manualJaga()" placeholder="-6.9175, 107.6191" class="w-full rounded-xl p-3 bg-slate-950 text-base">
-        <p id="jaga-note" role="status" class="text-slate-300 whitespace-pre-wrap break-words"></p>
+        </details>
         <div class="flex gap-2">
           <button type="button" onclick="clearJaga()" class="p-3 rounded-xl bg-slate-800">Batal</button>
           <button id="jaga-send" disabled type="button" onclick="sendJaga()" class="flex-1 p-3 rounded-xl bg-emerald-400 text-slate-950 font-bold" style="opacity:.5">🔒 Kirim lokasi</button>
