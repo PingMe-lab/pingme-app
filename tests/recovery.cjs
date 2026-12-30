@@ -535,3 +535,49 @@ test('Android background sharing only works with opt-in and ignores late or unre
  ctx.window.pmLiveEvent(update);await settle()
  assert.equal(events.length,2)
 })
+
+test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:'PingMe v23.8.38',getAttribute:()=>'/PingMe-23.0.17.apk'})})
+ const ask=ctx.guideAnswer
+ for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
+ assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
+ assert.match(ask('Kalau layar tidur?', 'keluarga').text,/Tetap berbagi/)
+ assert.match(ask('Apakah itu PingMe?').text,/PIN/)
+ assert.match(ask('untuk apa fungsinya?').text,/PIN/)
+ assert.match(ask('Bagaimana memulai mendaftar?').text,/email/)
+ assert.match(ask('Siapa pembuat dan pengembang PingMe?').text,/ChatGPT/)
+ assert.ok(ask('Minta ling aplikasi PingMe').links)
+ assert.match(ctx.guideApk(),/^https:\/\/pingme-app.vercel.app\/PingMe-.*apk$/)
+ ctx.window.pmGuideNotes='Catatan uji'
+ assert.match(ask('pitur terbaru').text,/Catatan uji/)
+})
+test('viewer survives sleep and wake, expires without requesting GPS',()=>{
+ const {ctx,item,channel,timers,callbacks}=sessionFixture()
+ ctx.clearJaga()
+ item.messages.push({mine:false,encrypted:true,jaga:cid,until:Date.now()+900000})
+ ctx.viewLive(0);channel.ready('SUBSCRIBED')
+ ctx.pollCloudIncoming=noop
+ vm.runInNewContext('peta={session:liveJaga,map:{resize(){}}}',ctx)
+ ctx.document.hidden=true;ctx.jagaVisibility();timers[0]()
+ assert.ok(!channel.closed)
+ ctx.document.hidden=false;ctx.jagaVisibility()
+ assert.ok(!channel.closed);assert.equal(callbacks.length,1)
+ vm.runInNewContext('peta=null;liveJaga.until=0',ctx);ctx.jagaVisibility()
+ assert.ok(channel.closed)
+})
+test('SOS needs current consent and encryption, no GPS by default',async()=>{
+ const a=familyFixture()
+ await a.send('invite')
+ assert.equal(a.ctx.sosTargets().length,0)
+ a.receive('accept',a.get().token)
+ const t=a.ctx.sosTargets()[0]
+ assert.match(await a.ctx.sosDeliver(t,null),/Diterima server/)
+ assert.ok(a.payloads.at(-1).sos);assert.doesNotMatch(a.payloads.at(-1).text,/maps/)
+ const n=a.sent.length
+ a.ctx.blockOp=async()=>true
+ assert.match(await a.ctx.sosDeliver(t,null),/Tidak dikirim/)
+ a.ctx.blockOp=async()=>false
+ a.ctx.P22.seal=async()=>null
+ await a.ctx.sosDeliver(t,null).catch(noop)
+ a.store.clear();assert.ok(!a.ctx.sosAllowed(t));assert.equal(a.sent.length,n)
+})
