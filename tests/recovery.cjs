@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.39',getAttribute:()=>'/PingMe-23.0.17.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.40',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -582,4 +582,26 @@ test('SOS needs current consent and encryption, no GPS by default',async()=>{
  a.ctx.P22.seal=async()=>null
  await a.ctx.sosDeliver(t,null).catch(noop)
  a.store.clear();assert.ok(!a.ctx.sosAllowed(t));assert.equal(a.sent.length,n)
+})
+
+test('private and group calls expose native output only when supported and release it on hangup',()=>{
+ for(const room of [null,'group'])for(const mode of ['voice','video']){
+  const control={hidden:true},events=[],ctx=setup(extract('function callAudio(', 'function signal(c,'),{
+   call:{room,mode},$call:id=>{assert.equal(id,room?'conference-output':'call-output');return control},
+   setInterval:()=>55,clearInterval:n=>assert.equal(n,55),showToast:noop
+  })
+  ctx.openCallAudio(ctx.call)
+  assert.equal(control.hidden,true)
+  ctx.window.pmCallAudio=m=>events.push(m)
+  ctx.openCallAudio(ctx.call)
+  assert.equal(control.hidden,false)
+  ctx.window.pmCallRoute('headset');assert.equal(control.value,'headset')
+  for(const output of ['ear','speaker','system']){
+    control.value=output;control.onchange();assert.equal(control.value,'check')
+    ctx.window.pmCallRoute(output);assert.equal(control.value,output)
+  }
+  ctx.closeCallAudio(ctx.call)
+  assert.equal(control.hidden,true)
+  assert.deepEqual(events,[mode,'ear','speaker','system','stop'])
+ }
 })

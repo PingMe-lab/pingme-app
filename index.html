@@ -175,13 +175,13 @@
         <section hidden id="apk-welcome" class="rounded-2xl border border-emerald-700 bg-emerald-950 p-4 space-y-3 text-sm">
           <h2 class="font-bold text-lg text-emerald-200" id="install-title">Gunakan aplikasi Android</h2>
           <p id="install-note">Sudah punya APK? Buka PingMe di HP dan pilih Masuk. Jika belum, unduh lalu buka berkas APK dan pilih Instal.</p>
-          <a class="block rounded-xl p-3 bg-emerald-400 font-bold text-center text-slate-950" download href="/PingMe-23.0.17.apk">Unduh APK Android · 5,5 MB</a>
+          <a class="block rounded-xl p-3 bg-emerald-400 font-bold text-center text-slate-950" download href="/PingMe-23.0.18.apk">Unduh APK Android · 5,5 MB</a>
           <button class="text-emerald-200 underline py-2" type="button" onclick="webEntry()">Lanjut di web tanpa instalasi</button>
           <button id="apk-back-register" type="button" class="block text-sm py-2" onclick="webEntry();entryMode(true)">Kembali ke pendaftaran</button>
         </section>
         <div id="welcome-form"></div>
         <button type="button" class="text-indigo-200 font-bold" onclick="openModal('ai-modal')">🤖 Bantuan pendaftaran dan unduhan</button>
-        <a hidden id="apk-direct" class="text-center text-sm font-bold text-emerald-300 py-2" download href="/PingMe-23.0.17.apk">Unduh APK Android lebih dulu</a>
+        <a hidden id="apk-direct" class="text-center text-sm font-bold text-emerald-300 py-2" download href="/PingMe-23.0.18.apk">Unduh APK Android lebih dulu</a>
         <button type="button" class="text-emerald-300 text-xs py-2" onclick="closeWelcome()">Lihat aplikasi tanpa masuk</button>
       </div>
     </section>
@@ -224,7 +224,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.39</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.40</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -454,7 +454,7 @@
           <p class="text-xs text-slate-300">Setelah menyetujui, kembali ke HP baru atau APK. Akun di sini akan keluar saat perpindahan selesai.</p>
           <div id="privacy-apk-download" hidden class="border-t border-slate-700 pt-3 space-y-2">
             <p class="text-sm text-slate-300">Pindah dari web ke APK di HP yang sama? Biarkan web ini terbuka untuk menyetujui perpindahan.</p>
-            <a class="block rounded-xl bg-slate-800 p-3 text-center text-emerald-200 text-sm font-bold" download href="/PingMe-23.0.17.apk">Unduh APK Android</a>
+            <a class="block rounded-xl bg-slate-800 p-3 text-center text-emerald-200 text-sm font-bold" download href="/PingMe-23.0.18.apk">Unduh APK Android</a>
           </div>
         </div>
         <div id="backup-options" hidden class="rounded-2xl bg-slate-900 border border-slate-800 px-4">
@@ -671,7 +671,7 @@
       <p class="text-sm">✓ Data pendaftaran · ✓ Email terverifikasi · ✓ PIN diterbitkan</p>
       <p class="text-sm">PIN PingMe Anda</p>
       <p id="signup-success-pin" class="text-3xl font-bold tracking-widest"></p>
-      <div id="signup-apk-next" hidden class="space-y-2"><a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.17.apk">Unduh APK PingMe Android</a><p class="text-sm">Pasang APK dan masuk dengan email dan sandi yang sama. Jika PIN sudah aktif di web, setujui perpindahan melalui Privasi. Jangan daftar ulang atau hapus data web.</p></div>
+      <div id="signup-apk-next" hidden class="space-y-2"><a class="block rounded-xl bg-emerald-400 p-3 text-center text-slate-950 font-bold" download href="/PingMe-23.0.18.apk">Unduh APK PingMe Android</a><p class="text-sm">Pasang APK dan masuk dengan email dan sandi yang sama. Jika PIN sudah aktif di web, setujui perpindahan melalui Privasi. Jangan daftar ulang atau hapus data web.</p></div>
       <button type="button" id="signup-success-enter" class="w-full rounded-xl bg-emerald-600 text-white p-3 font-bold" onclick="closeModal('signup-success')">Masuk ke PingMe</button>
     </div>
   </div>
@@ -945,6 +945,13 @@
     <div id="conference-grid" class="flex-1 overflow-auto grid grid-cols-2 gap-2 content-center"></div>
     <div class="flex justify-center flex-wrap gap-2 pb-4 text-xs font-bold">
       <button hidden id="conference-play" class="p-3 rounded-xl bg-emerald-700" onclick="groupPlay()">Putar suara</button>
+      <select hidden id="conference-output" aria-label="Keluaran suara" class="rounded-xl bg-slate-800 text-white text-xs p-2" style="max-width:9rem;min-height:44px">
+        <option value="check" disabled>🔈 Suara</option>
+        <option value="ear">📞 Telinga</option>
+        <option value="speaker">🔊 Speaker</option>
+        <option value="system">Otomatis</option>
+        <option value="headset" disabled>🎧 Headset</option>
+      </select>
       <button id="conference-mic" class="p-3 rounded-xl bg-slate-800" onclick="groupToggle(false)">Matikan mikrofon</button>
       <button id="conference-camera" class="p-3 rounded-xl bg-slate-800" onclick="groupToggle(true)">Matikan kamera</button>
       <button id="conference-leave" class="p-3 rounded-xl bg-rose-600" onclick="rejectOrEndCall()">Keluar</button>
@@ -962,9 +969,16 @@
       <video id="call-local-video" autoplay playsinline muted class="w-24 h-32 object-cover rounded-2xl border-2 border-emerald-400 absolute bottom-3 right-3 bg-black"></video>
       <audio id="call-remote-audio" autoplay playsinline></audio>
     </div>
-    <div class="flex items-center justify-center space-x-3 pb-4">
+    <div class="flex flex-wrap items-center justify-center gap-2 pb-4">
       <button id="call-play" hidden onclick="playRemote()" class="p-2 text-xs text-emerald-300">Putar suara</button>
       <button hidden id="call-flip" onclick="flipCallCamera()" class="p-2 rounded-xl bg-slate-800 text-xs">Balik kamera</button>
+      <select hidden id="call-output" aria-label="Keluaran suara" class="rounded-xl bg-slate-800 text-white text-xs p-2" style="max-width:9rem;min-height:44px">
+        <option value="check" disabled>🔈 Suara</option>
+        <option value="ear">📞 Telinga</option>
+        <option value="speaker">🔊 Speaker</option>
+        <option value="system">Otomatis</option>
+        <option value="headset" disabled>🎧 Headset</option>
+      </select>
       <button id="call-mute" onclick="toggleMic()" class="p-3 rounded-xl bg-slate-800 text-xs">Matikan mikrofon</button>
       <button type="button" onclick="rejectOrEndCall()" class="px-5 py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-black cursor-pointer">📵 Akhiri</button>
     </div>
@@ -6421,6 +6435,41 @@
 
     let call = null;
     const $call = id => document.getElementById(id);
+    function callAudio(c,mode){
+      try{window.pmCallAudio(mode)}catch{if(call===c)showToast('Tidak dapat mengubah keluaran suara.')}
+    }
+    function openCallAudio(c){
+      if(call!==c||typeof window.pmCallAudio!=='function')return;
+      const control=$call(c.room?'conference-output':'call-output');
+      if(!control)return;
+      c.output=control;
+      control.hidden=false;
+      control.value='check';
+      control.onchange=()=>{
+        if(call!==c)return;
+        const mode=control.value;
+        control.value='check';
+        callAudio(c,mode);
+      };
+      window.pmCallRoute=route=>{
+        if(call!==c||c.output!==control)return;
+        if(route==='unavailable'){
+          showToast('Keluaran suara tidak tersedia di HP ini.');
+          return;
+        }
+        const value=['ear','speaker','system','headset'].includes(route)?route:'check';
+        control.value=value;
+      };
+      callAudio(c,c.mode==='video'?'video':'voice');
+      c.outputTimer=setInterval(()=>{if(call===c&&!document.hidden)callAudio(c,'check')},3000);
+    }
+    function closeCallAudio(c){
+      if(!c.output)return;
+      clearInterval(c.outputTimer);
+      c.output.hidden=true;c.output.onchange=null;c.output=null;
+      window.pmCallRoute=null;
+      callAudio(c,'stop');
+    }
     function signal(c, action, description) {
       return cloudSendRow(c.peer, '__CALL_SIGNAL__', false,
         JSON.stringify({id:c.id, mode:c.mode, action, description}));
@@ -6431,7 +6480,7 @@
       if(c.links)for(const link of c.links.values())noteConnection(c,link.pc);
       const result=callOutcome(c);recordCall(c,result==='Tak terjawab',result);
       const missed=inform&&!c.offer&&c.sent&&c.phase==='waiting';
-      stopRingback(c);stopRing(c);call = null;
+      closeCallAudio(c);stopRingback(c);stopRing(c);call = null;
       clearTimeout(c.timer);
       clearTimeout(c.disconnect);clearTimeout(c.fastPoll);
       c.pc?.close();
@@ -6604,7 +6653,7 @@
         const network=c.network||callNetwork();
         const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video});
         if (call !== c) { stream.getTracks().forEach(t => t.stop()); return; }
-        c.stream = stream;
+        c.stream = stream;openCallAudio(c);
         if (video) $call('call-local-video').srcObject = stream;
         const iceServers=await network;
         if (call!==c) return;
@@ -6758,7 +6807,7 @@
         const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},
           video:video?{width:{ideal:480},height:{ideal:360},frameRate:{ideal:15,max:20},facingMode:'user'}:false});
         if(call!==c){stream.getTracks().forEach(t=>t.stop());return;}
-        c.stream=stream;c.ice=await network;
+        c.stream=stream;openCallAudio(c);c.ice=await network;
         await syncRooms();
         if(call!==c)return;
         if(!groupValid(state.groups.find(g=>g.id===c.room),c.host,c.pins))throw Error();
@@ -8123,6 +8172,7 @@
       const creator=/\bq *d *d\b|\bq *yuz\b|dibikin siapa|dibuat siapa|dikembangkan siapa|siapa tim pingme|pembuat|pengembang|pendiri|penggagas|pemilik|ciptaan|pencipta|owner|developer|dibuat oleh|dikembangkan oleh|siapa.*(membuat|buat|bikin|mengembangkan|mendirikan|punya|dibalik|di balik)|karya siapa|chatgpt/.test(q);
       const link=/link|download|unduh|instal|pasang apk|alamat web|situs resmi/.test(q)&&!/iklan|produk|kanal|video|foto|dokumen|berkas|file|verifikasi|sandi|password|pemulihan|email|cadangan/.test(q);
       const register=/mendaftar|pendaftaran|daftar (akun|baru|di pingme|pingme)|buat akun|bikin akun|registrasi|mulai menggunakan|cara daftar|^daftar$|daftarnya/.test(q);
+      if(/speaker|spiker|speker|pengeras suara|telinga|earpiece|headset/.test(q))return result('Saat telepon suara, APK Android 23.0.18 memilih speaker telinga jika tersedia dan tidak ada headset aktif. Ketuk pilihan keluaran suara untuk beralih antara Telinga, Speaker dan Otomatis. Panggilan video memakai pengeras suara jika tidak ada headset. Jika menu belum muncul, buka Privasi → Tentang PingMe dan periksa pembaruan komponen Android. Di web, keluaran mengikuti perangkat.');
       if(/\bsos\b|darurat|minta tolong|minta bantuan keluarga/.test(q))return result('Buka Obrolan → SOS. Pilih keluarga yang sudah menerima undangan. Lokasi sekali kirim bersifat opsional. Tahan tombol 3 detik. Lepaskan lebih awal untuk batal. Periksa hasil tiap penerima. Diterima server belum berarti dibaca. SOS ini hanya menghubungi keluarga dan memerlukan internet.','sos');
       if(/hp hilang|hp yang hilang|dicuri|kehilangan hp|lacak.*tanpa izin/.test(q))return result('PingMe tidak bisa menemukan HP lewat PIN saja. Untuk HP Android hilang, gunakan Hub Pencari Google dengan akun pemilik. Lokasi keluarga hanya dibagikan atas persetujuan.');
       if(sleep&&(place||/^(keluarga|lokasi)$/.test(context)&&!/telepon|panggilan|dering/.test(q)))return result(guideSleep,'lokasi');
@@ -8131,7 +8181,7 @@
       if(place||context==='keluarga'&&/cara(nya)?|minta|bagikan|izin/.test(q))return result(guideLive,'lokasi');
       if(/versi|pembaruan|perbarui|update|upgrade|terbaru/.test(q)&&!/status|produk|profil/.test(q)){
         const features=/fitur|apa saja|apa yang baru|perubahan/.test(q);
-        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?window.pmGuideNotes?window.pmGuideNotes+' ':'Bantuan dan Tentang PingMe kini memperkenalkan tim pengembang. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
+        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?window.pmGuideNotes?window.pmGuideNotes+' ':'APK Android 23.0.18 menyediakan pilihan Telinga dan Speaker untuk panggilan. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
       }
       if(creator&&!/grup|kanal|iklan|status/.test(q))return result((/apa itu pingme|apa fungsi pingme/.test(q)?guideAbout+'\n\n':'')+byId('about-creator').textContent,'about',link);
       if(register&&!/ulang konfirmasi|lupa|gagal|tidak masuk/.test(q))return result(guideRegister,'register',true);
