@@ -650,3 +650,23 @@ test('revocation during invitation delivery prevents GPS startup and retires inv
  assert.equal(started,false);assert.equal(events.length,0)
  assert.ok(!item.messages[0].jaga);assert.match(item.messages[0].text,/dibatalkan/)
 })
+test('simulated eight-hour location budget',async()=>{
+ for (const saving of [true,false]){
+  const {ctx,byId,channel,events,callbacks,timers}=sessionFixture()
+  let now=Date.now(),start=now
+  ctx.Date=class extends Date{static now(){return now}}
+  ctx.performance={now:()=>now-start}
+  byId('jaga-duration').value='480';byId('jaga-save').checked=saving
+  await ctx.sendJaga()
+  channel.ready('SUBSCRIBED');await settle()
+  for(let tick=1;tick<=28800;tick++){
+   now=start+tick*1000
+   const n=callbacks.length
+   timers[0]()
+   if(callbacks.length!==n){callbacks.at(-1).ok({...fix,timestamp:now});await settle()}
+  }
+  assert.equal(events.length,saving?640:960)
+  assert.ok(channel.closed)
+  assert.equal(callbacks.length,events.length)
+ }
+})
