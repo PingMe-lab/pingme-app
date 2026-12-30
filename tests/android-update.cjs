@@ -51,7 +51,7 @@ async function run(){
  assert.match(await f.locator('#list').innerText(),/Diterima server/)
  await f.close()
  const help=await browser.newPage({viewport:{width:320,height:650}})
- await help.setContent(part('<div id="ai-modal"', '<!-- TAMBAH PRODUK ETALASE -->')+part('<a hidden id="apk-direct"', '</a>')+'</a>')
+ await help.setContent(part('<div id="ai-modal"', '<!-- TAMBAH PRODUK ETALASE -->')+part('<a hidden id="apk-direct"', '</a>')+'</a>'+part('<p id="about-creator"','</p>')+'</p>')
  await help.addScriptTag({content:"const byId=id=>document.getElementById(id),deskFAQ=[];"+part('function shopText(parent','async function receiptPhoto(')+part('function initGuide()', 'function renderHeader()')+";initGuide()"})
  await help.fill('#ai-prompt-input','Bagaimana cara menggunakan menu keluarga terpercaya ?')
  await help.click('button:text-is("Tanya")')
@@ -59,6 +59,8 @@ async function run(){
  await help.getByText('Link aplikasi',{exact:true}).click()
  assert.equal(await help.locator('#ai-chat-box a').count(),2)
  assert.match(await help.locator('#ai-chat-box a').last().getAttribute('href'),/^https:\/\/pingme-app.vercel.app\/PingMe-.*apk$/)
+ await help.getByRole('button',{name:'Pembuat PingMe'}).click()
+ assert.equal(await help.locator('#ai-chat-box > :last-child').textContent(),await help.locator('#about-creator').textContent())
  await help.close()
  for(const version of [0,23016,23018]){
    const j=await browser.newPage({viewport:{width:320,height:640}})
@@ -108,19 +110,20 @@ async function run(){
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23018,version:'23.0.17',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.38',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.39',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.38')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.39')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
    assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.17'))
    assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.17'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.39'},current))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.40',notes:['Perubahan uji']},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.39 tersedia')
+   assert.equal(await page.locator('#update-notes').textContent(),'Perubahan uji')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.40 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){

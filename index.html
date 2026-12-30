@@ -224,7 +224,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.38</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.39</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -244,6 +244,7 @@
         </div>
         <div hidden id="pwa-update" class="mx-3 mt-2 p-3 text-xs text-emerald-200 bg-emerald-950 rounded-xl space-y-2">
           <b id="update-version">Pembaruan PingMe tersedia</b>
+          <ul id="update-notes" class="list-disc pl-4 space-y-1"></ul>
           <p>Muat ulang halaman ini untuk memakai sistem terbaru. Tidak perlu memasang ulang aplikasi.</p>
           <button type="button" class="rounded-xl px-3 py-2 bg-emerald-400 text-slate-950 font-bold" onclick="location.reload()">Muat ulang PingMe</button>
         </div>
@@ -505,6 +506,7 @@
         <button type="button" id="admin-access" hidden onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Pusat Admin · Pembayaran</button>
         <details id="pingme-about" class="rounded-2xl bg-slate-900 p-4 text-sm">
           <summary>Tentang PingMe</summary>
+          <p id="about-creator" class="text-sm leading-relaxed text-slate-200">PingMe dibuat dan dikembangkan oleh Tim Q'DD (Q'yuz Digital Developer) dengan bantuan ChatGPT.</p>
           <p class="text-emerald-300 font-bold">PingMe — Menghubungkan, Menjaga, dan Melindungi. ❤️</p>
           <div class="space-y-3">
             <b id="about-version" class="text-lg text-white"></b>
@@ -1405,7 +1407,11 @@
       const label=aboutPingMe();
       if(!current||!/^[a-f0-9]{64}$/.test(release.id))return;
       const pending=release.id!==current;
-      if(!pending&&Array.isArray(release.notes))window.pmGuideNotes=release.notes.filter(n=>typeof n==='string').join(' ');
+      const notes=Array.isArray(release.notes)?release.notes.filter(n=>typeof n==='string'&&n.trim()).slice(0,6):[];
+      if(!pending)window.pmGuideNotes=notes.join(' ');
+      byId('update-notes')?.replaceChildren(...(pending?notes:[]).map(n=>{
+        const li=document.createElement('li');li.textContent=n;return li;
+      }));
       byId('system-status').textContent=pending?'Pembaruan tersedia':'Terbaru';
       byId('pwa-update').hidden=!pending;
       byId('about-reload').hidden=!pending;
@@ -8095,7 +8101,6 @@
       }
     }
     const guideAbout='PingMe menghubungkan keluarga, sahabat dan komunitas lewat PIN 6 angka tanpa harus memakai nomor HP sebagai identitas. Daftar dengan email, lalu gunakan PIN atau QR untuk menambah teman. Anda bisa mengobrol, menelepon, berbagi status, berjualan di Etalase dan saling menjaga lewat PingMe Jaga.';
-    const guideCreator='PingMe digagas dan dimiliki oleh Admin Pusat PingMe. Pengembangan aplikasinya dibantu ChatGPT. Semboyan kami “PingMe — Menghubungkan, Menjaga, dan Melindungi.”';
     const guideFamily='1. Buka Privasi → Keluarga Terpercaya → Undang kontak. Pilih orang yang Anda kenal.\n2. Penerima membuka chat → ⋮ → Keluarga Terpercaya → Terima atau Tolak. Undangan berlaku 7 hari.\n3. Setelah terhubung, pilih Minta lokasi atau Bagikan lokasi saya. Permintaan tidak mengaktifkan GPS orang lain. Gunakan Hapus dari keluarga untuk mengakhiri hubungan. Setelah pindah HP perlu persetujuan baru.';
     const guideSleep='Pengirim perlu APK 23.0.17 atau lebih baru. Pilih + → Lokasi saya → durasi Langsung. Centang “Tetap berbagi saat layar mati”, lalu Mulai berbagi. Izinkan lokasi dan notifikasi. Pastikan notifikasi Berhenti muncul. Jangan keluar dari chat.\nDi HP penerima, buka kembali PingMe setelah layar menyala. Peta menunggu titik baru jika posisi lama sudah lewat satu menit. Jika sesi selesai, minta pengirim memulai lagi.';
     const guideRegister='1. Pilih Daftar akun di layar awal. Jika sudah menjelajah, buka Privasi → Akun dan akses masuk.\n2. Isi nama, email aktif dan sandi minimal 10 karakter. Tekan Daftar dan kirim konfirmasi.\n3. Buka email konfirmasi, lalu kembali ke PingMe dan pilih Masuk. Periksa Spam bila email belum datang. PIN 6 angka Anda tampil di bagian atas setelah berhasil masuk.';
@@ -8115,7 +8120,7 @@
       const faq=deskFAQ.find(t=>guideNormalize(t.q)===q);
       const place=/lokasi|posisi|keluarga|gps|peta|pingme jaga|live location|melacak|lacak/.test(q);
       const sleep=/mati|tidur|terkunci|dikunci|layar padam|latar belakang|tertutup|hilang|terhenti|background|minimize|terputus/.test(q);
-      const creator=/pembuat|pengembang|pendiri|penggagas|pemilik|ciptaan|pencipta|owner|developer|dibuat oleh|dikembangkan oleh|siapa.*(membuat|buat|bikin|mengembangkan|mendirikan|punya|dibalik|di balik)|karya siapa|chatgpt/.test(q);
+      const creator=/\bq *d *d\b|\bq *yuz\b|dibikin siapa|dibuat siapa|dikembangkan siapa|siapa tim pingme|pembuat|pengembang|pendiri|penggagas|pemilik|ciptaan|pencipta|owner|developer|dibuat oleh|dikembangkan oleh|siapa.*(membuat|buat|bikin|mengembangkan|mendirikan|punya|dibalik|di balik)|karya siapa|chatgpt/.test(q);
       const link=/link|download|unduh|instal|pasang apk|alamat web|situs resmi/.test(q)&&!/iklan|produk|kanal|video|foto|dokumen|berkas|file|verifikasi|sandi|password|pemulihan|email|cadangan/.test(q);
       const register=/mendaftar|pendaftaran|daftar (akun|baru|di pingme|pingme)|buat akun|bikin akun|registrasi|mulai menggunakan|cara daftar|^daftar$|daftarnya/.test(q);
       if(/\bsos\b|darurat|minta tolong|minta bantuan keluarga/.test(q))return result('Buka Obrolan → SOS. Pilih keluarga yang sudah menerima undangan. Lokasi sekali kirim bersifat opsional. Tahan tombol 3 detik. Lepaskan lebih awal untuk batal. Periksa hasil tiap penerima. Diterima server belum berarti dibaca. SOS ini hanya menghubungi keluarga dan memerlukan internet.','sos');
@@ -8126,9 +8131,9 @@
       if(place||context==='keluarga'&&/cara(nya)?|minta|bagikan|izin/.test(q))return result(guideLive,'lokasi');
       if(/versi|pembaruan|perbarui|update|upgrade|terbaru/.test(q)&&!/status|produk|profil/.test(q)){
         const features=/fitur|apa saja|apa yang baru|perubahan/.test(q);
-        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?window.pmGuideNotes?window.pmGuideNotes+' ':'Bantuan diperluas, SOS keluarga tersedia dan peta sesi aktif dapat kembali setelah layar menyala. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
+        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?window.pmGuideNotes?window.pmGuideNotes+' ':'Bantuan dan Tentang PingMe kini memperkenalkan tim pengembang. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
       }
-      if(creator&&!/grup|kanal|iklan|status/.test(q))return result((/apa itu|apa fungsi/.test(q)?guideAbout+'\n\n':'')+guideCreator,'about',link);
+      if(creator&&!/grup|kanal|iklan|status/.test(q))return result((/apa itu pingme|apa fungsi pingme/.test(q)?guideAbout+'\n\n':'')+byId('about-creator').textContent,'about',link);
       if(register&&!/ulang konfirmasi|lupa|gagal|tidak masuk/.test(q))return result(guideRegister,'register',true);
       if(link)return result('Ini tautan resmi PingMe. Bagikan tautan web untuk semua perangkat, atau unduh APK untuk Android.','download',true);
       if(/apa(kah)? (itu )?(aplikasi )?pingme|pingme (itu apa|untuk apa|adalah|apa)|untuk apa|fungsi(nya)?( pingme| aplikasi ini)?$|tujuan pingme|tentang pingme|modul|fitur|keunggulan|apa saja|^pingme$|tanpa nomor/.test(q)&&!/(grup|kanal|status|brankas|etalase|notifikasi|bot|pin cantik|blokir|enkripsi|panggilan|kamera|pesan)/.test(q))return result(guideAbout,'about',true);
