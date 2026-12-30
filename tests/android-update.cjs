@@ -40,7 +40,7 @@ async function run(){
  await f.evaluate(()=>{const token=familyGet('peer').token;localStorage.setItem(familyKey('peer'),JSON.stringify({token,status:'active'}));familyScreen()})
  assert.ok(await f.getByText('Minta lokasi',{exact:true}).isVisible())
  assert.ok(await f.getByText('Bagikan lokasi saya',{exact:true}).isVisible())
- await f.addScriptTag({content:"let count=0;const dmWire=async()=> 'P22.mock',boundedSend=fn=>fn(),cloudSendRow=()=>++count,saveState=()=>{},renderChatList=()=>{},currentChat=()=>null;state.contacts[0].messages=[];sosScreen()"})
+ await f.addScriptTag({content:"let count=0;const resolveContact=async pin=>({pin}),blockOp=async()=>false,dmWire=async()=> 'P22.mock',boundedSend=fn=>fn(),cloudSendRow=()=>++count,saveState=()=>{},renderChatList=()=>{},currentChat=()=>null;state.contacts[0].messages=[];sosScreen()"})
  await f.locator('input').first().check()
  const button=f.getByText('Tahan 3 detik untuk kirim SOS',{exact:true})
  await button.hover();await f.mouse.down();await f.waitForTimeout(250);await f.mouse.up()

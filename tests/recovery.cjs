@@ -574,6 +574,9 @@ test('SOS needs current consent and encryption, no GPS by default',async()=>{
  assert.match(await a.ctx.sosDeliver(t,null),/Diterima server/)
  assert.ok(a.payloads.at(-1).sos);assert.doesNotMatch(a.payloads.at(-1).text,/maps/)
  const n=a.sent.length
+ a.ctx.blockOp=async()=>true
+ assert.match(await a.ctx.sosDeliver(t,null),/Tidak dikirim/)
+ a.ctx.blockOp=async()=>false
  a.ctx.P22.seal=async()=>null
  await a.ctx.sosDeliver(t,null).catch(noop)
  a.store.clear();assert.ok(!a.ctx.sosAllowed(t));assert.equal(a.sent.length,n)

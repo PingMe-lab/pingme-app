@@ -5228,6 +5228,8 @@
     }
     async function sosDeliver(t,point){
       if(!sosAllowed(t))return 'Kontak berubah. Tidak dikirim.';
+      const [peer,blocked]=await Promise.all([resolveContact(t.pin),blockOp('status',t.pin)]);
+      if(blocked||peer?.pin!==t.pin||t.number&&peer.contact_pin!==t.number||!sosAllowed(t))return 'Tidak dikirim. Periksa izin dan PIN kontak.';
       if(point&&!freshPoint(point))point=null;
       const text='🆘 Saya butuh bantuan. Tolong segera hubungi saya.'+(point?'\n📍 Posisi HP '+new Date(point.at).toLocaleTimeString('id-ID')+' · ±'+Math.ceil(point.accuracy)+' m\nhttps://www.google.com/maps?q='+freshPoint(point):'\nLokasi tidak disertakan.');
       const msg={clientKey:crypto.randomUUID(),sender:state.myName,text,encrypted:true,mine:true,sentAt:Date.now(),sos:true};
@@ -8127,9 +8129,9 @@
         return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?window.pmGuideNotes?window.pmGuideNotes+' ':'Bantuan diperluas, SOS keluarga tersedia dan peta sesi aktif dapat kembali setelah layar menyala. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
       }
       if(creator&&!/grup|kanal|iklan|status/.test(q))return result((/apa itu|apa fungsi/.test(q)?guideAbout+'\n\n':'')+guideCreator,'about',link);
-      if(register&&!/ulang konfirmasi|lupa|gagal|tidak masuk/.test(q))return result(guideRegister,'register',link);
+      if(register&&!/ulang konfirmasi|lupa|gagal|tidak masuk/.test(q))return result(guideRegister,'register',true);
       if(link)return result('Ini tautan resmi PingMe. Bagikan tautan web untuk semua perangkat, atau unduh APK untuk Android.','download',true);
-      if(/apa(kah)? (itu )?(aplikasi )?pingme|pingme (itu apa|untuk apa|adalah|apa)|untuk apa|fungsi(nya)?( pingme| aplikasi ini)?$|tujuan pingme|tentang pingme|modul|fitur|keunggulan|apa saja|^pingme$|tanpa nomor/.test(q)&&!/(grup|kanal|status|brankas|etalase|notifikasi|bot|pin cantik|blokir|enkripsi|panggilan|kamera|pesan)/.test(q))return result(guideAbout,'about');
+      if(/apa(kah)? (itu )?(aplikasi )?pingme|pingme (itu apa|untuk apa|adalah|apa)|untuk apa|fungsi(nya)?( pingme| aplikasi ini)?$|tujuan pingme|tentang pingme|modul|fitur|keunggulan|apa saja|^pingme$|tanpa nomor/.test(q)&&!/(grup|kanal|status|brankas|etalase|notifikasi|bot|pin cantik|blokir|enkripsi|panggilan|kamera|pesan)/.test(q))return result(guideAbout,'about',true);
       if(/hubungi admin|keluhan|komplain|pengaduan|bantuan admin|admin pusat|layanan informasi/.test(q)&&!/lupa|sandi/.test(q))return result('Pilih FAQ dan keluhan · AdminPingMe di bawah ini. Setelah masuk, Anda juga bisa membuka Privasi → Layanan informasi. Sertakan kendala dan versi PingMe. Jangan kirim kata sandi, OTP atau kunci pemulihan.');
       if(/blokir/.test(q))return result('Buka chat pribadi → ⋮ → Blokir / buka blokir. Daftarnya ada di Privasi → Kontak diblokir. Riwayat lama tetap ada. Grup bersama tidak ikut diblokir.');
       if(/lapor|pelanggaran|penipuan|spam|peringatan/.test(q))return result('Ketuk ⌄ pada pesan yang diterima → Laporkan pesan. Periksa bukti dan alasan sebelum mengirim. Untuk melihat peringatan atau mengajukan keberatan, buka Privasi → Pesan resmi Admin PingMe.');
@@ -8171,6 +8173,7 @@
         [/daftar|masuk|akun|email/i,'Pilih Daftar di halaman awal, konfirmasi email lalu masuk. Gunakan Privasi untuk memindahkan akun. Satu akun aktif di satu perangkat.'],
         [/\bpin\b|kontak|teman|qr/i,'Pilih + PIN lalu isi enam angka teman atau pilih Scan QR. Tekan QR di perangkat teman untuk menampilkan kodenya.']
       ];
+      topics.push([/obrolan|chat|kirim pesan|pesan pribadi/,'Buka Obrolan, pilih kontak, ketik pesan lalu tekan panah kirim. Jika belum ada kontak, gunakan + PIN atau Scan QR. Tekan + di chat untuk lampiran dan lokasi.']);
       const hit=topics.find(([re])=>re.test(q));
       return result(hit?.[1]||'Saya belum menemukan panduan yang cocok. Pilih topik di atas atau gunakan FAQ dan keluhan untuk bertanya kepada AdminPingMe. Jangan sertakan sandi atau kunci pemulihan.');
     }
