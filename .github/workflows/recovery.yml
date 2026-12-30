@@ -1,7 +1,7 @@
 name: PingMe recovery tests
 on:
   push:
-    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819','test/links-23820','test/android-23821','test/android-23822','test/version-23823','test/report-23824','test/block-23825','test/warnings-23826','test/privacy-23827','test/auto-23828','test/amanah-23829','test/notify-23830','test/privacy-23831','test/resume-23832','test/call-23833','test/jaga-23834','test/gps-23835','test/live-23836','test/family-23837','test/help-23838','test/guide-23839','test/audio-23840']
+    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819','test/links-23820','test/android-23821','test/android-23822','test/version-23823','test/report-23824','test/block-23825','test/warnings-23826','test/privacy-23827','test/auto-23828','test/amanah-23829','test/notify-23830','test/privacy-23831','test/resume-23832','test/call-23833','test/jaga-23834','test/gps-23835','test/live-23836','test/family-23837','test/help-23838','test/guide-23839','test/audio-23840','test/jaga-23841']
 permissions:
   contents: read
 jobs:

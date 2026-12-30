@@ -327,7 +327,7 @@ function jagaFixture(){
  const elements={},sent=[],callbacks=[],item={pin:'peer',contactPin:'123456',name:'Teman',messages:[]}
  const byId=id=>elements[id]??={removeAttribute(k){delete this[k]},style:{},classList:{add:noop},showModal(){this.open=true},close(){this.open=false},value:''}
  const ctx=setup(extract('let jagaDraft=', 'function toggleAttachDrawer(')+extract('function destination(', 'function recipientLabel(')+extract('async function dmWire(', 'async function dmSend('),{
-   byId,nativeEntry:()=>false,roomVersion:1,mayPost:()=>true,currentChat:()=>item,
+   byId,blockOp:async()=>false,nativeEntry:()=>false,roomVersion:1,mayPost:()=>true,currentChat:()=>item,
    navigator:{geolocation:{getCurrentPosition:(ok,fail,options)=>callbacks.push({ok,fail,options})}},
    resolveContact:async()=>({pin:item.pin,contact_pin:item.contactPin}),showToast:noop,
    setupJob:null,setupFailures:0,P22:{seal:async(i,p,required)=>required?'P22.test':null},
@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.40',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.41',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -603,5 +603,70 @@ test('private and group calls expose native output only when supported and relea
   ctx.closeCallAudio(ctx.call)
   assert.equal(control.hidden,true)
   assert.deepEqual(events,[mode,'ear','speaker','system','stop'])
+ }
+})
+
+test('battery option spaces fixes, uses lower accuracy after preview and resets on next session',async()=>{
+ const {ctx,byId,callbacks,channel,timers}=sessionFixture()
+ byId('jaga-duration').value='480';ctx.liveLabel()
+ byId('jaga-save').checked=true
+ await ctx.sendJaga();channel.ready('SUBSCRIBED');await settle()
+ const next=vm.runInNewContext('liveJaga.next',ctx)
+ assert.ok(next-Date.now()>42000&&next-Date.now()<=45000)
+ channel.ready('SUBSCRIBED');timers[0]();assert.equal(callbacks.length,1)
+ vm.runInNewContext('liveJaga.next=0',ctx);timers[0]()
+ assert.equal(callbacks[1].options.enableHighAccuracy,false)
+ assert.equal(callbacks[1].options.maximumAge,5000)
+ ctx.endLive();ctx.openJaga()
+ assert.equal(byId('jaga-save').checked,false)
+})
+test('offline sender releases Android location, rejects reconnect and never auto-restarts',async()=>{
+ const {ctx,byId,channel,timers,events}=sessionFixture()
+ let stopped=0
+ ctx.window.pmPrepareLive=()=>()=>true
+ ctx.window.pmStopLive=()=>stopped++
+ byId('jaga-duration').value='60';byId('jaga-bg').checked=true;ctx.liveLabel()
+ assert.equal(byId('jaga-save-row').hidden,true)
+ await ctx.sendJaga();channel.ready('CHANNEL_ERROR')
+ vm.runInNewContext('liveJaga.lastTick-=120001',ctx)
+ timers[0]();channel.ready('SUBSCRIBED');await settle()
+ assert.equal(stopped,1);assert.ok(channel.closed);assert.equal(events.length,0)
+})
+test('blocked recipient cannot receive one-time location or live invite',async()=>{
+ for(const duration of ['0','15']){
+  const {ctx,byId,sent}=sessionFixture()
+  ctx.blockOp=async()=>true;byId('jaga-duration').value=duration
+  await ctx.sendJaga();assert.equal(sent.length,0)
+ }
+})
+test('revocation during invitation delivery prevents GPS startup and retires invitation',async()=>{
+ const {ctx,byId,item,events}=sessionFixture()
+ let resolve,started=false
+ ctx.window.pmPrepareLive=()=>()=>{started=true;return true}
+ ctx.cloudSendRow=()=>new Promise(done=>resolve=done)
+ byId('jaga-duration').value='60';byId('jaga-bg').checked=true
+ const job=ctx.sendJaga();await settle()
+ ctx.cancelJagaFor('peer');resolve(true);await job
+ assert.equal(started,false);assert.equal(events.length,0)
+ assert.ok(!item.messages[0].jaga);assert.match(item.messages[0].text,/dibatalkan/)
+})
+test('simulated eight-hour location budget',async()=>{
+ for (const saving of [true,false]){
+  const {ctx,byId,channel,events,callbacks,timers}=sessionFixture()
+  let now=Date.now(),start=now
+  ctx.Date=class extends Date{static now(){return now}}
+  ctx.performance={now:()=>now-start}
+  byId('jaga-duration').value='480';byId('jaga-save').checked=saving
+  await ctx.sendJaga()
+  channel.ready('SUBSCRIBED');await settle()
+  for(let tick=1;tick<=28800;tick++){
+   now=start+tick*1000
+   const n=callbacks.length
+   timers[0]()
+   if(callbacks.length!==n){callbacks.at(-1).ok({...fix,timestamp:now});await settle()}
+  }
+  assert.equal(events.length,saving?640:960)
+  assert.ok(channel.closed)
+  assert.equal(callbacks.length,events.length)
  }
 })
