@@ -1,5 +1,6 @@
 package id.pingme.app;
 import android.app.*;
+import android.media.*;
 import android.content.*;
 import android.net.Uri;
 import android.util.Base64;
@@ -83,7 +84,77 @@ final class Saver {
       }catch(Exception e){activity.runOnUiThread(()->toast("Foto tidak dapat dibagikan. Coba lagi."));}
     });
   }
+  private AudioManager audio;
+  private boolean previousSpeaker,forced;
+  private int previousMode,previousVolume;
+  private final Runnable reportRoute=()->{
+    if(audio==null||port==null)return;
+    try{
+      String route=audio.isSpeakerphoneOn()?"speaker":"ear";
+      if(android.os.Build.VERSION.SDK_INT>=31){
+        AudioDeviceInfo device=audio.getCommunicationDevice();
+        route=device==null?"system":device.getType()==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER?"speaker":
+          device.getType()==AudioDeviceInfo.TYPE_BUILTIN_EARPIECE?"ear":"headset";
+      }else if(audio.isBluetoothScoOn()||audio.isWiredHeadsetOn())route="headset";
+      tell("audio:"+route);
+    }catch(Exception ignored){}
+  };
+  void endAudio(){
+    activity.timer.removeCallbacks(reportRoute);
+    AudioManager a=audio;audio=null;
+    if(a==null)return;
+    try{
+      if(android.os.Build.VERSION.SDK_INT>=31){if(forced)a.clearCommunicationDevice();}
+      else if(forced)a.setSpeakerphoneOn(previousSpeaker);
+    }catch(Exception ignored){}
+    forced=false;
+    try{if(a.getMode()==AudioManager.MODE_IN_COMMUNICATION&&previousMode!=AudioManager.MODE_IN_COMMUNICATION)a.setMode(previousMode);}catch(Exception ignored){}
+    activity.setVolumeControlStream(previousVolume);
+  }
+  void routeAudio(String request){
+    if("stop".equals(request)){endAudio();return;}
+    if("check".equals(request)){reportRoute.run();return;}
+    if(!request.matches("voice|video|ear|speaker|system"))return;
+    try{
+      boolean start=request.equals("voice")||request.equals("video");
+      if(audio==null){
+        if(!start||activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+        AudioManager a=activity.getSystemService(AudioManager.class);
+        int mode=a.getMode();
+        if(mode!=AudioManager.MODE_NORMAL&&mode!=AudioManager.MODE_IN_COMMUNICATION){tell("audio:system");return;}
+        previousMode=mode;previousSpeaker=a.isSpeakerphoneOn();previousVolume=activity.getVolumeControlStream();
+        audio=a;
+        if(mode!=AudioManager.MODE_IN_COMMUNICATION)a.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        activity.setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
+      }
+      boolean loud=request.equals("speaker")||request.equals("video");
+      boolean system=request.equals("system");
+      if(android.os.Build.VERSION.SDK_INT>=31){
+        AudioDeviceInfo current=audio.getCommunicationDevice();
+        if(start&&current!=null&&current.getType()!=AudioDeviceInfo.TYPE_BUILTIN_EARPIECE&&current.getType()!=AudioDeviceInfo.TYPE_BUILTIN_SPEAKER){
+          reportRoute.run();return;
+        }
+        if(system){
+          if(forced)audio.clearCommunicationDevice();
+          forced=false;
+        }else{
+          int type=loud?AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+          AudioDeviceInfo target=null;
+          for(AudioDeviceInfo d:audio.getAvailableCommunicationDevices())if(d.getType()==type){target=d;break;}
+          if(target==null||!audio.setCommunicationDevice(target)){
+            tell("audio:unavailable");reportRoute.run();return;
+          }
+          forced=true;
+        }
+      }else if(!start||(!audio.isBluetoothScoOn()&&!audio.isWiredHeadsetOn())){
+        audio.setSpeakerphoneOn(system?previousSpeaker:loud);forced=true;
+      }
+      activity.timer.removeCallbacks(reportRoute);
+      activity.timer.postDelayed(reportRoute,450);
+    }catch(Exception e){endAudio();tell("audio:unavailable");}
+  }
   void receive(WebMessagePort p,String data){
+    if(data.startsWith("audio:")){routeAudio(data.substring(6));return;}
     if(data.startsWith("jaga:")){
       String[] parts=data.split(":");
       if(parts.length==3&&"stop".equals(parts[1])&&parts[2].equals(activity.liveId))activity.finishLive();
@@ -147,6 +218,7 @@ final class Saver {
     if(message!=null){tell("end");toast(message);}
   }
   void detach(){
+    endAudio();
     activity.finishLive();
     if(port!=null){port.close();port=null;finish(null);}
   }

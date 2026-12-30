@@ -40,7 +40,14 @@
       };
     };
     window.pmStopLive=id=>port?.postMessage('jaga:stop:'+id);
+    window.pmCallAudio=mode=>{
+      if(!port||!['voice','video','speaker','ear','system','check','stop'].includes(mode))return;
+      port.postMessage('audio:'+mode);
+    };
     port.onmessage=async e=>{
+      if(typeof e.data==='string'&&e.data.startsWith('audio:')){
+        window.pmCallRoute?.(e.data.slice(6));return;
+      }
       if(typeof e.data==='string'&&e.data.startsWith('jaga:')){
         window.pmLiveEvent?.(e.data);return;
       }

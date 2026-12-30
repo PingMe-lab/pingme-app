@@ -1,7 +1,7 @@
 name: Android release
 on:
   push:
-    branches: [android/release-23,android/share-23014,android/update-23015,android/location-23016,android/live-23017]
+    branches: [android/release-23,android/share-23014,android/update-23015,android/location-23016,android/live-23017,android/audio-23018]
     paths: ['android/**','.github/workflows/android-release.yml']
 permissions:
   contents: read
@@ -111,6 +111,7 @@ jobs:
           adb logcat -c
           adb shell am start -W -n id.pingme.app/.Main --ez attachment_test true
           timeout 55 bash -c 'until adb logcat -d -s PingMe:I | grep -q "PASS foreground location notification and stop"; do sleep 1; done'
+          adb logcat -d -s PingMe:I | grep "PASS audio route lifecycle"
           adb logcat -d -s PingMe:I | grep "PASS location origin and temporary grant"
           timeout 45 bash -c 'until adb logcat -d -s PingMe:I | grep -q "Visible app content ready"; do sleep 2; done'
           sleep 2

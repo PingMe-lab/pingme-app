@@ -98,6 +98,10 @@ s=s.replace(marker,marker+"""
                android.util.Log.i("PingMe","PASS foreground location notification and stop");
              },900);
            },1200);
+           saver.routeAudio("voice");
+           if(getVolumeControlStream()!=AudioManager.STREAM_VOICE_CALL)throw new AssertionError("call volume");
+           saver.routeAudio("speaker");saver.routeAudio("ear");saver.routeAudio("stop");
+           android.util.Log.i("PingMe","PASS audio route lifecycle");
            askGeo("https://example.invalid",(o,a,r)->{
              if(a||r)throw new AssertionError("foreign location grant");
            });
