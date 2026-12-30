@@ -181,6 +181,7 @@
         </section>
         <div id="welcome-form"></div>
         <button type="button" class="text-indigo-200 font-bold" onclick="openModal('ai-modal')">🤖 Bantuan pendaftaran dan unduhan</button>
+        <button type="button" onclick="showFindPhone()" class="w-full rounded-2xl bg-slate-800 py-3 text-sm font-bold text-emerald-200">📱 Temukan HP Saya</button>
         <a hidden id="apk-direct" class="text-center text-sm font-bold text-emerald-300 py-2" download href="/PingMe-23.0.18.apk">Unduh APK Android lebih dulu</a>
         <button type="button" class="text-emerald-300 text-xs py-2" onclick="closeWelcome()">Lihat aplikasi tanpa masuk</button>
       </div>
@@ -224,7 +225,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.41</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.42</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -499,6 +500,7 @@
 
         </details>
         <button type="button" onclick="warningPage()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Pesan resmi Admin PingMe</button>
+        <button type="button" onclick="showFindPhone()" class="w-full rounded-2xl bg-slate-800 py-3 text-sm font-bold text-emerald-200">📱 Temukan HP Saya</button>
         <button type="button" onclick="familyScreen()" class="w-full bg-slate-800 text-emerald-300 text-sm font-bold py-3 rounded-2xl">🛡️ Keluarga Terpercaya</button>
         <button type="button" onclick="contactProtection(true)" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Kontak diblokir</button>
         <button type="button" onclick="deskScreen()" class="w-full bg-slate-800 text-white text-sm font-bold py-3 rounded-2xl">Layanan informasi · FAQ dan keluhan</button>
@@ -985,6 +987,29 @@
   </div>
 
   <!-- AI PINGME -->
+  <dialog id="find-phone" aria-labelledby="find-title" style="margin:auto;width:min(92vw,410px);max-height:88dvh;overflow:auto;border:1px solid #334155;border-radius:22px;padding:20px;color:#f8fafc;background:#101b30">
+    <form method="dialog" class="space-y-4 text-sm leading-relaxed">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="find-title" class="font-bold text-xl">Temukan HP Saya</h2>
+        <button autofocus class="p-2 text-emerald-200 font-bold">Tutup</button>
+      </div>
+      <p>Untuk Android milik Anda. Google memeriksa akun pemilik dan menampilkan perangkat yang tersedia. PingMe tidak meminta sandi Google, membaca posisi HP, atau mencari orang lewat PIN.</p>
+      <section class="space-y-3 rounded-xl bg-slate-800 p-4">
+        <h3 class="text-emerald-300 font-bold">HP saya hilang</h3>
+        <p>Masuk di Google dengan akun yang ada di HP yang hilang. Pilih HP yang sesuai. Jika tersedia, lihat lokasi, putar suara atau tandai sebagai hilang.</p>
+        <p class="text-amber-200">Meminjam perangkat? Buka jendela samaran, kunjungi android.com/find lalu tutup jendela setelah selesai.</p>
+        <a class="block rounded-xl p-3 bg-emerald-400 text-slate-950 text-center font-bold" href="https://www.android.com/find/" target="_blank" rel="noopener noreferrer" onclick="if(nativeEntry())this.target='_self'">Buka Hub Pencari Google ↗</a>
+        <button type="button" class="w-full text-emerald-200 py-2" onclick="copyText('https://www.android.com/find/','Tautan Hub Pencari disalin.')">Salin tautan untuk perangkat lain</button>
+      </section>
+      <details class="rounded-xl border border-slate-600 p-3 space-y-3">
+        <summary class="font-bold text-emerald-200 cursor-pointer">Siapkan HP sebelum hilang</summary>
+        <p>1. Di HP sendiri, pastikan akun Google sudah masuk dan kunci layar sudah aktif.</p>
+        <p>2. Periksa Lokasi dan Hub Pencari di Setelan Android. Aktifkan jika Anda setuju. Tinjau pilihan pencarian saat offline.</p>
+        <p>3. Buka Hub Pencari dan pastikan HP Anda terdaftar. Hasil bergantung pada setelan, daya dan koneksi HP.</p>
+        <a class="block underline text-emerald-300" href="https://support.google.com/android/answer/3265955?hl=id" target="_blank" rel="noopener noreferrer" onclick="if(nativeEntry())this.target='_self'">Panduan persiapan Google ↗</a>
+      </details>
+    </form>
+  </dialog>
   <div id="ai-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-indigo-500/40 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -1438,7 +1463,7 @@
       }else offerApk(release.android);
     }
     let apkAuto=false,apkPermission=false,apkOffered='',apkSaving=false,apkBlob='';
-    window.pmSafeToUpdate=()=>!!account&&!document.hidden&&!state.activeChatId&&!call&&!recording&&!cameraTarget&&!photoDraft&&
+    window.pmSafeToUpdate=()=>!!account&&!byId('find-phone')?.open&&!document.hidden&&!state.activeChatId&&!call&&!recording&&!cameraTarget&&!photoDraft&&
       !byId('tab-chats').classList.contains('hidden')&&!document.querySelector('[id$="-modal"]:not(.hidden),#msg-actions:not(.hidden),#key-guide:not(.hidden)')&&
       !document.querySelector('input:focus,textarea:focus')&&!fileLocks.size;
     function updateCommand(op){
@@ -3630,6 +3655,7 @@
       leaveRoom();switchTab('chats');return true;
     }
     window.pmAndroidBack=()=>{
+      if(byId('find-phone')?.open){byId('find-phone').close();return true;}
       if(byId('peta')?.open){closePeta();return true;}
       if(roomBack())return true;
       if(account&&byId('tab-chats').classList.contains('hidden')){switchTab('chats');return true;}
@@ -8168,9 +8194,15 @@
         });
       }catch(_){showToast('Layanan belum terbuka. Periksa akses dan koneksi.')}
     }
+    function showFindPhone(){
+      const panel=byId('find-phone');
+      if(panel.open)return;
+      panel.querySelector('details').open=false;
+      panel.showModal();panel.scrollTop=0;
+    }
     function initGuide(){
       if(byId('help-picks').childElementCount)return;
-      for(const title of ['Apa itu PingMe?','Cara daftar','Link aplikasi','Pembuat PingMe','Fitur terbaru','Keluarga Terpercaya','Lokasi langsung','Lokasi saat layar mati','SOS','Pindah HP','Lupa sandi','Notifikasi','Kontak dan QR','Pesan suara','Album foto','Salin pesan','Grup','Panggilan grup','Status','Kanal','Bot','Brankas','Etalase','PIN cantik','Enkripsi','Blokir','Laporkan pesan','Privasi']){
+      for(const title of ['Apa itu PingMe?','Cara daftar','Link aplikasi','Pembuat PingMe','Fitur terbaru','Keluarga Terpercaya','Lokasi langsung','Lokasi saat layar mati','Temukan HP Saya','SOS','Pindah HP','Lupa sandi','Notifikasi','Kontak dan QR','Pesan suara','Album foto','Salin pesan','Grup','Panggilan grup','Status','Kanal','Bot','Brankas','Etalase','PIN cantik','Enkripsi','Blokir','Laporkan pesan','Privasi']){
         const pick=document.createElement('button');
         pick.type='button';pick.textContent=title;pick.className='shrink-0 rounded-xl p-2 bg-slate-800 text-xs text-emerald-200';
         pick.onclick=()=>askPingMeAI(null,title);byId('help-picks').append(pick);
@@ -8202,14 +8234,15 @@
       if(/hemat baterai|baterai|boros|posisi gagal/.test(q))return result('Di chat pribadi pilih + → Lokasi saya → Langsung, lalu centang Hemat baterai saat chat terbuka. Pembaruan sekitar 45 detik sekali bisa kurang akurat. Mode layar mati memakai pengaturan GPS Android sendiri. Jika posisi tidak terkirim selama 2 menit, sesi berhenti. Periksa izin dan jaringan sebelum memulai lagi.');
       if(/speaker|spiker|speker|pengeras suara|telinga|earpiece|headset/.test(q))return result('Saat telepon suara, APK Android 23.0.18 memilih speaker telinga jika tersedia dan tidak ada headset aktif. Ketuk pilihan keluaran suara untuk beralih antara Telinga, Speaker dan Otomatis. Panggilan video memakai pengeras suara jika tidak ada headset. Jika menu belum muncul, buka Privasi → Tentang PingMe dan periksa pembaruan komponen Android. Di web, keluaran mengikuti perangkat.');
       if(/\bsos\b|darurat|minta tolong|minta bantuan keluarga/.test(q))return result('Buka Obrolan → SOS. Pilih keluarga yang sudah menerima undangan. Lokasi sekali kirim bersifat opsional. Tahan tombol 3 detik. Lepaskan lebih awal untuk batal. Periksa hasil tiap penerima. Diterima server belum berarti dibaca. SOS ini hanya menghubungi keluarga dan memerlukan internet.','sos');
-      if(/hp hilang|hp yang hilang|dicuri|kehilangan hp|lacak.*tanpa izin/.test(q))return result('PingMe tidak bisa menemukan HP lewat PIN saja. Untuk HP Android hilang, gunakan Hub Pencari Google dengan akun pemilik. Lokasi keluarga hanya dibagikan atas persetujuan.');
+      if(/tanpa izin|lacak.*(pakai|lewat|dengan) pin/.test(q))return result('PingMe tidak mencari HP lewat PIN. Untuk berbagi lokasi keluarga, minta persetujuan di Keluarga Terpercaya.');
+      if(/temukan (hp|ponsel|perangkat)|hub pencari|find (my|hub)|(?:hp|ponsel|handphone|perangkat)(?: saya| yang|ku)? (hilang|dicuri|ketinggalan)|kehilangan (hp|ponsel)|lacak hp saya|bunyikan hp/.test(q))return result('Pilih Temukan HP Saya dari halaman awal atau Privasi. Buka Hub Pencari Google dengan akun yang digunakan di HP Android Anda. PingMe tidak meminta sandi Google atau melacak lewat PIN.','find');
       if(sleep&&(place||/^(keluarga|lokasi)$/.test(context)&&!/telepon|panggilan|dering/.test(q)))return result(guideSleep,'lokasi');
       if(/keluarga|undang.*terpercaya/.test(q)&&!/lihat lokasi|peta/.test(q))return result(guideFamily,'keluarga');
       if(/peta|lihat lokasi|melihat posisi/.test(q))return result('Pada pesan lokasi, ketuk tautan titik. Untuk sesi aktif, ketuk Lihat lokasi langsung → Peta layar penuh. Cubit peta atau gunakan + dan −. Jika titik hilang, periksa waktu pembaruan dan minta pengirim memastikan sesi masih aktif.','lokasi');
       if(place||context==='keluarga'&&/cara(nya)?|minta|bagikan|izin/.test(q))return result(guideLive,'lokasi');
       if(/versi|pembaruan|perbarui|update|upgrade|terbaru/.test(q)&&!/status|produk|profil/.test(q)){
         const features=/fitur|apa saja|apa yang baru|perubahan/.test(q);
-        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?window.pmGuideNotes?window.pmGuideNotes+' ':'PingMe Jaga menambahkan mode hemat saat chat terbuka dan penghentian otomatis jika posisi gagal terkirim selama 2 menit. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
+        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?window.pmGuideNotes?window.pmGuideNotes+' ':'Temukan HP Saya membuka Hub Pencari Google dari halaman awal dan Privasi. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
       }
       if(creator&&!/grup|kanal|iklan|status/.test(q))return result((/apa itu pingme|apa fungsi pingme/.test(q)?guideAbout+'\n\n':'')+byId('about-creator').textContent,'about',link);
       if(register&&!/ulang konfirmasi|lupa|gagal|tidak masuk/.test(q))return result(guideRegister,'register',true);
@@ -8269,6 +8302,11 @@
       box.dataset.topic=answer.topic;
       shopText(box,q,'bg-slate-800 p-2.5 rounded-xl ml-6 break-words');
       const reply=shopText(box,answer.text,'bg-indigo-500/20 text-indigo-200 p-3 rounded-xl mr-2 whitespace-pre-wrap break-words');
+      if(answer.topic==='find'){
+        const find=document.createElement('button');
+        find.type='button';find.className='block mt-2 py-2 font-bold text-emerald-200';
+        find.textContent='Buka Temukan HP Saya';find.onclick=showFindPhone;reply.append(find);
+      }
       if(answer.links){
         for(const [title,url] of [['Buka PingMe','https://pingme-app.vercel.app/'],['Unduh APK Android',guideApk()]]){
           const a=document.createElement('a');

@@ -7,9 +7,13 @@
 - Jika dua menit berlalu tanpa konfirmasi pengiriman posisi ke layanan, sesi pengirim diakhiri saat aplikasi menjalankan pemeriksaan berikutnya. Konfirmasi layanan tidak membuktikan penerima melihat titik. Pembagian tidak dimulai ulang otomatis.
 - APK 23.0.18 memakai layanan lokasi Android saat pengguna memilih berbagi saat layar mati. Interval permintaan Android sekitar 25 detik. Kinerja jika proses web ditangguhkan perlu diuji. Belum ada pengukuran baterai fisik.
 
+## V23.8.42 — Temukan HP Saya melalui Google
+
+Akses sebelum login, Privasi dan Bantuan. Pengaturan sebelumnya dan verifikasi akun pemilik dilakukan oleh Google. PingMe tidak menyalin lokasi atau menyimpan kredensial. Pencarian mandiri melalui server PingMe belum tersedia.
+
 ## Antrean yang belum selesai
 
-- [ ] V23.8.42 — Temukan HP Saya. Verifikasi pemilik dan persetujuan perangkat sebelum kehilangan. Jangan izinkan pencarian hanya dengan PIN.
+- [ ] Uji akses dari APK dan perangkat pinjaman menggunakan HP dan akun uji milik sendiri.
 - [ ] V23.8.43 — Lokasi terakhir yang disetujui, bunyikan HP dan mode kehilangan. Tentukan masa simpan dan penghapusan.
 - [ ] V23.8.44 — Permudah undangan, pencabutan izin keluarga dan SOS tanpa mengirim lokasi otomatis.
 - [ ] V23.8.45 — Audit privasi, penyimpanan dan akses data, lalu lengkapi hasil uji fisik berikut.
