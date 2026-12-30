@@ -51,6 +51,7 @@
     #incoming-call-label{max-width:48%;overflow-wrap:anywhere}
     #record-panel{background:#431526;padding:10px;color:#ffe4e6;font-size:13px}
     #record-panel button{padding:8px 12px;border-radius:12px;background:#9f1239}
+    #ai-modal>div{max-height:94dvh;overflow:auto}
     #action-list article summary{cursor:pointer;color:#a7f3d0;font-weight:700;padding:10px 0}
     #action-list article details p{margin-bottom:10px}
     #action-list button{min-height:42px;text-align:left;padding-inline:16px}
@@ -179,6 +180,7 @@
           <button id="apk-back-register" type="button" class="block text-sm py-2" onclick="webEntry();entryMode(true)">Kembali ke pendaftaran</button>
         </section>
         <div id="welcome-form"></div>
+        <button type="button" class="text-indigo-200 font-bold" onclick="openModal('ai-modal')">🤖 Bantuan pendaftaran dan unduhan</button>
         <a hidden id="apk-direct" class="text-center text-sm font-bold text-emerald-300 py-2" download href="/PingMe-23.0.17.apk">Unduh APK Android lebih dulu</a>
         <button type="button" class="text-emerald-300 text-xs py-2" onclick="closeWelcome()">Lihat aplikasi tanpa masuk</button>
       </div>
@@ -222,7 +224,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.37</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.38</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -252,7 +254,10 @@
             <button id="push-later" type="button" onclick="dismissPush()" class="text-slate-300 px-2 py-3">Nanti</button>
           </div>
         </div>
+        <div class="flex items-center justify-between gap-1 pr-3">
         <button id="missed-calls" hidden type="button" onclick="openMissed()" class="text-left text-xs text-rose-300 font-bold px-4 py-2"></button>
+        <button id="sos-open" hidden type="button" onclick="sosScreen()" class="shrink-0 px-3 py-2 text-xs font-bold rounded-xl bg-rose-900 text-white">🆘 SOS</button>
+        </div>
         <button hidden type="button" id="refresh-rooms" class="text-left text-[11px] text-emerald-300 px-4 py-2" onclick="refreshGroups(true)">↻ Sinkronkan grup</button>
         <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Masuk atau daftar untuk terhubung dengan akun terverifikasi</button>
         <button id="finish-protection" hidden class="rounded-xl bg-amber-950 text-amber-200 text-xs p-3 mx-3 mb-2" onclick="threadSettings(null)">🔒 Enkripsi belum aktif · Aktifkan sekarang</button>
@@ -696,7 +701,7 @@
         <p><b>Permintaan pindah perangkat · paling lama 10 menit.</b> Waktu persetujuan bisa lebih singkat jika sesi masuk sudah berjalan beberapa menit. Permintaan yang kedaluwarsa dibersihkan saat proses perpindahan berikutnya. Kedaluwarsa tidak menghapus akun atau riwayat chat Anda.</p>
         <p><b>Bantuan pendaftaran · 24 jam.</b> Permintaan bantuan pendaftaran yang melewati batas ini keluar dari daftar aktif. Pembersihan dilakukan saat layanan bantuan pendaftaran digunakan. Batas ini tidak berlaku untuk keluhan dan laporan pesan.</p>
         <p><b>Riwayat panggilan · 100 catatan terbaru di perangkat.</b> Saat daftar penuh, catatan baru menggantikan yang paling lama. Batas ini hanya untuk daftar panggilan di aplikasi.</p>
-        <p><b>PingMe Jaga.</b> Anda memilih titik atau tautan dan penerima sebelum mengirim. Lokasi sekali kirim tersimpan di chat pribadi terenkripsi. Saat berbagi langsung, hanya undangan sesi disimpan di chat. Pengiriman titik terenkripsi berhenti saat keluar dari chat. Jika Anda memilih berbagi di latar belakang pada Android, sesi dapat berlanjut saat layar terkunci atau berpindah aplikasi. Hentikan melalui notifikasi. Saat peta dibuka, OpenFreeMap menerima permintaan area peta. Penerima dapat menyimpan atau meneruskannya. Saat tautan dibuka, layanan peta menerima informasi tujuan. Undangan keluarga terenkripsi berlaku tujuh hari. Daftar keluarga disimpan di perangkat ini dan perlu disetujui kembali di perangkat baru. Keanggotaan tidak memberikan akses otomatis ke lokasi.</p>
+        <p><b>PingMe Jaga.</b> Anda memilih titik atau tautan dan penerima sebelum mengirim. Lokasi sekali kirim tersimpan di chat pribadi terenkripsi. Saat berbagi langsung, hanya undangan sesi disimpan di chat. Pengiriman titik terenkripsi berhenti saat keluar dari chat. Jika Anda memilih berbagi di latar belakang pada Android, sesi dapat berlanjut saat layar terkunci atau berpindah aplikasi. Hentikan melalui notifikasi. Saat peta dibuka, OpenFreeMap menerima permintaan area peta. Penerima dapat menyimpan atau meneruskannya. Saat tautan dibuka, layanan peta menerima informasi tujuan. Undangan keluarga terenkripsi berlaku tujuh hari. Daftar keluarga disimpan di perangkat ini dan perlu disetujui kembali di perangkat baru. Keanggotaan tidak memberikan akses otomatis ke lokasi. SOS hanya dikirim ke keluarga yang Anda pilih. Lokasi sekali kirim bersifat opsional dan disimpan seperti pesan pribadi.</p>
         <p><b>Akun dan percakapan.</b> Identitas akun, riwayat PIN, pesan, grup, lampiran dan data pemulihan mendukung akses serta sinkronisasi. Belum ada batas waktu penghapusan otomatis yang berlaku untuk semuanya. Keluar dari akun atau memilih Hapus untukku tidak menghapus data server.</p>
         <p><b>Transaksi dan penanganan laporan.</b> Pesanan, bukti pembayaran, laporan, peringatan dan keberatan dapat tetap tersimpan setelah perkara selesai untuk pemeriksaan atau penyelesaian sengketa. Belum ada jadwal penghapusan otomatis untuk kategori ini.</p>
         <p><b>Jika data sudah tidak diperlukan,</b> minta peninjauan melalui Bantuan → FAQ dan keluhan → Keluhan dan jawaban saya. Sebutkan jenis data dan rentang tanggal. Admin perlu memeriksa kepemilikan, kepentingan pengguna lain dan kewajiban penyimpanan sebelum memutuskan. Permintaan tidak langsung menghapus data.</p>
@@ -967,15 +972,16 @@
   <div id="ai-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-indigo-500/40 rounded-3xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-indigo-300">🤖 Panduan PingMe</h3>
+        <h3 class="text-sm font-extrabold text-indigo-300">🤖 Asisten AdminPingMe</h3>
         <button type="button" onclick="closeModal('ai-modal')" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
       </div>
-      <div id="ai-chat-box" class="h-52 overflow-y-auto bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2 text-xs">
-        <div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl">Ada yang ingin ditanyakan? Misalnya, bagaimana cara mengatasi lupa password, pindah HP, atau menelepon grup?</div>
+      <div id="help-picks" class="flex gap-2 overflow-x-auto pb-1" aria-label="Topik bantuan"></div>
+      <div role="log" id="ai-chat-box" style="height:min(42dvh,23rem)" class=" overflow-y-auto bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2 text-xs">
+        <div class="bg-indigo-500/20 border border-indigo-500/30 text-indigo-200 p-2.5 rounded-xl">Saya asisten otomatis AdminPingMe. Tanyakan cara memakai PingMe. Jangan tulis sandi atau kode rahasia.</div>
       </div>
       <button type="button" onclick="closeModal('ai-modal');deskScreen()" class="text-xs text-emerald-300 font-bold">FAQ dan keluhan · AdminPingMe</button>
       <form onsubmit="askPingMeAI(event)" class="flex space-x-2">
-        <input id="ai-prompt-input" type="text" required placeholder="Tanyakan fitur PingMe…" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+        <input id="ai-prompt-input" maxlength="400" style="min-width:0" type="text" required placeholder="Tanyakan fitur PingMe…" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
         <button type="submit" class="px-3.5 py-2 rounded-xl bg-indigo-500 text-white font-bold text-xs cursor-pointer">Tanya</button>
       </form>
     </div>
@@ -1399,6 +1405,7 @@
       const label=aboutPingMe();
       if(!current||!/^[a-f0-9]{64}$/.test(release.id))return;
       const pending=release.id!==current;
+      if(!pending&&Array.isArray(release.notes))window.pmGuideNotes=release.notes.filter(n=>typeof n==='string').join(' ');
       byId('system-status').textContent=pending?'Pembaruan tersedia':'Terbaru';
       byId('pwa-update').hidden=!pending;
       byId('about-reload').hidden=!pending;
@@ -2240,6 +2247,7 @@
       if (!el) return;
       if(id==='new-product-modal'&&!account)return showAccountLogin();
       if (id === 'new-group-modal') renderGroupMemberOptions();
+      if(id==='ai-modal')initGuide();
       el.classList.remove('hidden');
       el.style.display = 'flex';
     }
@@ -2848,6 +2856,7 @@
         }
         Object.assign(m,meta);delete m.unreadable;
         delete m.familyAction;
+        if(!room&&!sentTo&&p.sos===true)m.sos=true;else delete m.sos;
         if(!room&&!sentTo&&p.family){
           if(['invite','ask'].includes(p.family.op))m.familyAction=p.family.op;
           return p.family;
@@ -2875,6 +2884,7 @@
     async function dmWire(item,m,text){
       const payload={id:m.clientKey,text,quote:m.replyText||'',product:m.product||null};
       if(m.family)payload.family=m.family;
+      if(m.sos)payload.sos=true;
       if(m.jaga)Object.assign(payload,{jaga:m.jaga,until:m.until});
       if(m.cryptoFile)payload.file={attachment:1,path:m.filePath,name:m.fileName,kind:m.mediaType,info:m.cryptoFile,album:m.album};
       if(payload.product?.image?.length>26000&&/^data:image[/]jpeg;base64,/.test(payload.product.image)){
@@ -3199,6 +3209,7 @@
         badge.textContent=messages>0?String(messages):'';
         badge.title=messages+' pesan belum dibaca';
       }
+      const sosButton=byId('sos-open');if(sosButton)sosButton.hidden=!account;
       const historyButton=byId('missed-calls');
       if(historyButton){
         historyButton.hidden=!account;
@@ -3932,6 +3943,7 @@
           ${groupAvatar(m,idx)}
           <div data-read-index="${idx}" data-post="${escapeText(m.postId)}" class="message-bubble ${actions?'with-menu':''} max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
             ${actions?menu(idx):""}
+            ${m.sos&&m.encrypted&&!m.mine&&!state.activeIsGroup?'<button type="button" class="block p-3 mb-1 rounded-xl bg-rose-600 text-white font-bold" onclick="event.stopPropagation();startCall(\'voice\')">🆘 Telepon pengirim</button>':''}
             ${m.familyAction&&m.encrypted&&!m.mine&&!item.shared&&!state.activeIsGroup?'<button type="button" class="block p-2 mb-1 rounded-xl bg-emerald-400 text-slate-950 font-bold" onclick="event.stopPropagation();familyScreen(currentChat())">🛡️ Keluarga Terpercaya</button>':''}
             ${m.jaga&&m.encrypted&&!m.mine&&!item.shared&&m.until>Date.now()?'<button type="button" class="block p-2 mb-1 rounded-xl bg-emerald-400 text-slate-950 font-bold" onclick="event.stopPropagation();viewLive('+idx+')">📍 Lihat lokasi langsung</button>':''}
             ${productCard(m.product)}
@@ -5092,7 +5104,7 @@
           actionButton(list,(dest.id?'Grup · ':labelPin(dest)+' · ')+dest.name,()=>forwardTo(item,m,dest));
         }
       });
-      if(m.mine&&!m.familyNotice&&!m.jaga&&!m.deliveryDenied&&!m.mediaType&&!m.mediaUrl&&!m.filePath&&mayPost(item)){
+      if(m.mine&&!m.sos&&!m.familyNotice&&!m.jaga&&!m.deliveryDenied&&!m.mediaType&&!m.mediaUrl&&!m.filePath&&mayPost(item)){
         add(m.clientKey||item.shared?'Edit':'Edit di perangkat ini',()=>{
           const text=prompt('Edit pesan',m.text)?.trim();
           if(!text||text===m.text)return;
@@ -5125,8 +5137,9 @@
       document.getElementById('reply-preview-bar').classList.add('hidden');
     }
 
-    document.addEventListener('visibilitychange',()=>{if(document.hidden){if(peta)closePeta();if(!liveJaga?.native)endLive();}});
-    window.addEventListener('pagehide',()=>endLive());
+    document.addEventListener('visibilitychange',jagaVisibility);
+    window.addEventListener('pageshow',jagaVisibility);
+    window.addEventListener('pagehide',e=>{if(!e.persisted)endLive();else jagaVisibility();});
     // Local consent is separate from message history, backups and public PINs.
     const familyBusy=new Set();
     const familyTTL=7*86400000;
@@ -5202,6 +5215,100 @@
         showToast(op==='remove'?'Dihapus di HP ini. Pemberitahuan ke kontak belum terkonfirmasi.':'Belum berhasil. Periksa koneksi, kontak dan keamanan chat.');
       }finally{familyBusy.delete(key);}
     }
+    function sosTargets(){
+      return state.contacts.flatMap(item=>{
+        const entry=familyGet(item.pin);
+        return entry?.status==='active'&&!item.shared?[{item,token:entry.token,pin:item.pin,name:item.name,number:item.contactPin,owner:account.uid}]:[];
+      });
+    }
+    function sosAllowed(t){
+      const f=familyGet(t.pin);
+      return !!account&&account.uid===t.owner&&f?.status==='active'&&f.token===t.token&&state.contacts.includes(t.item)&&
+        t.item.pin===t.pin&&t.item.name===t.name&&t.item.contactPin===t.number&&!t.item.shared;
+    }
+    async function sosDeliver(t,point){
+      if(!sosAllowed(t))return 'Kontak berubah. Tidak dikirim.';
+      if(point&&!freshPoint(point))point=null;
+      const text='🆘 Saya butuh bantuan. Tolong segera hubungi saya.'+(point?'\n📍 Posisi HP '+new Date(point.at).toLocaleTimeString('id-ID')+' · ±'+Math.ceil(point.accuracy)+' m\nhttps://www.google.com/maps?q='+freshPoint(point):'\nLokasi tidak disertakan.');
+      const msg={clientKey:crypto.randomUUID(),sender:state.myName,text,encrypted:true,mine:true,sentAt:Date.now(),sos:true};
+      const wire=await dmWire(t.item,msg,text);
+      if(!sosAllowed(t)||!wire?.startsWith('P22.')||point&&!freshPoint(point))return 'Tidak dikirim. Periksa kontak atau lokasi.';
+      const ok=await boundedSend(signal=>cloudSendRow(t.pin,wire,true,'',msg.clientKey,false,signal));
+      if(!ok)return 'Belum terkonfirmasi. Coba hubungi langsung.';
+      if(account?.uid===t.owner&&state.contacts.includes(t.item)){
+        msg.time=new Date(msg.sentAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+        msg.status='[D]';t.item.messages.push(msg);saveState();renderChatList();
+        if(currentChat()===t.item)renderMessages();
+      }
+      return 'Diterima server. Belum tentu dibaca.';
+    }
+    function sosScreen(){
+      if(!account)return showAccountLogin();
+      const box=settingScreen('🆘 SOS Keluarga'),targets=sosTargets();
+      shopText(box,'Pesan ini meminta keluarga segera menghubungi Anda. Perlu internet dan tidak menghubungi layanan darurat.');
+      if(!targets.length){
+        shopText(box,'Belum ada undangan yang diterima di HP ini.');
+        actionButton(box,'Buka Keluarga Terpercaya',()=>familyScreen());return;
+      }
+      const choices=targets.map(t=>{
+        const label=document.createElement('label'),input=document.createElement('input');
+        input.type='checkbox';label.className='rounded-xl p-3 bg-slate-800 text-sm break-words';
+        label.append(input,' '+t.name+' · PIN '+labelPin(t.item));box.append(label);
+        return input;
+      });
+      const gps=document.createElement('label'),opt=document.createElement('input');
+      opt.type='checkbox';gps.className='p-2 text-sm';gps.append(opt,' Sertakan lokasi sekali jika tersedia');box.append(gps);
+      const note=shopText(box,'Pilih penerima. Lepaskan sebelum 3 detik untuk membatalkan.','text-sm text-amber-200');
+      const hold=document.createElement('button');
+      hold.type='button';hold.className='rounded-xl p-4 bg-rose-600 font-bold text-white';
+      hold.style.cssText='touch-action:none;user-select:none;text-align:center';
+      box.append(hold);
+      let timer=null,busy=false,started;
+      function cancel(){
+        if(timer!==null)clearInterval(timer);timer=null;
+        document.removeEventListener('visibilitychange',cancel);
+        window.removeEventListener('blur',cancel);
+        if(!busy)hold.textContent='Tahan 3 detik untuk kirim SOS';
+      }
+      function begin(){
+        if(timer!==null||busy||document.hidden)return;
+        const selected=targets.filter((t,i)=>choices[i].checked),include=opt.checked;
+        if(!selected.length){note.textContent='Pilih sedikitnya satu penerima.';return;}
+        started=performance.now();
+        document.addEventListener('visibilitychange',cancel);
+        window.addEventListener('blur',cancel);
+        timer=setInterval(async()=>{
+          if(!hold.isConnected||document.hidden||include!==opt.checked||targets.some((t,i)=>selected.includes(t)!==choices[i].checked))return cancel();
+          const left=3000-(performance.now()-started);
+          if(left>0){hold.textContent='Lepaskan untuk batal · '+Math.ceil(left/1000);return;}
+          busy=true;cancel();hold.disabled=true;hold.textContent='Mengirim…';
+          for(const input of [...choices,opt])input.disabled=true;
+          let point=null;
+          if(include&&selected.some(sosAllowed)){
+            note.textContent='Mencari lokasi hingga 5 detik. Jika tidak tersedia, SOS tetap dikirim.';
+            try{
+              const pos=await Promise.race([new Promise((yes,no)=>navigator.geolocation.getCurrentPosition(yes,no,{maximumAge:15000,timeout:4500,enableHighAccuracy:true})),new Promise(yes=>setTimeout(yes,5000))]);
+              const p={lat:pos.coords.latitude,lon:pos.coords.longitude,accuracy:pos.coords.accuracy,at:pos.timestamp};
+              if(freshPoint(p))point=p;
+            }catch{}
+          }
+          note.textContent=point?'Lokasi disertakan.':'SOS tanpa lokasi.';
+          const rows=selected.map(t=>shopText(box,t.name+' · Mengirim…'));
+          await Promise.all(selected.map(async(t,i)=>{
+            let result;
+            try{result=await sosDeliver(t,point)}catch{result='Belum terkonfirmasi. Periksa jaringan dan enkripsi.'}
+            rows[i].textContent=t.name+' · '+result;
+          }));
+          hold.textContent='Lihat hasil di bawah';
+          if(!hold.isConnected)showToast('Periksa hasil SOS di obrolan penerima.');
+        },100);
+      }
+      cancel();
+      hold.onpointerdown=e=>{if(e.button===0&&e.isPrimary){hold.setPointerCapture(e.pointerId);begin()}};
+      hold.onpointerup=hold.onpointercancel=hold.onlostpointercapture=hold.onkeyup=hold.onblur=cancel;
+      hold.oncontextmenu=e=>e.preventDefault();
+      hold.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat)begin()}};
+    }
     function familyScreen(only=null){
       if(!account)return;
       const owner=account.uid,box=settingScreen('🛡️ Keluarga Terpercaya');
@@ -5222,6 +5329,8 @@
           pending++;
           if(f.status==='active'){
             shopText(card,'Terhubung · Lokasi hanya atas izin','w-full text-emerald-300 text-xs');
+            const shared=[...(item.messages||[])].reverse().find(m=>m.jaga&&!m.mine&&m.encrypted&&m.until>Date.now());
+            if(shared)add('Lihat lokasi langsung',()=>{if(familyGet(item.pin)?.token===f.token&&familyChat(item))viewLive(item.messages.indexOf(shared))});
             add('Bagikan lokasi saya',()=>{if(familyGet(item.pin)?.token===f.token&&familyChat(item))openJaga()});
             send('Minta lokasi','ask');send('Hapus dari keluarga','remove');
           }else{
@@ -5263,6 +5372,8 @@
       const view=peta={session};
       const note=byId('peta-note');
       note.textContent='Memuat peta…';
+      byId('peta-canvas').style.visibility='';
+      byId('peta-external').hidden=false;
       byId('peta').showModal();
       updatePeta(match[1]+','+match[2]);
       try{
@@ -5277,8 +5388,9 @@
         if(view!==peta)return;
         const map=view.map=new window.maplibregl.Map({container:'peta-canvas',style:'https://tiles.openfreemap.org/styles/liberty',center:view.center,zoom:16});
         view.marker=new window.maplibregl.Marker({color:'#059669'}).setLngLat(view.center).addTo(map);
+        if(session&&!session.point)view.marker.getElement().hidden=true;
         map.addControl(new window.maplibregl.NavigationControl({showCompass:false}));
-        map.on('load',()=>{if(view===peta)note.textContent='Geser atau cubit peta untuk memperbesar.'});
+        map.on('load',()=>{if(view===peta)note.textContent=view.session?.note||'Geser atau cubit peta untuk memperbesar.'});
         map.on('error',()=>{if(view===peta&&!map.isStyleLoaded())note.textContent='Peta belum termuat. Coba Google Maps.'});
       }catch{if(view===peta)note.textContent='Peta belum tersedia. Buka Google Maps.'}
     }
@@ -5313,10 +5425,27 @@
       byId('jaga-explain').hidden=!mins;
       byId('jaga-bg-row').hidden=!mins||typeof window.pmPrepareLive!=='function';
       if(!mins)byId('jaga-bg').checked=false;
+      byId('jaga-explain').textContent=byId('jaga-bg').checked?'Berbagi tetap berjalan selama durasi yang dipilih. Keluar dari chat atau tekan Berhenti di notifikasi untuk mengakhiri.':typeof window.pmPrepareLive==='function'?'Centang pilihan di bawah agar lokasi tetap terkirim saat layar mati. Jika tidak, biarkan chat terbuka.':'Biarkan chat tetap terbuka. Untuk berbagi saat layar mati gunakan komponen Android PingMe 23.0.17 atau lebih baru.';
       byId('jaga-send').textContent=mins?'🔒 Mulai berbagi':'🔒 Kirim lokasi';
     }
+    function jagaVisibility(){
+      const s=liveJaga;
+      if(s&&!liveValid(s))return endLive(s);
+      if(document.hidden){
+        if(peta)byId('peta-canvas').style.visibility='hidden';
+        return;
+      }
+      if(peta){
+        byId('peta-canvas').style.visibility='';
+        peta.map?.resize();
+      }
+      if(!s)return;
+      if(!s.msg.mine)void pollCloudIncoming(true);
+      if(s.point&&Math.abs(Date.now()-s.last)<60000)liveNote(s,s.note,s.point);
+      else liveNote(s,'Menunggu posisi baru…');
+    }
     function liveValid(s){
-      return liveJaga===s&&!!account&&(!document.hidden||s.native)&&!state.activeIsGroup&&
+      return liveJaga===s&&!!account&&(!document.hidden||s.native||!s.msg.mine)&&!state.activeIsGroup&&
         Date.now()<s.until&&performance.now()<s.deadline&&sameDestination(s.route)&&
         s.route.item.messages.includes(s.msg)&&s.msg.jaga===s.token&&s.msg.encrypted;
     }
@@ -5325,7 +5454,16 @@
       byId('live-note').textContent=note;
       const link=byId('live-map');
       link.hidden=!point;
-      if(peta?.session===s){if(point)updatePeta(point);else closePeta();}
+      s.point=point;s.note=note;
+      if(peta?.session===s&&!document.hidden){
+        const external=byId('peta-external');
+        external.hidden=!point;
+        if(point)updatePeta(point);
+        else external.removeAttribute('href');
+        const marker=peta.marker?.getElement();
+        if(marker)marker.hidden=!point;
+        byId('peta-note').textContent=note;
+      }
       if(point)link.href='https://www.google.com/maps?q='+point;
       else link.removeAttribute('href');
     }
@@ -5405,7 +5543,7 @@
       s.timer=setInterval(()=>{
         if(!liveValid(s))return endLive(s);
         if(s.native&&!s.ready&&Date.now()>s.readyBy)return endLive(s,'Berbagi latar belakang belum siap. Periksa izin notifikasi.');
-        if(s.last&&Date.now()-s.last>=60000)liveNote(s,'Belum ada posisi baru.');
+        if(s.point&&s.last&&Math.abs(Date.now()-s.last)>=60000)liveNote(s,'Menunggu posisi terbaru. Titik lama disembunyikan.');
         if(msg.mine&&s.next<=Date.now())void publishLive(s);
       },1000);
       try{
@@ -5415,7 +5553,7 @@
           if(!liveValid(s))return endLive(s);
           s.connected=status==='SUBSCRIBED';
           if(!s.connected)return liveNote(s,'Koneksi terputus. Menunggu jaringan…');
-          liveNote(s,msg.mine?'Menyiapkan posisi…':'Menunggu posisi terbaru…');
+          if(!s.point||Date.now()-s.last>=60000)liveNote(s,msg.mine?'Menyiapkan posisi…':'Menunggu posisi terbaru…');
           if(msg.mine)void publishLive(s);
         });
       }catch{endLive(s,'Lokasi langsung belum tersedia.');}
@@ -7946,21 +8084,75 @@
         });
       }catch(_){showToast('Layanan belum terbuka. Periksa akses dan koneksi.')}
     }
-    function askPingMeAI(e){
-      e.preventDefault();
-      const inp=byId('ai-prompt-input'),box=byId('ai-chat-box'),q=inp.value.trim();
-      if(!q)return;
+    function initGuide(){
+      if(byId('help-picks').childElementCount)return;
+      for(const title of ['Apa itu PingMe?','Cara daftar','Link aplikasi','Pembuat PingMe','Fitur terbaru','Keluarga Terpercaya','Lokasi langsung','Lokasi saat layar mati','SOS','Pindah HP','Lupa sandi','Notifikasi','Kontak dan QR','Pesan suara','Album foto','Salin pesan','Grup','Panggilan grup','Status','Kanal','Bot','Brankas','Etalase','PIN cantik','Enkripsi','Blokir','Laporkan pesan','Privasi']){
+        const pick=document.createElement('button');
+        pick.type='button';pick.textContent=title;pick.className='shrink-0 rounded-xl p-2 bg-slate-800 text-xs text-emerald-200';
+        pick.onclick=()=>askPingMeAI(null,title);byId('help-picks').append(pick);
+      }
+    }
+    const guideAbout='PingMe menghubungkan keluarga, sahabat dan komunitas lewat PIN 6 angka tanpa harus memakai nomor HP sebagai identitas. Daftar dengan email, lalu gunakan PIN atau QR untuk menambah teman. Anda bisa mengobrol, menelepon, berbagi status, berjualan di Etalase dan saling menjaga lewat PingMe Jaga.';
+    const guideCreator='PingMe digagas dan dimiliki oleh Admin Pusat PingMe. Pengembangan aplikasinya dibantu ChatGPT. Semboyan kami “PingMe — Menghubungkan, Menjaga, dan Melindungi.”';
+    const guideFamily='1. Buka Privasi → Keluarga Terpercaya → Undang kontak. Pilih orang yang Anda kenal.\n2. Penerima membuka chat → ⋮ → Keluarga Terpercaya → Terima atau Tolak. Undangan berlaku 7 hari.\n3. Setelah terhubung, pilih Minta lokasi atau Bagikan lokasi saya. Permintaan tidak mengaktifkan GPS orang lain. Gunakan Hapus dari keluarga untuk mengakhiri hubungan. Setelah pindah HP perlu persetujuan baru.';
+    const guideSleep='Pengirim perlu APK 23.0.17 atau lebih baru. Pilih + → Lokasi saya → durasi Langsung. Centang “Tetap berbagi saat layar mati”, lalu Mulai berbagi. Izinkan lokasi dan notifikasi. Pastikan notifikasi Berhenti muncul. Jangan keluar dari chat.\nDi HP penerima, buka kembali PingMe setelah layar menyala. Peta menunggu titik baru jika posisi lama sudah lewat satu menit. Jika sesi selesai, minta pengirim memulai lagi.';
+    const guideRegister='1. Pilih Daftar akun di layar awal. Jika sudah menjelajah, buka Privasi → Akun dan akses masuk.\n2. Isi nama, email aktif dan sandi minimal 10 karakter. Tekan Daftar dan kirim konfirmasi.\n3. Buka email konfirmasi, lalu kembali ke PingMe dan pilih Masuk. Periksa Spam bila email belum datang. PIN 6 angka Anda tampil di bagian atas setelah berhasil masuk.';
+    const guideLive='Buka chat pribadi → + → Lokasi saya. Izinkan lokasi presisi dan cek nama penerima serta akurasi. Pilih Sekali kirim atau Langsung selama 15 menit, 1 jam atau 8 jam. Tekan Kirim lokasi atau Mulai berbagi. Penerima mengetuk Lihat lokasi langsung → Peta layar penuh. Tekan Berhenti untuk mengakhiri sesi.';
+    function guideNormalize(q){
+      return String(q).normalize('NFKC').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
+        .replace(/\bping me\b/g,'pingme').replace(/\b(pitur|fiture|fitur2|feature)\b/g,'fitur')
+        .replace(/\b(ling|lik|linknya|tautan(?:nya)?)\b/g,'link').replace(/\b(terpecaya|terperjaya|ter percaya)\b/g,'terpercaya')
+        .replace(/\b(keluargaku|keluarganya|keluarga2|kluarga|kelurga|keluaga|family)\b/g,'keluarga')
+        .replace(/\b(group|grupnya|grub)\b/g,'grup').replace(/\b(chatbot|chatboot|boot)\b/g,'bot')
+        .replace(/\b(wpa)\b/g,'pwa').replace(/\b(notipikasi|notifkasi)\b/g,'notifikasi')
+        .replace(/\b(tlp|telp|nelpon|nelfon|vcall)\b/g,'telepon');
+    }
+    function guideAnswer(raw,context=''){
+      const q=guideNormalize(raw);
+      const result=(text,topic='',links=false)=>({text,topic,links});
+      const faq=deskFAQ.find(t=>guideNormalize(t.q)===q);
+      const place=/lokasi|posisi|keluarga|gps|peta|pingme jaga|live location|melacak|lacak/.test(q);
+      const sleep=/mati|tidur|terkunci|dikunci|layar padam|latar belakang|tertutup|hilang|terhenti|background|minimize|terputus/.test(q);
+      const creator=/pembuat|pengembang|pendiri|penggagas|pemilik|ciptaan|pencipta|owner|developer|dibuat oleh|dikembangkan oleh|siapa.*(membuat|buat|bikin|mengembangkan|mendirikan|punya|dibalik|di balik)|karya siapa|chatgpt/.test(q);
+      const link=/link|download|unduh|instal|pasang apk|alamat web|situs resmi/.test(q)&&!/iklan|produk|kanal|video|foto|dokumen|berkas|file|verifikasi|sandi|password|pemulihan|email|cadangan/.test(q);
+      const register=/mendaftar|pendaftaran|daftar (akun|baru|di pingme|pingme)|buat akun|bikin akun|registrasi|mulai menggunakan|cara daftar|^daftar$|daftarnya/.test(q);
+      if(/\bsos\b|darurat|minta tolong|minta bantuan keluarga/.test(q))return result('Buka Obrolan → SOS. Pilih keluarga yang sudah menerima undangan. Lokasi sekali kirim bersifat opsional. Tahan tombol 3 detik. Lepaskan lebih awal untuk batal. Periksa hasil tiap penerima. Diterima server belum berarti dibaca. SOS ini hanya menghubungi keluarga dan memerlukan internet.','sos');
+      if(/hp hilang|hp yang hilang|dicuri|kehilangan hp|lacak.*tanpa izin/.test(q))return result('PingMe tidak bisa menemukan HP lewat PIN saja. Untuk HP Android hilang, gunakan Hub Pencari Google dengan akun pemilik. Lokasi keluarga hanya dibagikan atas persetujuan.');
+      if(sleep&&(place||/^(keluarga|lokasi)$/.test(context)&&!/telepon|panggilan|dering/.test(q)))return result(guideSleep,'lokasi');
+      if(/keluarga|undang.*terpercaya/.test(q)&&!/lihat lokasi|peta/.test(q))return result(guideFamily,'keluarga');
+      if(/peta|lihat lokasi|melihat posisi/.test(q))return result('Pada pesan lokasi, ketuk tautan titik. Untuk sesi aktif, ketuk Lihat lokasi langsung → Peta layar penuh. Cubit peta atau gunakan + dan −. Jika titik hilang, periksa waktu pembaruan dan minta pengirim memastikan sesi masih aktif.','lokasi');
+      if(place||context==='keluarga'&&/cara(nya)?|minta|bagikan|izin/.test(q))return result(guideLive,'lokasi');
+      if(/versi|pembaruan|perbarui|update|upgrade|terbaru/.test(q)&&!/status|produk|profil/.test(q)){
+        const features=/fitur|apa saja|apa yang baru|perubahan/.test(q);
+        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?window.pmGuideNotes?window.pmGuideNotes+' ':'Bantuan diperluas, SOS keluarga tersedia dan peta sesi aktif dapat kembali setelah layar menyala. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
+      }
+      if(creator&&!/grup|kanal|iklan|status/.test(q))return result((/apa itu|apa fungsi/.test(q)?guideAbout+'\n\n':'')+guideCreator,'about',link);
+      if(register&&!/ulang konfirmasi|lupa|gagal|tidak masuk/.test(q))return result(guideRegister,'register',link);
+      if(link)return result('Ini tautan resmi PingMe. Bagikan tautan web untuk semua perangkat, atau unduh APK untuk Android.','download',true);
+      if(/apa(kah)? (itu )?(aplikasi )?pingme|pingme (itu apa|untuk apa|adalah|apa)|untuk apa|fungsi(nya)?( pingme| aplikasi ini)?$|tujuan pingme|tentang pingme|modul|fitur|keunggulan|apa saja|^pingme$|tanpa nomor/.test(q)&&!/(grup|kanal|status|brankas|etalase|notifikasi|bot|pin cantik|blokir|enkripsi|panggilan|kamera|pesan)/.test(q))return result(guideAbout,'about');
+      if(/hubungi admin|keluhan|komplain|pengaduan|bantuan admin|admin pusat|layanan informasi/.test(q)&&!/lupa|sandi/.test(q))return result('Pilih FAQ dan keluhan · AdminPingMe di bawah ini. Setelah masuk, Anda juga bisa membuka Privasi → Layanan informasi. Sertakan kendala dan versi PingMe. Jangan kirim kata sandi, OTP atau kunci pemulihan.');
+      if(/blokir/.test(q))return result('Buka chat pribadi → ⋮ → Blokir / buka blokir. Daftarnya ada di Privasi → Kontak diblokir. Riwayat lama tetap ada. Grup bersama tidak ikut diblokir.');
+      if(/lapor|pelanggaran|penipuan|spam|peringatan/.test(q))return result('Ketuk ⌄ pada pesan yang diterima → Laporkan pesan. Periksa bukti dan alasan sebelum mengirim. Untuk melihat peringatan atau mengajukan keberatan, buka Privasi → Pesan resmi Admin PingMe.');
+      if(/riwayat.*pin|ganti pin|ubah pin/.test(q))return result('Buka Etalase → PIN cantik → Riwayat Pergantian PIN. PIN publik membantu teman menemukan Anda. Setelah mengganti PIN, bagikan QR terbaru dan periksa kontak tanpa menghapus chat.');
+      if(/dibaca|pembaca|siapa.*(baca|lihat)|dilihat/.test(q))return result('Buka status Anda lalu pilih Dilihat oleh. Untuk pesan grup yang Anda kirim, ketuk ⌄ pada pesan → Dibaca oleh.');
+      if(/(bagikan|share|link|sebar).*(produk|iklan|etalase)|(produk|iklan|etalase).*(bagikan|share|link)/.test(q))return result('Di Etalase, buka produk dan pilih Bagikan. Pilih aplikasi tujuan. Dukungan foto dan keterangan bergantung pada aplikasi penerima. Gunakan Salin tautan jika diperlukan.');
+      if(/album|banyak foto|beberapa foto/.test(q))return result('Di chat pilih + → Foto. Pilih beberapa gambar atau gunakan Tambah Foto di pratinjau. Periksa penerima dan tekan Kirim. Foto satu kiriman ditampilkan sebagai album.');
+      if(/\bping\b|getar/.test(q))return result('Buka chat pribadi atau grup, tekan PING!!! di samping telepon untuk menarik perhatian. Getaran mengikuti pengaturan penerima.');
+      if(/ubah nama kontak|ganti nama kontak|edit nama kontak/.test(q))return result('Di chat pribadi buka ⋮ → Edit nama kontak. Perubahan nama berlaku di perangkat Anda.');
+      if(/\bpwa\b|\bapk\b|\bweb\b/.test(q)&&!/pindah|ganti|login|masuk|lupa/.test(q))return result('Web dibuka lewat peramban. PWA adalah versi web yang dipasang ke layar utama. APK adalah aplikasi Android yang mendukung dering dan berbagi lokasi di latar belakang.','download',true);
+      if(/\b(hai|halo|assalamualaikum|salam)\b/.test(q)&&q.split(' ').length<4)return result('Halo! Saya asisten otomatis AdminPingMe. Pilih topik di atas atau tulis pertanyaan tentang PingMe.');
+      if(faq?.a)return result(faq.a);
       const topics=[
         [/^(?!.*(?:kunci pemulihan|kode pemulihan)).*(?:lupa|pas+\s*w|sandi|reset|pemulihan akun|pulihkan akun|hubungi admin)/i,'Di halaman masuk, buka Lupa kata sandi? · Bantuan admin. Isi email terdaftar lalu tekan Kirim tautan pemulihan. Buka email terbaru, cek Spam juga, lalu buat sandi baru minimal 10 karakter. Jika email belum tiba, pilih Hubungi Admin PingMe di formulir tadi. Jangan kirim sandi atau kode kepada siapa pun.'],
         [/pindah|ganti (hp|perangkat)|backup|cadang|restore|pulihkan data|43 karakter/i,'Masuk ke APK dengan akun yang sama lalu pilih Pindah dari perangkat aktif. Di PWA lama buka Privasi → Setujui perangkat baru dan masukkan 8 angka dari APK. Kontak ikut disalin. Kode panjang hanya untuk cadangan lama.'],
         [/riwayat panggilan|log panggilan|tak terjawab|tidak terjangkau|missed call/i,'Buka Obrolan → Riwayat panggilan. Lihat arah, waktu dan hasil panggilan. Tidak terjangkau berarti PingMe belum menerima respons perangkat tujuan.'],
         [/(grup|group).*(call|tel[ep]|panggil|video)|(call|tel[ep]|panggil|video).*(grup|group)/i,'Buka grup bersama, tekan 📞 atau 📹. Pilih hingga empat anggota lalu tekan Panggil. Pengundang bisa mengakhiri untuk semua. Jika grup dibatasi, hanya admin dapat memulai.'],
-        [/notifi|notif|dering|standby|tertutup|tidak bunyi|layar terkunci/i,'Buka Privasi → Pengaturan Suara & Notifikasi. Pilih Aktifkan atau Lihat cara. Periksa izin notifikasi di HP dan di situs PingMe. Kembali ke PingMe dan pilih Tes notifikasi setelah terdaftar.'],
-        [/status|story|cerita/i,'Di Obrolan tekan + Buat Status untuk membagikan teks atau foto selama 24 jam kepada kontak yang saling berkirim pesan dan anggota grup bersama. Ketuk lingkaran untuk melihat, berpindah atau membalas status.'],
-        [/edit pesan|ubah pesan|koreksi|ralat/i,'Ketuk pesan teks yang Anda kirim, pilih Edit, ubah teks lalu simpan. Pesan akan ditandai diedit.'],
+        [/notifi|notif|dering|standby|tertutup|tidak bunyi|layar terkunci/i,'Buka Privasi → Pengaturan → Suara dan notifikasi. Pilih Aktifkan atau Lihat cara. Periksa izin notifikasi di HP dan di situs PingMe. Kembali ke PingMe dan pilih Tes notifikasi setelah terdaftar.'],
+        [/status|story|cerita/i,'Di Obrolan tekan + Buat Status untuk membagikan teks, foto dari kamera atau video selama 24 jam kepada kontak yang saling berkirim pesan dan anggota grup bersama. Ketuk lingkaran untuk melihat, berpindah atau membalas status.'],
+        [/edit pesan|ubah pesan|koreksi|ralat/i,'Ketuk ⌄ pada pesan teks yang Anda kirim, pilih Edit, ubah teks lalu simpan. Pesan akan ditandai diedit.'],
         [/offline|sinyal|signal|jaringan|internet|tertunda/i,'Pesan teks menunggu di perangkat saat offline. Buka kembali PingMe dengan internet aktif agar antrean dikirim. Jangan hapus data browser saat masih ada pesan tertunda.'],
         [/brankas|catatan/i,'Buka Brankas untuk mencatat. Catatan lokal tidak dienkripsi. Jangan simpan kata sandi, OTP atau kode pemulihan.'],
-        [/profil|foto akun/i,'Buka Privasi untuk memperbarui nama atau foto profil. Untuk mengganti nama kontak di HP Anda, ketuk namanya di ruang chat pribadi.'],
+        [/profil|foto akun/i,'Buka Privasi untuk memperbarui nama atau foto profil. Untuk mengganti nama kontak di HP Anda, pilih ⋮ → Edit nama kontak.'],
         [/privasi|keamanan data|data pribadi/i,'Buka Privasi → Informasi aplikasi · FAQ keamanan data. Amankan email dan perangkat. Ketuk ikon keamanan di ruang chat untuk melihat perlindungan pesan.'],
         [/voice note|pesan suara|rekam|kamera|kirim video/i,'Gunakan mikrofon di sebelah kolom pesan untuk pesan suara. Untuk foto atau video tekan + dan pilih sumber media. Izinkan kamera dan mikrofon sesuai kebutuhan.'],
         [/panggil|telepon|telpon|call|vc\b/i,'Buka percakapan dan tekan 📞 untuk suara atau 📹 untuk video. Izinkan mikrofon dan kamera. Riwayat panggilan ada di Obrolan.'],
@@ -7972,16 +8164,40 @@
         [/admin.*(iklan|etalase|rekening)|rekening.*admin/i,'Akun admin iklan yang ditunjuk masuk seperti biasa, lalu buka Privasi → Pusat Admin. Cocokkan referensi dengan mutasi bank sebelum menyetujui pesanan.'],
         [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk dan harga. Tambahkan hingga 5 foto, satu per satu atau sekaligus jika tersedia. Foto pertama menjadi sampul. Ketuk Tayangkan. Untuk menambah foto pada iklan lama, pilih Edit iklan lalu Simpan perubahan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
         [/bot|otomatis|kata kunci/i,'Di Kanal → + Bot, isi kata kunci dan jawaban. Aktifkan balasan otomatis. Contoh kata harga dibalas Rp2.000 saat PingMe terbuka.'],
-        [/hapus|salin|teruskan|balas pesan/i,'Ketuk pesan. Hapus untukku menghilangkan salinan di perangkat ini. Hapus untuk semua tersedia untuk pengirim atau admin grup.'],
+        [/hapus|salin|teruskan|balas pesan/i,'Ketuk ⌄ di sudut pesan, lalu pilih Salin, Balas, Teruskan atau Hapus. Hapus untukku menghilangkan salinan di perangkat ini. Hapus untuk semua tersedia untuk pengirim atau admin grup.'],
         [/grup|admin|anggota/i,'Pilih + Grup dan centang anggota. Di Kelola, pemilik bisa menunjuk admin. Admin bisa membatasi siapa yang boleh mengirim.'],
         [/foto|berkas|file|dokumen|video kiriman|unduh/i,'Ketuk + di obrolan untuk mengirim berkas hingga 25 MB. Di HP penerima pilih Buka atau Unduh, lalu simpan.'],
         [/panggilan|telepon|dering|notifikasi/i,'Buka Privasi → Pengaturan → Suara dan notifikasi. Izinkan mikrofon untuk telepon dan kamera untuk video.'],
         [/daftar|masuk|akun|email/i,'Pilih Daftar di halaman awal, konfirmasi email lalu masuk. Gunakan Privasi untuk memindahkan akun. Satu akun aktif di satu perangkat.'],
-        [/pin|kontak|teman|qr/i,'Pilih + PIN lalu isi enam angka teman atau pilih Scan QR. Tekan QR di perangkat teman untuk menampilkan kodenya.']
+        [/\bpin\b|kontak|teman|qr/i,'Pilih + PIN lalu isi enam angka teman atau pilih Scan QR. Tekan QR di perangkat teman untuk menampilkan kodenya.']
       ];
+      const hit=topics.find(([re])=>re.test(q));
+      return result(hit?.[1]||'Saya belum menemukan panduan yang cocok. Pilih topik di atas atau gunakan FAQ dan keluhan untuk bertanya kepada AdminPingMe. Jangan sertakan sandi atau kunci pemulihan.');
+    }
+    function guideApk(){return new URL(byId('apk-direct').getAttribute('href'),'https://pingme-app.vercel.app/').href}
+    function askPingMeAI(e,preset){
+      e?.preventDefault();
+      const inp=byId('ai-prompt-input'),box=byId('ai-chat-box'),q=(preset||inp.value).trim();
+      if(!q)return;
+      const answer=guideAnswer(q,box.dataset.topic);
+      box.dataset.topic=answer.topic;
       shopText(box,q,'bg-slate-800 p-2.5 rounded-xl ml-6 break-words');
-      shopText(box,deskFAQ.find(t=>t.q.toLowerCase()===q.toLowerCase())?.a||topics.find(([re])=>re.test(q))?.[1]||'Fitur mana yang dimaksud? Coba “lupa password”, “pindah HP”, “notifikasi”, “panggilan grup”, “status”, “jual produk”, “PIN cantik” atau “enkripsi”.','bg-indigo-500/20 text-indigo-200 p-2.5 rounded-xl mr-6');
-      inp.value='';box.scrollTop=box.scrollHeight;
+      const reply=shopText(box,answer.text,'bg-indigo-500/20 text-indigo-200 p-3 rounded-xl mr-2 whitespace-pre-wrap break-words');
+      if(answer.links){
+        for(const [title,url] of [['Buka PingMe','https://pingme-app.vercel.app/'],['Unduh APK Android',guideApk()]]){
+          const a=document.createElement('a');
+          a.href=url;a.textContent=title+' ↗';a.className='block text-emerald-300 font-bold underline mt-2';
+          if(title.startsWith('Unduh'))a.download='';
+          else a.target='_blank';
+          a.rel='noopener noreferrer';reply.append(a);
+          const copy=document.createElement('button');copy.type='button';copy.className='block text-xs text-white py-2';
+          copy.textContent='Salin '+(title.startsWith('Unduh')?'tautan APK':'tautan web');copy.onclick=()=>copyText(url,'Tautan disalin.');reply.append(copy);
+        }
+      }
+      while(box.children.length>31)box.firstElementChild.remove();
+      if(!preset)inp.value='';
+      box.scrollTop=box.scrollHeight;
+      if(reply.offsetHeight>box.clientHeight-20)box.scrollTop-=reply.offsetHeight-box.clientHeight+24;
     }
 
     function renderHeader() {
@@ -8450,7 +8666,7 @@
             <option value="480">Langsung · 8 jam</option>
           </select>
           <p id="jaga-explain" hidden class="text-sm text-emerald-200 mt-2">Posisi diperbarui sekitar 30 detik sekali. Keluar dari chat mengakhiri sesi. Secara bawaan, pindah aplikasi atau mengunci layar juga mengakhirinya.</p>
-          <label id="jaga-bg-row" hidden class="block py-3 text-sm"><input type="checkbox" id="jaga-bg"> Lanjutkan saat layar terkunci atau pindah aplikasi. Harus ada izin notifikasi. Ketuk Berhenti di notifikasi untuk mengakhiri.</label>
+          <label id="jaga-bg-row" hidden class="block p-3 rounded-xl bg-emerald-950 text-emerald-200 text-sm"><input type="checkbox" id="jaga-bg" onchange="liveLabel()"> <b>Tetap berbagi saat layar mati</b><br>Izinkan notifikasi agar tombol Berhenti tersedia.</label>
         </div>
         <details id="jaga-other" class="text-slate-300">
         <summary class="py-2">Pilih titik lain (opsional)</summary>
