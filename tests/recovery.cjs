@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.41',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.42',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -669,4 +669,15 @@ test('simulated eight-hour location budget',async()=>{
   assert.ok(channel.closed)
   assert.equal(callbacks.length,events.length)
  }
+})
+test('owner lookup only opens fixed Android links after a click, including before sign-in',()=>{
+ const panel=extract('<dialog id="find-phone"', '</dialog>')
+ assert.deepEqual(Array.from(panel.matchAll(/href="([^"]+)"/g),m=>m[1]),['https://www.android.com/find/','https://support.google.com/android/answer/3265955?hl=id'])
+ assert.doesNotMatch(panel,/geolocation|localStorage|<input|<iframe|fetch\(/i)
+ assert.equal(html.match(/onclick="showFindPhone\(\)"/g).length,2)
+ const details={open:true},dialog={querySelector:()=>details,showModal(){this.open=true}}
+ const ctx=setup(extract('function showFindPhone()', 'function renderHeader()'),{account:null,deskFAQ:[],byId:()=>dialog})
+ for(const q of ['HP saya hilang','Temukan HP Saya','ponsel dicuri','Hub Pencari'])assert.equal(ctx.guideAnswer(q).topic,'find')
+ assert.notEqual(ctx.guideAnswer('lacak hp tanpa izin').topic,'find')
+ assert.ok(!dialog.open);ctx.showFindPhone();assert.ok(dialog.open&&!details.open)
 })
