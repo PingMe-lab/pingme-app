@@ -1,0 +1,28 @@
+# PingMe Jaga · Catatan pengujian dan antrean
+
+## V23.8.41 — Pemeriksaan kode dan simulasi
+
+- Lokasi sekali kirim dan undangan langsung memeriksa blokir sebelum mengirim. Pembatalan saat undangan sudah dikirim ke server mencegah GPS mulai. Pembatalan tidak menarik kembali lokasi yang sudah terkirim.
+- Saat chat terbuka, pilihan hemat meminta posisi setiap 45 detik dengan akurasi standar sesudah pratinjau. Titik berusia 60 detik disembunyikan. Posisi awal tetap memakai akurasi tinggi.
+- Jika dua menit berlalu tanpa konfirmasi pengiriman posisi ke layanan, sesi pengirim diakhiri saat aplikasi menjalankan pemeriksaan berikutnya. Konfirmasi layanan tidak membuktikan penerima melihat titik. Pembagian tidak dimulai ulang otomatis.
+- APK 23.0.18 memakai layanan lokasi Android saat pengguna memilih berbagi saat layar mati. Interval permintaan Android sekitar 25 detik. Kinerja jika proses web ditangguhkan perlu diuji. Belum ada pengukuran baterai fisik.
+
+## Antrean yang belum selesai
+
+- [ ] V23.8.42 — Temukan HP Saya. Verifikasi pemilik dan persetujuan perangkat sebelum kehilangan. Jangan izinkan pencarian hanya dengan PIN.
+- [ ] V23.8.43 — Lokasi terakhir yang disetujui, bunyikan HP dan mode kehilangan. Tentukan masa simpan dan penghapusan.
+- [ ] V23.8.44 — Permudah undangan, pencabutan izin keluarga dan SOS tanpa mengirim lokasi otomatis.
+- [ ] V23.8.45 — Audit privasi, penyimpanan dan akses data, lalu lengkapi hasil uji fisik berikut.
+
+## Protokol uji fisik yang masih terbuka
+
+Gunakan akun uji, kontak yang setuju dan lokasi simulasi. Jangan mencatat PIN, koordinat atau isi pesan. Catat model, versi Android, versi APK, jenis jaringan, mode hemat sistem dan hasil.
+
+| Perangkat | Layar mati dan menyala lagi | Pindah Wi-Fi ke seluler | Izin dicabut dan tombol Berhenti | Konsumsi 8 jam |
+| --- | --- | --- | --- | --- |
+| Redmi | Belum | Belum | Belum | Belum |
+| Vivo | Belum | Belum | Belum | Belum |
+| Tecno | Belum | Belum | Belum | Belum |
+| Tablet Android | Belum | Belum | Belum | Belum |
+
+Uji bergantian sebagai penerima dan pengirim dengan APK dan PWA. Bandingkan sesi tanpa berbagi, normal, hemat saat chat terbuka dan latar belakang APK secara terpisah pada kondisi sebanding. Catat selisih persentase baterai dan jeda pembaruan. Uji durasi 15 menit, 1 jam dan 8 jam. Periksa bahwa setelah izin dicabut, sesi berakhir atau dibatalkan, tidak ada pembaruan berikutnya dan indikator GPS berhenti. Periksa pemutusan jaringan melebihi dua menit dan pastikan sesi tidak dimulai lagi tanpa persetujuan baru.

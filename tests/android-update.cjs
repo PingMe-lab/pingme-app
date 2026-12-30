@@ -82,6 +82,13 @@ async function run(){
    if(version!==23016){
      await j.selectOption("#jaga-duration","15")
      assert.ok(await j.isVisible("#jaga-explain"))
+     await j.check('#jaga-save')
+     if(version===23019){
+       await j.evaluate(()=>{window.pmPrepareLive=()=>{};liveLabel()})
+       await j.check('#jaga-bg')
+       assert.equal(await j.isVisible('#jaga-save'),false)
+       assert.equal(await j.isChecked('#jaga-save'),false)
+     }
      assert.match(await j.innerText("#jaga-send"),/Mulai berbagi/)
    }
    assert.equal(await j.isEnabled('#jaga-send'),true)
@@ -110,20 +117,20 @@ async function run(){
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23019,version:'23.0.18',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.40',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.41',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.40')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.41')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
    assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.18'))
    assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.18'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.41',notes:['Perubahan uji']},current))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.42',notes:['Perubahan uji']},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
    assert.equal(await page.locator('#update-notes').textContent(),'Perubahan uji')
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.41 tersedia')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.42 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){
