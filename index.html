@@ -261,7 +261,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.50</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.51</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -368,7 +368,7 @@
             <span class="text-xl">🔐</span>
             <div>
               <h2 class="text-sm font-extrabold text-white">Catatan lokal</h2>
-              <p class="text-[11px] text-slate-400">Catatan tidak dienkripsi. Jangan simpan sandi atau kode pemulihan.</p>
+              <p class="text-[11px] text-slate-400">Catatan dapat dibaca saat akun terbuka. Jangan simpan sandi atau kode pemulihan.</p>
             </div>
           </div>
           <form onsubmit="addVaultItem(event)" class="space-y-2">
@@ -575,7 +575,7 @@
           <p><b>Siapa yang dapat membaca chat?</b><br>Untuk akun terverifikasi, aturan akses membatasi percakapan pribadi dan berkas privat pada peserta terkait. Pesan grup dibagikan kepada anggota. Koneksi ke server memakai HTTPS. Jika kedua akun siap, enkripsi chat pribadi aktif otomatis. Admin mengaktifkan enkripsi grup. Hanya pesan baru bertanda 🔒 yang memakai enkripsi ujung ke ujung, termasuk isi lampiran. Pesan lama, chat biasa, status, panggilan dan transaksi tidak dilindungi fitur ini. Server mengetahui peserta, waktu, ukuran berkas dan keanggotaan. Perangkat menyimpan salinan terbaca. Cadangan kunci yang bocor bersama kodenya bisa membuka riwayat. Verifikasi QR untuk memeriksa identitas. Fitur ini belum diaudit secara independen.</p>
           <p><b>Siapa yang melihat identitas saya?</b><br>PIN adalah alamat kontak. Foto profil dapat terlihat oleh lawan chat dan anggota grup. Status baru terlihat selama 24 jam bagi kontak yang saling berkirim pesan dan anggota grup yang sama. Orang yang melihat dapat menyimpan salinan. Berakhirnya tampilan tidak menjamin semua salinan langsung terhapus.</p>
           <p><b>Bagaimana dengan pembayaran?</b><br>Produk dan PIN penjual dapat dilihat pengguna terverifikasi. Pemesan dan admin dapat memeriksa struk. Admin juga melihat email pesanan PIN cantik. Tutupi informasi lain yang tidak diperlukan pada struk.</p>
-          <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di browser tanpa enkripsi lokal tambahan. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
+          <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di perangkat. Riwayat akun terverifikasi dienkripsi saat disimpan. Kuncinya ada di perangkat yang sama. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
           <p><b>Apakah ada jaminan mutlak?</b><br>Tidak. Gunakan sandi unik dan amankan email. Jangan bagikan sandi, OTP atau tautan pemulihan. Jika merasa akun diambil alih, gunakan Lupa kata sandi dan hubungi admin. Perpindahan akun memerlukan verifikasi ulang.</p>
         </details>
         </details>
@@ -1862,17 +1862,10 @@
       if (!active.data) throw Object.assign(Error('TransferRequired'),{transferOwner:{uid:user.id,pin,number}});
       localStorage.setItem(bindingKey,user.id);
       const key = 'pingme_verified_' + user.id;
-      const priorRecord=JSON.parse(localStorage.getItem(key)||'{}');
-      const marked=priorRecord.historyStore===1;
-      let saved=priorRecord;
-      if(marked){
-        try{
-          saved=JSON.parse(await dbHistory(key));
-          if(!saved||saved.myPin!==pin)throw Error('Invalid record');
-        }catch(_){throw Error('HistoryUnavailable');}
-      }
-      if (saved.myPin && saved.myPin !== pin) throw Error('PIN mismatch');
-      account = {pin, number, key, uid:user.id,large:marked,marked,firstRegistration};
+      const owner={pin,number,key,uid:user.id,firstRegistration};
+      const saved=await loadRecord(owner);
+      account=owner;
+      sweepFamily();
       if(firstRegistration)signupProgress(5);else signupProgress(0);
       window.state = {...structuredClone(defaults), ...saved, myPin:pin, activeChatId:null, activeIsGroup:false, replyTo:null};
       if(!saved.myName&&typeof user.user_metadata?.display_name==='string'){
@@ -2308,11 +2301,76 @@
         tx.onabort=()=>reject(tx.error||Error('Write failed'));
       });
     }
+    async function historyKey(key,required){
+      const slot='local-aes-v1:'+key;
+      let secret=await dbHistory(slot);
+      if(!secret&&!required){
+        const fresh=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+        try{await dbHistory(slot,fresh,true);}catch(e){if(e.name!=='ConstraintError')throw e;}
+        secret=await dbHistory(slot);
+      }
+      if(!secret||secret.extractable||secret.algorithm?.name!=='AES-GCM')throw Error('HistoryUnavailable');
+      return secret;
+    }
+    function historyParams(key,iv){
+      return {name:'AES-GCM',iv,additionalData:new TextEncoder().encode('pingme-history-v1:'+key)};
+    }
+    async function openRecord(key,row,secret){
+      if(row?.sealed!==1)throw Error('HistoryUnavailable');
+      const plain=await crypto.subtle.decrypt(historyParams(key,row.iv),secret,row.bytes);
+      return new TextDecoder('utf-8',{fatal:true}).decode(plain);
+    }
+    async function storeRecord(owner,raw,legacy){
+      const {key}=owner,secret=await historyKey(key,!!owner.revision);
+      const iv=crypto.getRandomValues(new Uint8Array(12));
+      const bytes=await crypto.subtle.encrypt(historyParams(key,iv),secret,new TextEncoder().encode(raw));
+      const row={sealed:1,revision:crypto.randomUUID(),iv,bytes};
+      if(!owner.revision&&await openRecord(key,row,secret)!==raw)throw Error('HistoryUnavailable');
+      const db=await openHistory();
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction('accounts','readwrite'),store=tx.objectStore('accounts');
+        const req=store.get(key);
+        req.onsuccess=()=>{
+          const old=req.result;
+          if(owner.revision?old?.revision!==owner.revision:old!==legacy)return tx.abort();
+          store.put(row,key);
+        };
+        tx.oncomplete=()=>resolve();
+        tx.onabort=()=>reject(tx.error||Error('HistoryConflict'));
+      });
+      owner.revision=row.revision;
+      if(!owner.marked){
+        if(await openRecord(key,await dbHistory(key),secret)!==raw)throw Error('HistoryUnavailable');
+        localStorage.setItem(key,JSON.stringify({historyStore:1,sealed:1}));
+        owner.marked=true;
+      }
+    }
+    async function loadRecord(owner){
+      try{
+        const {key,pin}=owner,source=localStorage.getItem(key);
+        const marker=JSON.parse(source||'{}'),row=await dbHistory(key);
+        let raw;
+        if(row?.sealed===1){
+          raw=await openRecord(key,row,await historyKey(key,true));
+          if(!row.revision)throw Error();
+          owner.revision=row.revision;
+        }else if(marker.sealed||row!==undefined&&typeof row!=='string')throw Error();
+        else if(marker.historyStore===1||!source)raw=row;
+        else raw=source;
+        if(raw===undefined&&!source)return {};
+        const saved=JSON.parse(raw);
+        if(!saved||saved.myPin!==pin)throw Error();
+        if(!owner.revision)await storeRecord(owner,raw,row);
+        else if(!marker.sealed)localStorage.setItem(key,JSON.stringify({historyStore:1,sealed:1}));
+        owner.marked=true;
+        return saved;
+      }catch{throw Error('HistoryUnavailable');}
+    }
     function storageNote(error){
       const el=document.getElementById('storage-note');
       if(!el)return;
       if(!error){el.hidden=true;el.textContent='';return;}
-      el.textContent='Perubahan belum tersimpan di HP. '+(error.name==='QuotaExceededError'?'Ruang penyimpanan penuh. ':error.name==='SecurityError'?'Akses penyimpanan ditolak. ':'')+'Jangan hapus data situs. Ketuk untuk mencoba lagi.';
+      el.textContent=error.message==='HistoryConflict'?'Riwayat berubah di tab lain. Simpan salinan perubahan Anda dan buka ulang PingMe.':'Perubahan belum tersimpan di HP. '+(error.name==='QuotaExceededError'?'Ruang penyimpanan penuh. ':error.name==='SecurityError'?'Akses penyimpanan ditolak. ':'')+'Jangan hapus data situs. Ketuk untuk mencoba lagi.';
       el.className='text-xs text-left rounded-xl p-3 text-amber-200 bg-amber-950';
       el.hidden=false;
     }
@@ -2321,37 +2379,16 @@
       let raw;
       try{
         raw=JSON.stringify(window.state);
-        if(!owner||(!owner.large&&raw.length<300000)){
-          localStorage.setItem(key,raw);
-          if(owner){storageProblem=false;storageNote(null,typeof Blob==='undefined'?0:new Blob([raw]).size);}
-          return true;
-        }
+        if(!owner){localStorage.setItem(key,raw);return true;}
       }catch(e){
-        if(!owner||!raw){
-          storageProblem=true;storageNote(e);
-          showToast('Perubahan belum tersimpan di perangkat. Jangan tutup halaman.');return false;
-        }
+        storageProblem=true;storageNote(e);return false;
       }
-      owner.large=true;
       const previous=historyWrite;
       const persist=async()=>{
         try{
-          await dbHistory(key,raw);
-          if(!owner.marked){
-            localStorage.setItem(key,JSON.stringify({myPin:owner.pin,historyStore:1}));
-            owner.marked=true;
-          }
-          storageProblem=false;storageNote(null,new Blob([raw]).size);
-          return true;
+          await storeRecord(owner,raw);
+          storageProblem=false;storageNote(null);return true;
         }catch(e){
-          if(!owner.marked){
-            try{
-              localStorage.setItem(key,raw);
-              storageProblem=false;storageNote(null,new Blob([raw]).size);
-              return true;
-            }catch(_){}
-          }
-          if(!storageProblem)showToast('Belum tersimpan di HP. Jangan tutup halaman. Buka Privasi untuk mencoba lagi.');
           storageProblem=true;storageNote(e);return false;
         }
       };
@@ -5527,6 +5564,23 @@
       if(!account?.uid||!verifiedPin.test(peer)||peer===state.myPin)return null;
       return 'pm-family-v1:'+account.uid+':'+peer;
     }
+    function expiredInvite(entry){
+      return ['incoming','outgoing'].includes(entry?.status)&&Number.isFinite(entry.until)&&entry.until<=Date.now();
+    }
+    function sweepFamily(){
+      if(!account?.uid)return;
+      const prefix='pm-family-v1:'+account.uid+':';
+      try{
+        for(let i=localStorage.length-1;i>=0;i--){
+          const key=localStorage.key(i);
+          if(!key?.startsWith(prefix))continue;
+          try{
+            const raw=localStorage.getItem(key);
+            if(expiredInvite(JSON.parse(raw))&&localStorage.getItem(key)===raw)localStorage.removeItem(key);
+          }catch{}
+        }
+      }catch{}
+    }
     function familyGet(peer){
       try{
         const key=familyKey(peer),entry=key&&JSON.parse(localStorage.getItem(key));
@@ -5816,6 +5870,9 @@
       return entry?.status==='active'?entry.token:null;
     }
     function familyStorageChanged(event){
+      if(event.key?.startsWith('pm-family-v1:')&&event.newValue===null){
+        try{if(expiredInvite(JSON.parse(event.oldValue)))return;}catch{}
+      }
       for(const s of [jagaDraft,pendingJaga,liveJaga]){
         if(!s)continue;
         const peer=s.route.id;
@@ -6029,6 +6086,7 @@
       if(s.native)window.pmStopLive?.(s.token);
       if(peta?.session===s)closePeta();
       clearInterval(s.timer);
+      if(s.expiry)clearTimeout(s.expiry);
       byId('live-panel').hidden=true;
       byId('live-choice').hidden=true;byId('live-pair').textContent='';byId('live-question').textContent='';
       s.lastWire=s.second=s.first=s.point=null;
@@ -6124,15 +6182,17 @@
       byId('live-stop').textContent=msg.mine?'Berhenti':'Tutup';
       byId('live-caption').textContent=(s.native?'Latar belakang · ':s.saving?'Hemat · ':'')+(msg.mine?'Berbagi ke ':'Lokasi dari ')+route.name+' · hingga '+new Date(s.until).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
       liveNote(s,'Menghubungkan…');
+      if(s.saving)s.expiry=setTimeout(()=>{if(liveJaga===s)endLive(s);},Math.max(0,s.until-Date.now()));
       s.timer=setInterval(()=>{
         if(!liveValid(s))return endLive(s);
         if(liveTimedOut(s))return endLive(s,'Berbagi berhenti karena posisi tidak terkirim selama 2 menit.');
         if(s.native&&!s.ready&&Date.now()>s.readyBy)return endLive(s,'Berbagi latar belakang belum siap. Periksa izin notifikasi.');
+        if(s.lastWire&&Math.abs(Date.now()-s.last)>=50000)s.lastWire=null;
         if(s.point&&s.last&&Math.abs(Date.now()-s.last)>=60000)liveNote(s,'Menunggu posisi terbaru. Titik lama disembunyikan.');
         if(s.second&&Math.abs(Date.now()-s.secondAt)>=60000){s.second=null;pairStatus(s);}
         if(s.joined&&Math.abs(Date.now()-s.last)>=60000)return endLive(s,'Lokasi pengirim terputus. Berbagi dihentikan.');
         if((msg.mine||s.joined)&&s.next<=Date.now())void publishLive(s);
-      },1000);
+      },s.saving?5000:1000);
       try{
         s.channel=client().channel('jaga-'+s.token,{config:{broadcast:{ack:true}}});
         if(!msg.mine||msg.together)s.channel.on('broadcast',{event:'point'},({payload})=>void receiveLive(s,payload?.wire));
@@ -8597,14 +8657,14 @@
 
     function deleteBotRule(i) { state.bots.splice(i, 1); saveState(); renderBots(); }
 
-    function addVaultItem(e) {
+    async function addVaultItem(e) {
       e.preventDefault();
       state.vault.unshift({ title: document.getElementById('vault-title').value.trim(), secret: document.getElementById('vault-secret').value.trim() });
-      saveState();
+      const stored=saveState();
       renderVault();
       document.getElementById('vault-title').value = '';
       document.getElementById('vault-secret').value = '';
-      showToast('Catatan tersimpan di Brankas!');
+      showToast(await stored?'Catatan tersimpan di Brankas!':'Catatan belum tersimpan. Periksa penyimpanan di Privasi.');
     }
 
     function deleteVault(i) { state.vault.splice(i, 1); saveState(); renderVault(); }
@@ -9170,6 +9230,7 @@
       if(/hubungi admin|keluhan|komplain|pengaduan|bantuan admin|admin pusat|layanan informasi/.test(q)&&!/lupa|sandi/.test(q))return result('Pilih FAQ dan keluhan · AdminPingMe di bawah ini. Setelah masuk, Anda juga bisa membuka Privasi → Layanan informasi. Sertakan kendala dan versi PingMe. Jangan kirim kata sandi, OTP atau kunci pemulihan.');
       if(/blokir/.test(q))return result('Buka chat pribadi → ⋮ → Blokir / buka blokir. Daftarnya ada di Privasi → Kontak diblokir. Riwayat lama tetap ada. Grup bersama tidak ikut diblokir.');
       if(/lapor|pelanggaran|penipuan|spam|peringatan/.test(q))return result('Ketuk ⌄ pada pesan yang diterima → Laporkan pesan. Periksa bukti dan alasan sebelum mengirim. Untuk melihat peringatan atau mengajukan keberatan, buka Privasi → Pesan resmi Admin PingMe.');
+      if(/enkripsi lokal|riwayat (lokal|di hp)|undangan (kedaluwarsa|kadaluarsa)/.test(q))return result('Riwayat akun terverifikasi termasuk lokasi dalam pesan dienkripsi di perangkat. Kunci tersimpan di HP yang sama. Jika riwayat gagal dibuka, jangan hapus data aplikasi. Undangan keluarga yang kedaluwarsa dibersihkan otomatis tanpa menghapus percakapan.');
       if(/riwayat.*pin|ganti pin|ubah pin/.test(q))return result('Buka Etalase → PIN cantik → Riwayat Pergantian PIN. PIN publik membantu teman menemukan Anda. Setelah mengganti PIN, bagikan QR terbaru dan periksa kontak tanpa menghapus chat.');
       if(/dibaca|pembaca|siapa.*(baca|lihat)|dilihat/.test(q))return result('Buka status Anda lalu pilih Dilihat oleh. Untuk pesan grup yang Anda kirim, ketuk ⌄ pada pesan → Dibaca oleh.');
       if(/(bagikan|share|link|sebar).*(produk|iklan|etalase)|(produk|iklan|etalase).*(bagikan|share|link)/.test(q))return result('Di Etalase, buka produk dan pilih Bagikan. Pilih aplikasi tujuan. Dukungan foto dan keterangan bergantung pada aplikasi penerima. Gunakan Salin tautan jika diperlukan.');
@@ -9188,7 +9249,7 @@
         [/status|story|cerita/i,'Di Obrolan tekan + Buat Status untuk membagikan teks, foto dari kamera atau video selama 24 jam kepada kontak yang saling berkirim pesan dan anggota grup bersama. Ketuk lingkaran untuk melihat, berpindah atau membalas status.'],
         [/edit pesan|ubah pesan|koreksi|ralat/i,'Ketuk ⌄ pada pesan teks yang Anda kirim, pilih Edit, ubah teks lalu simpan. Pesan akan ditandai diedit.'],
         [/offline|sinyal|signal|jaringan|internet|tertunda/i,'Pesan teks menunggu di perangkat saat offline. Buka kembali PingMe dengan internet aktif agar antrean dikirim. Jangan hapus data browser saat masih ada pesan tertunda.'],
-        [/brankas|catatan/i,'Buka Brankas untuk mencatat. Catatan lokal tidak dienkripsi. Jangan simpan kata sandi, OTP atau kode pemulihan.'],
+        [/brankas|catatan/i,'Buka Brankas untuk mencatat. Catatan akun terverifikasi dienkripsi bersama riwayat di HP dan dapat dibaca saat akun terbuka. Jangan simpan kata sandi, OTP atau kode pemulihan.'],
         [/profil|foto akun/i,'Buka Privasi untuk memperbarui nama atau foto profil. Untuk mengganti nama kontak di HP Anda, pilih ⋮ → Edit nama kontak.'],
         [/privasi|keamanan data|data pribadi/i,'Buka Privasi → Informasi aplikasi · FAQ keamanan data. Amankan email dan perangkat. Ketuk ikon keamanan di ruang chat untuk melihat perlindungan pesan.'],
         [/voice note|pesan suara|rekam|kamera|kirim video/i,'Gunakan mikrofon di sebelah kolom pesan untuk pesan suara. Untuk foto atau video tekan + dan pilih sumber media. Izinkan kamera dan mikrofon sesuai kebutuhan.'],
@@ -9515,6 +9576,9 @@
           switchTab('kanal');void renderChannels(linked);
         }
         setInterval(checkDevice,10000);
+        const cleanInvites=()=>{if(!document.hidden)sweepFamily();};
+        setInterval(cleanInvites,900000);
+        document.addEventListener('visibilitychange',cleanInvites);
         document.addEventListener('visibilitychange',()=>{if(!document.hidden) checkDevice();});
         let pinSyncRunning=false,lastPinSync=0;
         async function syncContactNumbers(){

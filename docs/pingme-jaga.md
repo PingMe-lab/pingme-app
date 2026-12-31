@@ -38,3 +38,11 @@ Gunakan akun uji, kontak yang setuju dan lokasi simulasi. Jangan mencatat PIN, k
 | Tablet Android | Belum | Belum | Belum | Belum |
 
 Uji bergantian sebagai penerima dan pengirim dengan APK dan PWA. Bandingkan sesi tanpa berbagi, normal, hemat saat chat terbuka dan latar belakang APK secara terpisah pada kondisi sebanding. Catat selisih persentase baterai dan jeda pembaruan. Uji durasi 15 menit, 1 jam dan 8 jam. Periksa bahwa setelah izin dicabut, sesi berakhir atau dibatalkan, tidak ada pembaruan berikutnya dan indikator GPS berhenti. Periksa pemutusan jaringan melebihi dua menit dan pastikan sesi tidak dimulai lagi tanpa persetujuan baru.
+
+## Pemeliharaan web 23.8.51
+
+- Riwayat akun terverifikasi, termasuk lokasi dalam pesan, dienkripsi dengan AES-GCM per akun menggunakan kunci lokal yang tidak dapat diekspor. Saat akun dibuka, aplikasi memeriksa hasil enkripsi sebelum mengganti data lama. Riwayat yang tidak dapat dibuka memblokir pemuatan. Jangan menghapus data situs bila terjadi kesalahan.
+- Kunci disimpan di IndexedDB perangkat yang sama. Perlindungan ini tidak mencegah pembacaan oleh aplikasi yang sedang terbuka atau kode yang menguasai situs. Data mode lama tanpa akun, persetujuan keluarga, stiker pribadi dan berkas ekspor terpisah dari riwayat tersebut.
+- Undangan masuk dan keluar yang kedaluwarsa dibersihkan saat masuk, kembali ke aplikasi, dan setiap 15 menit ketika terlihat. Obrolan dan persetujuan aktif dipertahankan. Salinan sementara untuk mengirim ulang posisi dilepas setelah 50 detik pada pemeriksaan berikutnya.
+- Mode Hemat web memeriksa sesi setiap 5 detik dengan batas waktu terpisah. Simulasi delapan jam memeriksa 5.760 putaran dan 640 pengiriman pada koneksi stabil. Layanan latar belakang APK tetap memakai pengaturan sebelumnya.
+- Uji fisik masih diperlukan. Bandingkan baterai awal dan akhir pada perangkat yang sama dengan durasi dan jaringan yang sama. Ulangi di APK dan PWA dengan layar terkunci, jaringan putus, pindah tab, cabut izin dan habis waktu. Pastikan tidak ada posisi baru setelah sesi berakhir.

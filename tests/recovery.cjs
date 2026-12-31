@@ -396,7 +396,7 @@ test('automatic location warns about approximate fixes and blocks stale and supe
 function sessionFixture(){
  const w=jagaFixture(),events=[],timers=[],sealed=[]
  const channel={subscribe(fn){this.ready=fn},send:async packet=>{events.push(packet);return 'ok'},on(_,__,fn){this.receive=fn}}
- Object.assign(w.ctx,{performance,setInterval:fn=>{timers.push(fn);return timers.length},clearInterval:noop,
+ Object.assign(w.ctx,{performance,setTimeout:()=>1,clearTimeout:noop,setInterval:(fn,ms)=>{fn.interval=ms;timers.push(fn);return timers.length},clearInterval:noop,
   blockOp:async()=>false,dmEdit:async()=>true,client:()=>({channel:()=>channel,removeChannel:async()=>{channel.closed=true}})})
  w.ctx.P22.seal=async(_,p,required)=>{assert.ok(required);sealed.push(p);return 'P22.simulation'}
  w.callbacks[0].ok({...fix,timestamp:Date.now()})
@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.50',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.51',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -659,7 +659,8 @@ test('simulated eight-hour location budget',async()=>{
   byId('jaga-duration').value='480';byId('jaga-save').checked=saving
   await ctx.sendJaga()
   channel.ready('SUBSCRIBED');await settle()
-  for(let tick=1;tick<=28800;tick++){
+  assert.equal(timers[0].interval,saving?5000:1000)
+  for(let tick=timers[0].interval/1000;tick<=28800;tick+=timers[0].interval/1000){
    now=start+tick*1000
    const n=callbacks.length
    timers[0]()
@@ -938,4 +939,22 @@ test('suspended audio processor falls back to the original microphone, without l
  const raw={},job={},rec=ctx.speechRecorder(job,raw)
  assert.equal(rec.stream,raw);assert.equal(rec.opts.audioBitsPerSecond,96000)
  assert.equal(closed,1);assert.equal(job.fx,null)
+})
+
+test('cleanup isolates expired invitations from other accounts, active consent and history',()=>{
+ const {ctx,store}=familyFixture()
+ const prefix=ctx.familyKey('peer')
+ const expired=JSON.stringify({status:'incoming',until:Date.now()-1})
+ store.set(prefix,expired)
+ store.set(prefix+'2',JSON.stringify({status:'outgoing',until:Date.now()-1}))
+ store.set(prefix+'3',JSON.stringify({status:'active',until:1}))
+ store.set(prefix+'4',JSON.stringify({status:'incoming',until:Date.now()+60000}))
+ store.set('pm-family-v1:another:peer',expired)
+ store.set('pingme_verified_x',expired)
+ store.set(prefix+'5','{')
+ Object.defineProperty(ctx.localStorage,'length',{get:()=>store.size})
+ ctx.localStorage.key=i=>[...store.keys()][i]
+ ctx.sweepFamily()
+ assert.equal(store.size,5)
+ assert.ok(!store.has(prefix)&&!store.has(prefix+'2'))
 })
