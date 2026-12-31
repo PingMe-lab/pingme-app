@@ -2,6 +2,7 @@ const assert=require('node:assert/strict')
 const test=require('node:test')
 const source=process.argv[2]?require('node:fs').readFileSync(process.argv[2],'utf8'):require('../build.cjs')()
 const members=['PM-AAAAAAAAAAAA','PM-BBBBBBBBBBBB','PM-CCCCCCCCCCCC'],keys={}
+let locked=true
 async function client(pin){
  const store=new Map(),bundle={},device={uid:pin,bundle}
  for(const [field,name,uses] of [['ex','ECDH',['deriveBits','deriveKey']],['sig','ECDSA',['sign','verify']]]){
@@ -17,7 +18,7 @@ async function client(pin){
   assert.equal(method,'pingme_secure')
   if(op==='key')return keys[data.peer]
   assert.equal(op,'status')
-  return {locked:true,keys,members,target:'room'}
+  return {locked,keys,members,target:'room'}
  }
  const state={myPin:pin,contacts:[]}
  return new Function('window','state','account','dbHistory','rpcValue','saveState',source+';return window.P22')({},state,{uid:pin},dbHistory,rpcValue,()=>true)
@@ -25,7 +26,18 @@ async function client(pin){
 test('encrypted three-member group without saved contacts, replies, membership and changed keys',async()=>{
  const [a,b,c]=await Promise.all(members.map(client))
  const room={shared:true,id:'room',members}
- const wire=await a.seal(room,{id:'1',text:'halo'},true)
+ const saved=keys[members[2]]
+ delete keys[members[2]]
+ await assert.rejects(a.seal(room,{id:'1',text:'pending'}),{code:'GROUP_PENDING'})
+ keys[members[2]]=saved
+ locked=false
+ await assert.rejects(b.seal({...room,secured:false},{id:'1',text:'plain'}),/Perlindungan grup/)
+ locked=true
+ const wire=await a.seal(room,{id:'1',text:'halo'})
+ const file=await b.protect(new Blob(['file in group']),'test/path')
+ const attachment=await b.seal(room,{id:'file',text:'foto',file:{info:file.info}})
+ const opened=await c.read(attachment,members[1],'room',2)
+ assert.equal(await (await c.reveal(file.blob,'test/path',opened.file.info)).text(),'file in group')
  for(const recipient of [b,c])assert.equal((await recipient.read(wire,members[0],'room',1)).text,'halo')
  const reply=await b.seal(room,{id:'2',text:'balasan'},true)
  assert.equal((await a.read(reply,members[1],'room',2)).text,'balasan')
