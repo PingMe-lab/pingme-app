@@ -261,7 +261,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.52</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.53</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -4227,6 +4227,12 @@
       if(/^(?:📸 Foto Kamera|📷 Foto Kamera|🖼️? Foto|🎬 Pesan video)$/iu.test(text)||text==='🎬 Video · '+m.fileName)return '';
       return text.replace(/^(?:📷|🎬)\s+/u,'');
     }
+    function showEncryptionMark(m,item){
+      if(m.encrypted!==true||m.queued||m.unreadable)return false;
+      // Group posts have a server post ID instead of private delivery receipts.
+      if(item.shared)return m.postId!=null;
+      return !m.mine||['[X]','[D]','[R]'].includes(m.status);
+    }
     function visualMessage(m,idx,menu,stamp,item){
       const stored=safePath(m.filePath),legacy=m.remoteMedia&&Number.isSafeInteger(m.cloudId);
       const kind=m.mediaType||(legacy&&/^(?:📷|📸|🖼)/u.test(m.text)?'image':legacy&&/^🎬/u.test(m.text)?'video':'');
@@ -4242,7 +4248,7 @@
           ${m.replyText?'<div class="text-xs truncate">↩ '+escapeText(m.replyText)+'</div>':''}
           <div class="media-face">${menu(idx)}
             <button type="button" data-visual="${kind}" aria-label="${video?'Putar video':'Perbesar foto'}" data-filename="${escapeText(m.fileName)}" ${!video&&!local?'data-chat-thumb="'+idx+'"':''} onclick="event.stopPropagation();${action}">${preview}${video?'<span class="media-play">▶</span>':''}</button>
-            <div class="message-time">${m.encrypted?'🔒 ':''}${escapeText(stamp?.clock||m.time||'')} ${m.mine?escapeText(messageStatus(m)):''}</div>
+            <div class="message-time">${showEncryptionMark(m,item)?'🔒 ':''}${escapeText(stamp?.clock||m.time||'')} ${m.mine?escapeText(messageStatus(m)):''}</div>
           </div>
           ${caption?'<div class="media-caption">'+chatText(caption)+'</div>':''}
         </div></div>`;
@@ -4298,7 +4304,7 @@
           return `${divider}<div class="flex ${m.mine?'justify-end':'justify-start'}">${groupAvatar(m,idx)}
             <div class="message-bubble media-only w-[78%] max-w-sm rounded-2xl break-words">
             ${!m.mine&&state.activeIsGroup?`<strong class="text-xs text-emerald-300">${escapeText(nameOf(item,m.author))}</strong> · `:''}
-            <small>${photos.every(({m})=>m.encrypted)?'🔒 ':''}${photos.length} foto</small>
+            <small>${photos.every(({m})=>showEncryptionMark(m,item))?'🔒 ':''}${photos.length} foto</small>
             <div class="photo-grid ${photos.length>4?'many':''}">${photos.map(({m,idx},i)=>`<div data-read-index="${idx}" data-cloud="${escapeText(m.cloudId)}" data-post="${escapeText(m.postId)}"><button type="button" aria-label="Buka foto ${i+1}" data-chat-thumb="${idx}" data-album-thumb onclick="event.stopPropagation();openStored(this,'${m.filePath}','image')">📷 ${i+1}</button>${menu(idx)}</div>`).join('')}</div>
             ${captions}<div class="message-time text-right opacity-75">${escapeText(chatStamp(last.sentAt,now)?.clock||last.time||'')} ${m.mine?escapeText([...new Set(photos.map(({m})=>messageStatus(m)))].join(' ')):''}</div></div></div>`;
         }
@@ -4325,7 +4331,7 @@
             ${m.numberOrder?`<button type="button" onclick="selectMsgAction(${idx})" class="block text-emerald-300 font-bold underline py-2">Buka pesanan PIN →</button>`:''}
             ${m.adOrder?`<button type="button" onclick="selectMsgAction(${idx})" class="block text-emerald-300 font-bold underline py-2">Buka konfirmasi pesanan →</button>`:''}
             ${m.unreadable?`<button type="button" class="block underline py-2" onclick="threadSettings(null)">Periksa kunci</button>`:''}
-            ${m.encrypted&&!m.queued&&(!m.mine||['[X]','[D]','[R]'].includes(m.status))?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<span>${chatText(m.text)}${m.edited?' <small>· diedit</small>':''}</span>
+            ${showEncryptionMark(m,item)?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<span>${chatText(m.text)}${m.edited?' <small>· diedit</small>':''}</span>
             <div class="message-time opacity-75 text-right">${escapeText(stamp?.clock || m.time || '')} ${m.mine ? escapeText(messageStatus(m)) : ''}</div>
           </div>
         </div>
@@ -8129,9 +8135,9 @@
         if(typeof setupJob!=='undefined'&&setupJob)await setupJob.promise;
         const old=op==='edit'?g.messages.find(m=>m.postId===values.id):null;
         const wire=await P22.seal(g,{id:crypto.randomUUID(),text:values.text,quote:values.quote||old?.replyText||'',edit:values.id,file:values.attachment},true);
-        if(!wire)throw Error('Enkripsi grup wajib.');
-        if(wire&&values.attachment&&!values.attachment.info)throw Error('Kirim ulang');
-        if(wire)values={text:wire,id:values.id};
+        if(typeof wire!=='string'||!wire.startsWith('P22.{'))throw Error('Enkripsi grup wajib.');
+        if(values.attachment&&!values.attachment.info)throw Error('Kirim ulang');
+        values={text:wire,id:values.id};
       }
       if(route&&!sameDestination(route))throw Error('cancel');
       await chatOp(op,{room:g.id,...values});

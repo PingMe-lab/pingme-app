@@ -41,6 +41,25 @@ async function run(){
   for(const group of [false,true]){
    await page.evaluate(g=>setup(g),group)
    const bubble=i=>page.locator('[data-read-index="'+i+'"]')
+   if(group){
+    const marked=i=>bubble(i).locator('small[title="Terenkripsi ujung ke ujung"]').count()
+    assert.equal(await marked(0),0)
+    await page.evaluate(()=>{
+     Object.assign(item.messages[0],{encrypted:true})
+     Object.assign(item.messages[1],{encrypted:true,postId:3})
+     Object.assign(item.messages[4],{encrypted:true,postId:4})
+     Object.assign(item.messages[7],{encrypted:true,postId:5,mine:true})
+     renderMessages()
+    })
+    assert.equal(await marked(0),1)
+    assert.equal(await marked(1),1)
+    assert.equal(await marked(4),0)
+    assert.match(await bubble(0).innerText(),/Di grup/)
+    assert.match(await bubble(7).innerText(),/🔒/)
+    await page.evaluate(()=>{item.messages[0].queued=true;renderMessages()})
+    assert.equal(await marked(0),0)
+    await page.evaluate(()=>setup(true))
+   }
    for(const i of [0,1]){
     const b=bubble(i)
     const height=(await b.boundingBox()).height
