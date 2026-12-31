@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.43',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.44',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -692,4 +692,35 @@ test('private point exports one position, rejects invalid locations and imports 
  await assert.rejects(()=>a.packPoint({...p,at:Date.now()-99000},secret))
  await assert.rejects(()=>a.packPoint({...p,lat:110},secret))
  await assert.rejects(()=>b.unpackPoint(new Blob(['x'.repeat(1025)]),secret))
+})
+
+test('family location review never starts GPS on open, dismiss or revocation',async()=>{
+ const a=familyFixture(),buttons={}
+ await a.send('invite')
+ const token=a.get().token
+ a.receive('accept',token)
+ const m={familyAction:'ask',familyToken:token,encrypted:true,mine:false,sentAt:Date.now()}
+ const idx=a.item.messages.push(m)-1
+ let gps=0
+ Object.assign(a.ctx,{settingScreen:()=>({}),shopText:noop,actionButton:(_,title,fn)=>buttons[title]=fn,openJaga:()=>gps++})
+ a.ctx.familyReview(idx)
+ assert.equal(gps,0)
+ buttons['Abaikan tanpa membalas']()
+ assert.equal(a.sent.length,1);assert.equal(gps,0);assert.ok(!m.familyAction)
+ Object.assign(m,{familyAction:'ask',familyToken:token})
+ a.ctx.familyReview(idx);buttons['Pratinjau lokasi']()
+ assert.equal(gps,1);assert.equal(a.sent.length,1)
+ a.receive('remove',token);buttons['Pratinjau lokasi']()
+ assert.equal(gps,1)
+})
+test('family request needs matching active membership, fresh timestamp and private chat',async()=>{
+ const a=familyFixture()
+ await a.send('invite')
+ const token=a.get().token
+ const m={familyAction:'ask',familyToken:token,encrypted:true,mine:false,sentAt:Date.now()}
+ const valid=change=>a.ctx.familyRequestValid(a.item,{...m,...change})
+ assert.ok(!valid({}));a.receive('accept',token)
+ assert.ok(valid({}))
+ for(const patch of [{mine:true},{encrypted:false},{familyToken:cid},{sentAt:Date.now()-86400001},{sentAt:Date.now()+90000}])assert.ok(!valid(patch))
+ a.ctx.state.activeIsGroup=true;assert.ok(!valid({}))
 })

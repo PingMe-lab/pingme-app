@@ -26,7 +26,7 @@ async function run(){
  await f.route('https://fixture.test/**',r=>r.fulfill({contentType:'text/html',body:'<div id="list"></div>'}))
  await f.goto('https://fixture.test/')
  await f.addScriptTag({content:[
-  "const account={uid:'user'},state={myPin:'me',contacts:[{pin:'peer',name:'Orang tua'}]},verifiedPin=/^peer$/,labelPin=()=> '123456',settingScreen=()=>{list.replaceChildren();return list},list=document.querySelector('#list'),liveJaga=null",
+  "const account={uid:'user'},state={myPin:'me',contacts:[{pin:'peer',name:'Orang tua'}]},verifiedPin=/^(peer|friend)$/,labelPin=i=>i.contactPin||'123456',settingScreen=()=>{list.replaceChildren();return list},list=document.querySelector('#list'),liveJaga=null",
   part('function shopText(parent','async function receiptPhoto('),
   part('function actionButton(parent','function openPolicy('),
   part('const familyBusy=', 'let jagaDraft='),
@@ -40,8 +40,21 @@ async function run(){
  await f.evaluate(()=>{const token=familyGet('peer').token;localStorage.setItem(familyKey('peer'),JSON.stringify({token,status:'active'}));familyScreen()})
  assert.ok(await f.getByText('Minta lokasi',{exact:true}).isVisible())
  assert.ok(await f.getByText('Bagikan lokasi saya',{exact:true}).isVisible())
+ await f.evaluate(()=>{state.contacts.push({pin:'friend',name:'Kakak',contactPin:'654321',messages:[]});familyScreen()})
+ await f.fill('input[type=search]','654321')
+ assert.ok(await f.getByText('Kakak · PIN 654321').isVisible())
+ assert.equal(await f.getByText('Orang tua · PIN 123456').isVisible(),false)
+ await f.fill('input[type=search]','orang')
+ assert.ok(await f.getByText('Orang tua · PIN 123456').isVisible())
+ await f.getByText('🆘 Buka SOS keluarga').click()
+ assert.ok(await f.getByText('Tahan 3 detik untuk kirim SOS').isDisabled())
+ assert.equal(await f.locator('input:checked').count(),0)
  await f.addScriptTag({content:"let count=0;const resolveContact=async pin=>({pin}),blockOp=async()=>false,dmWire=async()=> 'P22.mock',boundedSend=fn=>fn(),cloudSendRow=()=>++count,saveState=()=>{},renderChatList=()=>{},currentChat=()=>null;state.contacts[0].messages=[];sosScreen()"})
  await f.locator('input').first().check()
+ assert.match(await f.locator('#list').innerText(),/Orang tua .*Tanpa lokasi/)
+ await f.locator('input').last().check()
+ assert.match(await f.locator('#list').innerText(),/Lokasi sekali jika tersedia/)
+ await f.locator('input').last().uncheck()
  const button=f.getByText('Tahan 3 detik untuk kirim SOS',{exact:true})
  await button.hover();await f.mouse.down();await f.waitForTimeout(250);await f.mouse.up()
  assert.equal(await f.evaluate(()=>count),0)
@@ -152,20 +165,20 @@ async function run(){
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23019,version:'23.0.18',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.43',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.44',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.43')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.44')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
    assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.18'))
    assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.18'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.44',notes:['Perubahan uji']},current))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.45',notes:['Perubahan uji']},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
    assert.equal(await page.locator('#update-notes').textContent(),'Perubahan uji')
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.44 tersedia')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.45 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){
