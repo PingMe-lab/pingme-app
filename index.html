@@ -368,7 +368,7 @@
             <span class="text-xl">🔐</span>
             <div>
               <h2 class="text-sm font-extrabold text-white">Catatan lokal</h2>
-              <p class="text-[11px] text-slate-400">Catatan tidak dienkripsi. Jangan simpan sandi atau kode pemulihan.</p>
+              <p class="text-[11px] text-slate-400">Catatan dapat dibaca saat akun terbuka. Jangan simpan sandi atau kode pemulihan.</p>
             </div>
           </div>
           <form onsubmit="addVaultItem(event)" class="space-y-2">
@@ -575,7 +575,7 @@
           <p><b>Siapa yang dapat membaca chat?</b><br>Untuk akun terverifikasi, aturan akses membatasi percakapan pribadi dan berkas privat pada peserta terkait. Pesan grup dibagikan kepada anggota. Koneksi ke server memakai HTTPS. Jika kedua akun siap, enkripsi chat pribadi aktif otomatis. Admin mengaktifkan enkripsi grup. Hanya pesan baru bertanda 🔒 yang memakai enkripsi ujung ke ujung, termasuk isi lampiran. Pesan lama, chat biasa, status, panggilan dan transaksi tidak dilindungi fitur ini. Server mengetahui peserta, waktu, ukuran berkas dan keanggotaan. Perangkat menyimpan salinan terbaca. Cadangan kunci yang bocor bersama kodenya bisa membuka riwayat. Verifikasi QR untuk memeriksa identitas. Fitur ini belum diaudit secara independen.</p>
           <p><b>Siapa yang melihat identitas saya?</b><br>PIN adalah alamat kontak. Foto profil dapat terlihat oleh lawan chat dan anggota grup. Status baru terlihat selama 24 jam bagi kontak yang saling berkirim pesan dan anggota grup yang sama. Orang yang melihat dapat menyimpan salinan. Berakhirnya tampilan tidak menjamin semua salinan langsung terhapus.</p>
           <p><b>Bagaimana dengan pembayaran?</b><br>Produk dan PIN penjual dapat dilihat pengguna terverifikasi. Pemesan dan admin dapat memeriksa struk. Admin juga melihat email pesanan PIN cantik. Tutupi informasi lain yang tidak diperlukan pada struk.</p>
-          <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di browser tanpa enkripsi lokal tambahan. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
+          <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di perangkat. Riwayat akun terverifikasi dienkripsi saat disimpan. Kuncinya ada di perangkat yang sama. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
           <p><b>Apakah ada jaminan mutlak?</b><br>Tidak. Gunakan sandi unik dan amankan email. Jangan bagikan sandi, OTP atau tautan pemulihan. Jika merasa akun diambil alih, gunakan Lupa kata sandi dan hubungi admin. Perpindahan akun memerlukan verifikasi ulang.</p>
         </details>
         </details>
@@ -8657,14 +8657,14 @@
 
     function deleteBotRule(i) { state.bots.splice(i, 1); saveState(); renderBots(); }
 
-    function addVaultItem(e) {
+    async function addVaultItem(e) {
       e.preventDefault();
       state.vault.unshift({ title: document.getElementById('vault-title').value.trim(), secret: document.getElementById('vault-secret').value.trim() });
-      saveState();
+      const stored=saveState();
       renderVault();
       document.getElementById('vault-title').value = '';
       document.getElementById('vault-secret').value = '';
-      showToast('Catatan tersimpan di Brankas!');
+      showToast(await stored?'Catatan tersimpan di Brankas!':'Catatan belum tersimpan. Periksa penyimpanan di Privasi.');
     }
 
     function deleteVault(i) { state.vault.splice(i, 1); saveState(); renderVault(); }
@@ -9230,6 +9230,7 @@
       if(/hubungi admin|keluhan|komplain|pengaduan|bantuan admin|admin pusat|layanan informasi/.test(q)&&!/lupa|sandi/.test(q))return result('Pilih FAQ dan keluhan · AdminPingMe di bawah ini. Setelah masuk, Anda juga bisa membuka Privasi → Layanan informasi. Sertakan kendala dan versi PingMe. Jangan kirim kata sandi, OTP atau kunci pemulihan.');
       if(/blokir/.test(q))return result('Buka chat pribadi → ⋮ → Blokir / buka blokir. Daftarnya ada di Privasi → Kontak diblokir. Riwayat lama tetap ada. Grup bersama tidak ikut diblokir.');
       if(/lapor|pelanggaran|penipuan|spam|peringatan/.test(q))return result('Ketuk ⌄ pada pesan yang diterima → Laporkan pesan. Periksa bukti dan alasan sebelum mengirim. Untuk melihat peringatan atau mengajukan keberatan, buka Privasi → Pesan resmi Admin PingMe.');
+      if(/enkripsi lokal|riwayat (lokal|di hp)|undangan (kedaluwarsa|kadaluarsa)/.test(q))return result('Riwayat akun terverifikasi termasuk lokasi dalam pesan dienkripsi di perangkat. Kunci tersimpan di HP yang sama. Jika riwayat gagal dibuka, jangan hapus data aplikasi. Undangan keluarga yang kedaluwarsa dibersihkan otomatis tanpa menghapus percakapan.');
       if(/riwayat.*pin|ganti pin|ubah pin/.test(q))return result('Buka Etalase → PIN cantik → Riwayat Pergantian PIN. PIN publik membantu teman menemukan Anda. Setelah mengganti PIN, bagikan QR terbaru dan periksa kontak tanpa menghapus chat.');
       if(/dibaca|pembaca|siapa.*(baca|lihat)|dilihat/.test(q))return result('Buka status Anda lalu pilih Dilihat oleh. Untuk pesan grup yang Anda kirim, ketuk ⌄ pada pesan → Dibaca oleh.');
       if(/(bagikan|share|link|sebar).*(produk|iklan|etalase)|(produk|iklan|etalase).*(bagikan|share|link)/.test(q))return result('Di Etalase, buka produk dan pilih Bagikan. Pilih aplikasi tujuan. Dukungan foto dan keterangan bergantung pada aplikasi penerima. Gunakan Salin tautan jika diperlukan.');
@@ -9248,7 +9249,7 @@
         [/status|story|cerita/i,'Di Obrolan tekan + Buat Status untuk membagikan teks, foto dari kamera atau video selama 24 jam kepada kontak yang saling berkirim pesan dan anggota grup bersama. Ketuk lingkaran untuk melihat, berpindah atau membalas status.'],
         [/edit pesan|ubah pesan|koreksi|ralat/i,'Ketuk ⌄ pada pesan teks yang Anda kirim, pilih Edit, ubah teks lalu simpan. Pesan akan ditandai diedit.'],
         [/offline|sinyal|signal|jaringan|internet|tertunda/i,'Pesan teks menunggu di perangkat saat offline. Buka kembali PingMe dengan internet aktif agar antrean dikirim. Jangan hapus data browser saat masih ada pesan tertunda.'],
-        [/brankas|catatan/i,'Buka Brankas untuk mencatat. Catatan lokal tidak dienkripsi. Jangan simpan kata sandi, OTP atau kode pemulihan.'],
+        [/brankas|catatan/i,'Buka Brankas untuk mencatat. Catatan akun terverifikasi dienkripsi bersama riwayat di HP dan dapat dibaca saat akun terbuka. Jangan simpan kata sandi, OTP atau kode pemulihan.'],
         [/profil|foto akun/i,'Buka Privasi untuk memperbarui nama atau foto profil. Untuk mengganti nama kontak di HP Anda, pilih ⋮ → Edit nama kontak.'],
         [/privasi|keamanan data|data pribadi/i,'Buka Privasi → Informasi aplikasi · FAQ keamanan data. Amankan email dan perangkat. Ketuk ikon keamanan di ruang chat untuk melihat perlindungan pesan.'],
         [/voice note|pesan suara|rekam|kamera|kirim video/i,'Gunakan mikrofon di sebelah kolom pesan untuk pesan suara. Untuk foto atau video tekan + dan pilih sumber media. Izinkan kamera dan mikrofon sesuai kebutuhan.'],
