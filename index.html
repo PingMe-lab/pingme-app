@@ -8683,7 +8683,7 @@
       const q=id?'':byId('channel-search').value.trim();
       const loading=shopText(box,'Memuat kanal…');
       try{
-        const rows=await channelApi('list',{id,q,offset,scope:ownChannels&&!id?'mine':'all'});
+        const rows=await channelApi('list',{id,q,offset,scope:ownChannels?'mine':'all'});
         if(epoch!==channelEpoch)return;
         loading.remove();
         byId('tab-kanal').scrollTop=0;
