@@ -807,3 +807,18 @@ test('cross-tab family removal stops live GPS before a late fix, even before sto
   assert.equal(vm.runInNewContext('liveJaga',b.ctx),null)
  }
 })
+test('fast acknowledgment reaches an SOS still waiting for its HTTP response',async()=>{
+ const peer={pin:'B',messages:[]},msg={mine:true,clientKey:crypto.randomUUID()}
+ const ctx=setup(dmSource+extract('async function cloudSendRow(', 'async function boundedSend('),{
+  verifiedPin:/^B$/,messageEndpoint:()=>'/test',sessionHeaders:async()=>({}),pushApi:async()=>{},
+  fetch:async()=>{
+   assert.equal(ctx.applyDmAck(peer,{level:'D',keys:[msg.clientKey]}),true)
+   return {ok:true}
+  }
+ })
+ ctx.state.contacts=[peer]
+ assert.equal(await ctx.cloudSendRow('B','test',true,'',msg.clientKey,false,undefined,msg),true)
+ msg.status='[X]'
+ assert.equal(ctx.messageStatus(msg),'[D]')
+ assert.equal(ctx.applyDmAck(peer,{level:'R',keys:[msg.clientKey]}),false)
+})

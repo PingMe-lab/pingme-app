@@ -2988,9 +2988,14 @@
       const wire=await dmWire(item,m,text);
       await chatOp('edit_dm',{peer:item.pin,key:m.clientKey,text:wire||text});
     }
-    async function cloudSendRow(receiverPin, text, isPing, extraHtml, clientKey, queueable=false,signal) {
+    async function cloudSendRow(receiverPin, text, isPing, extraHtml, clientKey, queueable=false,signal,pendingMessage) {
       if (!account) return false;
       if (!receiverPin || Boolean(account) !== verifiedPin.test(receiverPin.toUpperCase().trim())) return false;
+      const peer=pendingMessage&&state.contacts.find(c=>c.pin===receiverPin);
+      if(peer){
+        if(!pendingDm.has(peer))pendingDm.set(peer,new Set());
+        pendingDm.get(peer).add(pendingMessage);
+      }
       try {
         const res = await fetch(messageEndpoint(), {
           signal,method: 'POST',
@@ -3016,7 +3021,7 @@
         return res.ok;
       } catch (_) {
         return queueable?null:false;
-      }
+      }finally{if(peer)pendingDm.get(peer).delete(pendingMessage);}
     }
     let sendingQueue=false,rerun=false;
     async function boundedSend(fn){
@@ -3129,11 +3134,12 @@
     function dmKey(k){
       return typeof k==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(k);
     }
+    const pendingDm=new WeakMap();
     function applyDmAck(contact,evt){
       if(!contact||!['D','R'].includes(evt.level)||!Array.isArray(evt.keys)||evt.keys.length>50||!evt.keys.every(dmKey))return false;
       const keys=new Set(evt.keys);
       let changed=false;
-      for(const m of contact.messages||[]){
+      for(const m of [...contact.messages||[],...pendingDm.get(contact)||[]]){
         if(!m.mine||!keys.has(m.clientKey)||m.confirmed==='R'||m.confirmed===evt.level)continue;
         m.confirmed=evt.level;
         m.status='['+evt.level+']';
@@ -5376,7 +5382,7 @@
         const wire=await dmWire(item,msg,msg.text);
         if(!valid()||!wire?.startsWith('P22.'))throw Error();
         const sentAt=Date.now();
-        const ok=await boundedSend(signal=>cloudSendRow(peer,wire,false,'',msg.clientKey,false,signal));
+        const ok=await boundedSend(signal=>cloudSendRow(peer,wire,false,'',msg.clientKey,false,signal,msg));
         if(!ok||familyKey(peer)!==key||!state.contacts.includes(item))throw Error();
         if(op==='invite'&&(!familyGet(peer)||familyGet(peer).status==='incoming'&&token<familyGet(peer).token))localStorage.setItem(key,JSON.stringify({token,status:'outgoing',until:sentAt+familyTTL}));
         if(op==='accept'){
@@ -5411,7 +5417,7 @@
       const msg={clientKey:crypto.randomUUID(),sender:state.myName,text,encrypted:true,mine:true,sentAt:Date.now(),sos:true};
       const wire=await dmWire(t.item,msg,text);
       if(!sosAllowed(t)||!wire?.startsWith('P22.')||point&&!freshPoint(point))return 'Tidak dikirim. Periksa kontak atau lokasi.';
-      const ok=await boundedSend(signal=>cloudSendRow(t.pin,wire,true,'',msg.clientKey,false,signal));
+      const ok=await boundedSend(signal=>cloudSendRow(t.pin,wire,true,'',msg.clientKey,false,signal,msg));
       if(!ok)return 'Belum terkonfirmasi. Coba hubungi langsung.';
       if(account?.uid===t.owner&&state.contacts.includes(t.item)){
         msg.time=new Date(msg.sentAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
@@ -5942,7 +5948,7 @@
         clearJaga();
         msg.sentAt=Date.now();
         msg.time=new Date(msg.sentAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
-        const ok=await boundedSend(signal=>cloudSendRow(route.id,wire,false,'',msg.clientKey,false,signal));
+        const ok=await boundedSend(signal=>cloudSendRow(route.id,wire,false,'',msg.clientKey,false,signal,msg));
         if(account?.uid!==route.owner||state.myPin!==route.me||!state.contacts.includes(item))return;
         if(!ok)return showToast('Pengiriman belum terkonfirmasi. Periksa jaringan dan chat.');
         msg.status='[X]';item.messages.push(msg);
@@ -7951,8 +7957,9 @@
       contact.botLast=Date.now();saveState();
       const clientKey=crypto.randomUUID(),text='🤖 '+rule.reply;
       if((await P22.status(contact)).locked)return;
-      if(await cloudSendRow(contact.pin,text,false,'{"bot":true}',clientKey)){
-        contact.messages.push({sentAt:Date.now(),mine:true,text,clientKey,status:'[X]',time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})});
+      const msg={sentAt:Date.now(),mine:true,text,clientKey,status:'[X]',time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})};
+      if(await cloudSendRow(contact.pin,text,false,'{"bot":true}',clientKey,false,undefined,msg)){
+        contact.messages.push(msg);
         saveState();renderChatList();if(currentChat()===contact)renderMessages();
       }else showToast('Balasan bot gagal dikirim.');
     }
