@@ -225,7 +225,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.45</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.46</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -2927,6 +2927,7 @@
           Object.assign(meta,info,{cryptoFile:p.file.info});
         }
         Object.assign(m,meta);delete m.unreadable;
+        if(!room&&!sentTo&&Array.isArray(p.seenKeys))applyDmAck(state.contacts.find(c=>c.pin===from),{keys:p.seenKeys,level:'R'});
         delete m.familyAction;delete m.familyToken;
         if(!room&&!sentTo&&p.sos===true)m.sos=true;else delete m.sos;
         if(!room&&!sentTo&&p.family){
@@ -2957,6 +2958,7 @@
     }
     async function dmWire(item,m,text){
       const payload={id:m.clientKey,text,quote:m.replyText||'',product:m.product||null};
+      if(m.seenKeys?.length)payload.seenKeys=m.seenKeys;
       if(m.family)payload.family=m.family;
       if(m.sos)payload.sos=true;
       if(m.jaga)Object.assign(payload,{jaga:m.jaga,until:m.until});
@@ -3134,13 +3136,71 @@
     function dmKey(k){
       return typeof k==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(k);
     }
+    const repairedDm=new WeakMap();
+    // Older clients report a room view without a client key. Resolve at most
+    // the most recent preceding sent row by server sequence, never local time.
+    async function legacyDmRead(c,marker){
+      if(!c||!Number.isSafeInteger(marker)||marker<=0||!account)return;
+      const owner=account.uid,peer=c.pin;
+      const valid=()=>account?.uid===owner&&state.contacts.includes(c)&&c.pin===peer;
+      try{
+        let cursor=Math.max(0,marker-1000),latest;
+        for(let page=0;page<3;page++){
+          const {data,error}=await client().rpc('pingme_sent_page',{peer,after_id:cursor}).select('id,client_key');
+          if(error||!valid()||!Array.isArray(data))return;
+          for(const row of data){
+            if(!Number.isSafeInteger(row.id)||row.id<=cursor)return;
+            cursor=row.id;
+            if(cursor>=marker)break;
+            latest=row;
+          }
+          if(cursor>=marker||data.length<40){
+            if(latest&&applyDmAck(c,{level:'R',keys:[latest.client_key]})){
+              saveState();if(currentChat()===c)renderMessages();
+            }
+            return;
+          }
+        }
+      }catch{}
+    }
+    async function repairDm(c){
+      if(!account||!c?.pin||c.shared||!c.messages?.length)return;
+      const now=Date.now(),owner=account.uid,me=state.myPin,peer=c.pin;
+      if(now-(repairedDm.get(c)||0)<30000)return;
+      repairedDm.set(c,now);
+      const valid=()=>account?.uid===owner&&state.myPin===me&&state.contacts.includes(c)&&c.pin===peer;
+      const recent=c.messages.slice(-100);
+      let refresh=false;
+      for(const m of recent){
+        if(m.mine||m.ack46||!dmKey(m.clientKey)||!Number.isSafeInteger(m.cloudId)||m.text==='[Pesan dihapus]')continue;
+        m.ack46=true;
+        if(m.pendingAck!=='R'&&!m.viewedHere){m.pendingAck='D';m.awaitView=true;}
+        refresh=true;
+      }
+      if(refresh)void flushDmAcks();
+      if(!recent.some(m=>m.mine&&dmKey(m.clientKey)&&m.confirmed!=='R'&&m.status!=='[R]'))return;
+      try{
+        const rows=await inboxRows(me,'sender_pin=eq.'+encodeURIComponent(peer)+'&text=in.(__CHANGE__,__RECEIPT_READ__)&select=id,text,extra_html&order=id.desc&limit=80');
+        if(!valid()||!Array.isArray(rows))return;
+        let changed=false,legacy=0;
+        for(const row of rows){
+          if(row.text==='__RECEIPT_READ__'){legacy ||= row.id;continue;}
+          try{
+            const evt=JSON.parse(row.extra_html);
+            if(evt.op==='dm_ack'&&applyDmAck(c,evt))changed=true;
+          }catch{}
+        }
+        if(changed){saveState();if(currentChat()===c)renderMessages();}
+        if(legacy)await legacyDmRead(c,legacy);
+      }catch{repairedDm.delete(c);}
+    }
     const pendingDm=new WeakMap();
     function applyDmAck(contact,evt){
       if(!contact||!['D','R'].includes(evt.level)||!Array.isArray(evt.keys)||evt.keys.length>50||!evt.keys.every(dmKey))return false;
       const keys=new Set(evt.keys);
       let changed=false;
       for(const m of [...contact.messages||[],...pendingDm.get(contact)||[]]){
-        if(!m.mine||!keys.has(m.clientKey)||m.confirmed==='R'||m.confirmed===evt.level)continue;
+        if(!m.mine||!keys.has(m.clientKey)||m.status==='[R]'||m.confirmed==='R'||m.confirmed===evt.level)continue;
         m.confirmed=evt.level;
         m.status='['+evt.level+']';
         changed=true;
@@ -3223,8 +3283,10 @@
           const sName = row.sender_name || ('PIN ' + sPin);
 
           if (!/^[A-Z0-9_-]{1,64}$/.test(sPin)) continue;
-          // Legacy read markers have no message identity.
-          if(txt==='__RECEIPT_READ__')continue;
+          if(txt==='__RECEIPT_READ__'){
+            void legacyDmRead(state.contacts.find(c=>c.pin===sPin),row.id);
+            continue;
+          }
           if(txt==='__CALL_SIGNAL__')continue;
           if(account&&txt==='__CHANGE__'){
             try{
@@ -3282,8 +3344,11 @@
             });
 
             const incoming=contact.messages.at(-1);
+            for(const prior of contact.messages.slice(-51,-1)){
+              if(prior.mine&&prior.status==='[X]'&&!prior.confirmed&&prior.sentAt<=incoming.sentAt)prior.peerResponded=true;
+            }
             if(dmKey(incoming.clientKey)){
-              incoming.pendingAck='D';incoming.awaitView=true;delivered=true;
+              incoming.ack46=true;incoming.pendingAck='D';incoming.awaitView=true;delivered=true;
             }
             if(account&&txt.startsWith('P22.{')){
               const receiving=contact.messages,m=receiving.at(-1);
@@ -3683,6 +3748,7 @@
       roomHeader();void securityBar(item);
       document.getElementById('chat-room-view').classList.remove('hidden');
       renderMessages();
+      if(!isGroup)void repairDm(item);
       if(!isGroup)void repairMedia(item).catch(()=>fileNote('Lampiran lama belum sinkron. Buka ulang obrolan.'));
     }
 
@@ -4033,7 +4099,11 @@
     });
     function messageStatus(m){
       if(m.confirmed==='R'||m.confirmed==='D')return '['+m.confirmed+']';
-      if(m.status==='[D]'||m.status==='[X]'||!m.status)return state.activeIsGroup?'Di grup':'[X]';
+      if(m.status==='[D]'||m.status==='[X]'||!m.status){
+        if(state.activeIsGroup)return 'Di grup';
+        if(m.status==='[D]'||!m.status||m.peerResponded||Date.now()-m.sentAt<30000)return '…';
+        return '[X]';
+      }
       return m.status;
     }
     function renderMessages() {
@@ -4109,6 +4179,13 @@
         </div>
       `;}).join('');
       box.scrollTop = scrolled?oldTop:box.scrollHeight;
+      clearTimeout(renderMessages.statusTimer);
+      if(!state.activeIsGroup){
+        const waiting=ordered.filter(({m})=>m.mine&&m.status==='[X]'&&!m.confirmed&&!m.peerResponded&&m.sentAt>Date.now()-30000);
+        if(waiting.length)renderMessages.statusTimer=setTimeout(()=>{
+          if(currentChat()===item)renderMessages();
+        },Math.max(100,waiting[0].m.sentAt+30050-Date.now()));
+      }
       observeChatThumbs(box,item);if(typeof scheduleViews==='function')scheduleViews();
     }
 
@@ -4140,6 +4217,11 @@
       const product=(!forwarded&&!isPing&&productDraft?.peer===item.pin)?productDraft:null;
       if(product)clearProduct();
       const msgObj = { sentAt:Date.now(),product,clientKey:account?crypto.randomUUID():null,sender: state.myName, text, replyText: isPing?'':state.replyTo || '', time: nowStr, mine: true, status: '⏳' };
+      if(!isPing&&!forwarded&&!state.activeIsGroup){
+        // Capture visible messages before the reply shifts them off screen.
+        void recordViews();
+        msgObj.seenKeys=item.messages.slice(-50).filter(m=>!m.mine&&m.viewedHere&&!m.unreadable&&dmKey(m.clientKey)).map(m=>m.clientKey);
+      }
       const queueable=!!account&&!isPing&&!state.activeIsGroup;
       if(queueable){msgObj.queued=true;msgObj.status='Menunggu jaringan';}
       item.messages.push(msgObj);
@@ -5237,6 +5319,9 @@
       });}
       if(item.shared&&m.mine&&m.postId)add('Dibaca oleh',()=>showActivity('post_readers',{room:item.id,id:m.postId}));
       if(mayPost(item))add('Balas',()=>{
+        if(!state.activeIsGroup&&!m.mine&&!m.unreadable&&dmKey(m.clientKey)){
+          delete m.awaitView;m.pendingAck='R';m.viewedHere=true;void flushDmAcks();
+        }
         state.replyTo=(m.text||m.fileName||'Media').slice(0,500);
         byId('reply-preview-text').textContent='↩ '+state.replyTo;
         byId('reply-preview-bar').classList.remove('hidden');byId('chat-input').focus();
@@ -7628,7 +7713,7 @@
             for(const el of box.querySelectorAll('[data-read-index]')){
               const m=g.messages[Number(el.dataset.readIndex)];
               if(!m?.awaitView||m.mine||m.unreadable||m.text==='[Pesan dihapus]'||String(m.cloudId)!==el.dataset.cloud||!onScreen(el,box))continue;
-              delete m.awaitView;m.pendingAck='R';read=true;
+              delete m.awaitView;m.pendingAck='R';m.viewedHere=true;read=true;
             }
             if(read)void flushDmAcks();
             return;
@@ -8516,7 +8601,7 @@
     function guideAnswer(raw,context=''){
       const q=guideNormalize(raw);
       const result=(text,topic='',links=false)=>({text,topic,links});
-      if(/status pesan|arti (tanda )?[xdr]\b|tanda (pesan|x|d|r)\b|belum sampai/.test(q))return result('Di chat pribadi, [X] berarti HP penerima belum mengonfirmasi. HP mungkin mati, belum tersambung, atau PingMe belum diperbarui. [D] berarti pesan sudah sampai di perangkat. [R] berarti pesan tampil di layar obrolan. Di grup, ketuk panah pesan Anda lalu pilih Dibaca oleh.');
+      if(/status pesan|arti (tanda )?[xdr]\b|tanda (pesan|x|d|r)\b|belum sampai/.test(q))return result('Di chat pribadi, … berarti menunggu konfirmasi. [X] muncul jika perangkat belum merespons setelah 30 detik, misalnya HP mati atau tanpa sinyal. [D] berarti sudah sampai di perangkat. [R] berarti pesan tampil di layar obrolan. Di grup, ketuk panah pesan Anda lalu pilih Dibaca oleh.');
       const faq=deskFAQ.find(t=>guideNormalize(t.q)===q);
       const place=/lokasi|posisi|keluarga|gps|peta|pingme jaga|live location|melacak|lacak/.test(q);
       const sleep=/mati|tidur|terkunci|dikunci|layar padam|latar belakang|tertutup|hilang|terhenti|background|minimize|terputus/.test(q);

@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.45',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.46',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -739,7 +739,7 @@ test('private delivery waits for recipient storage, matches only its peer and ke
  }
  const sender=device(b),receiver=device(a),status=()=>b.messages.map(sender.messageStatus)
  assert.deepEqual(status(),['[X]','[X]'])
- assert.equal(sender.messageStatus({status:'[D]'}),'[X]')
+ assert.equal(sender.messageStatus({status:'[D]'}),'…')
  sender.state.activeIsGroup=true;assert.equal(sender.messageStatus({status:'[D]'}),'Di grup');sender.state.activeIsGroup=false
  mailbox.push({id:1,sender_pin:'A',text:'test',client_key:keys[0],created_at:new Date().toISOString()})
  receiver.saveState=()=>false
@@ -822,4 +822,40 @@ test('fast acknowledgment reaches an SOS still waiting for its HTTP response',as
  msg.status='[X]'
  assert.equal(ctx.messageStatus(msg),'[D]')
  assert.equal(ctx.applyDmAck(peer,{level:'R',keys:[msg.clientKey]}),false)
+})
+test('old room marker matches only latest preceding server message, never a newer message or another peer',async()=>{
+ const keys=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()]
+ const c={pin:'A',messages:keys.map(clientKey=>({clientKey,mine:true,status:'[X]'}))}
+ const ctx=setup(dmSource,{client:()=>({rpc:(name,args)=>{
+  assert.equal(name,'pingme_sent_page');assert.equal(args.peer,'A')
+  return {select:async()=>({data:keys.map((client_key,i)=>({client_key,id:[1,5,10][i]}))})}
+ }})})
+ ctx.state.contacts=[c]
+ await ctx.legacyDmRead(c,7)
+ assert.deepEqual(c.messages.map(ctx.messageStatus),['[X]','[R]','[X]'])
+ await ctx.legacyDmRead(c,1)
+ assert.deepEqual(c.messages.map(ctx.messageStatus),['[X]','[R]','[X]'])
+})
+test('opening conversation replays missing keyed receipts and resends saved pre-upgrade delivery',async()=>{
+ const keys=[crypto.randomUUID(),crypto.randomUUID()]
+ const c={pin:'A',messages:[{clientKey:keys[0],mine:true,status:'[X]'},{clientKey:keys[1],cloudId:7}]}
+ const sent=[]
+ const ctx=setup(dmSource,{saveState:()=>true,boundedSend:f=>f(),cloudSendRow:async(...a)=>{sent.push(JSON.parse(a[3]));return true},
+  inboxRows:async()=>['R','D'].map(level=>({text:'__CHANGE__',extra_html:JSON.stringify({op:'dm_ack',keys:[keys[0]],level})}))})
+ ctx.state.contacts=[c]
+ await ctx.repairDm(c);await settle()
+ assert.equal(ctx.messageStatus(c.messages[0]),'[R]')
+ assert.deepEqual(sent,[{op:'dm_ack',level:'D',keys:[keys[1]]}])
+ assert.equal(c.messages[1].awaitView,true)
+})
+test('authenticated reply recovers visible keys only, no blanket read from a reply',async()=>{
+ const keys=[crypto.randomUUID(),crypto.randomUUID()]
+ const c={pin:'A',messages:keys.map(clientKey=>({mine:true,clientKey,status:'[X]'}))}
+ const ctx=setup(dmSource+extract('async function secureReceive(', 'async function restoreUnread('),{P22:{read:async()=>({text:'reply',seenKeys:[keys[0]]})}})
+ ctx.state.contacts=[c]
+ await ctx.secureReceive({},'wire','A',null,crypto.randomUUID())
+ assert.deepEqual(c.messages.map(ctx.messageStatus),['[R]','[X]'])
+ assert.equal(ctx.messageStatus({status:'[X]',sentAt:Date.now()}),'…')
+ assert.equal(ctx.messageStatus({status:'[X]',sentAt:Date.now()-31000}),'[X]')
+ assert.equal(ctx.messageStatus({status:'[X]',peerResponded:true}),'…')
 })
