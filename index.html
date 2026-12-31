@@ -234,7 +234,7 @@
     <!-- HEADER UTAMA -->
     <header class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
       <div class="flex items-center space-x-3 min-w-0">
-        <div id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 font-black flex items-center justify-center text-sm shadow overflow-hidden shrink-0">PM</div>
+        <button type="button" aria-label="Lihat foto profil saya" onclick="if(state.myPhoto)openImageLightbox(state.myPhoto);else showToast('Tambahkan foto profil di Privasi.')" id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 font-black flex items-center justify-center text-sm shadow overflow-hidden shrink-0">PM</button>
         <div class="min-w-0">
           <div class="flex items-center space-x-1.5">
             <h1 id="header-name" class="font-extrabold text-sm text-white truncate">PingMe</h1>
@@ -261,7 +261,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.54</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.55</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -341,11 +341,15 @@
           <p class="mt-2">Pemilik menerbitkan teks atau foto. Pengguna lain dapat membaca, mengikuti, dan memberi satu reaksi per siaran. Nama pengikut dan pemberi reaksi tidak ditampilkan.</p>
           <p class="mt-2">Kanal yang diikuti muncul lebih atas. Buka kanal untuk membaca siaran terbaru. Untuk percakapan dua arah, gunakan Grup.</p>
         </details>
-        <form class="flex gap-2" onsubmit="event.preventDefault();renderChannels()">
+        <div class="flex gap-2 shrink-0">
+          <button id="channel-all" type="button" aria-pressed="true" onclick="channelScope(false)" class="flex-1 rounded-xl py-2 text-sm font-bold bg-emerald-400 text-slate-950">Semua kanal</button>
+          <button id="channel-mine" type="button" aria-pressed="false" onclick="channelScope(true)" class="flex-1 rounded-xl py-2 text-sm font-bold bg-slate-800 text-white">Kanal Saya</button>
+        </div>
+        <form class="flex gap-2 shrink-0" onsubmit="event.preventDefault();renderChannels()">
           <input type="search" id="channel-search" placeholder="Cari nama kanal" maxlength="65" class="min-w-0 flex-1 bg-slate-950 rounded-xl text-sm p-3">
           <button class="bg-slate-800 rounded-xl px-3 text-sm">Cari</button>
         </form>
-        <div id="channel-list" class="space-y-2.5"></div>
+        <div id="channel-list" class="space-y-2.5 shrink-0"></div>
 
         <div class="bg-slate-900 border border-indigo-500/30 rounded-2xl p-3.5 space-y-2.5">
           <div class="flex items-center justify-between">
@@ -8576,7 +8580,79 @@
       }catch(_){showToast('Belum dapat membuka obrolan.');}
     }
     const channelApi=(op,data={})=>rpcValue('pingme_channel',op,data);
-    let channelEpoch=0;
+    let channelEpoch=0,ownChannels=false;
+    function channelScope(mine,id=null){
+      ownChannels=mine;
+      byId('channel-search').value='';
+      for(const [name,selected] of [['mine',mine],['all',!mine]]){
+        const b=byId('channel-'+name);
+        b.setAttribute('aria-pressed',String(selected));
+        b.className='flex-1 rounded-xl py-2 text-sm font-bold '+(selected?'bg-emerald-400 text-slate-950':'bg-slate-800 text-white');
+      }
+      return renderChannels(id);
+    }
+    function channelEditor(parent,c,post,epoch){
+      if(!c.mine||epoch!==channelEpoch)return;
+      if(parent.querySelector('[data-editor]'))return;
+      const panel=channelCard(parent,'space-y-2 p-3 bg-slate-950 rounded-xl');
+      panel.dataset.editor='1';
+      const field=(label,value,max,multi=false)=>{
+        const wrap=document.createElement('label');
+        wrap.className='block text-xs text-emerald-200';wrap.textContent=label;
+        const el=document.createElement(multi?'textarea':'input');
+        el.className='w-full bg-slate-800 text-white rounded-lg p-2 mt-1 text-sm';
+        el.value=value||'';el.maxLength=max;if(multi)el.rows=4;
+        wrap.append(el);panel.append(wrap);return el;
+      };
+      const first=post?field('Isi siaran',post.body,3000,true):field('Nama kanal',c.title,65);
+      const desc=post?null:field('Deskripsi kanal',c.description,350,true);
+      let photo,remove;
+      if(post){
+        photo=field(post.photo?'Ganti foto (opsional)':'Tambah foto (opsional)','',1);
+        photo.type='file';photo.accept='image/jpeg,image/png,image/webp';
+        if(post.photo){
+          remove=document.createElement('input');remove.type='checkbox';
+          const label=document.createElement('label');label.className='block text-sm';
+          label.append(remove,' Hapus foto dari siaran');panel.append(label);
+          remove.onchange=()=>{photo.disabled=remove.checked;if(remove.checked)photo.value='';};
+        }
+      }
+      const note=shopText(panel,'','text-xs text-amber-200');
+      const bar=channelCard(panel,'flex gap-2');
+      const cancel=channelButton(bar,'Batal',()=>panel.remove());
+      channelButton(bar,'Simpan perubahan',async()=>{
+        const text=first.value.trim(),file=photo?.files?.[0];
+        if(!text&&(!post||!file&&(!post.photo||remove?.checked))){
+          note.textContent=post?'Isi teks atau sertakan foto.':'Nama kanal wajib diisi.';return;
+        }
+        const data={id:c.id};
+        cancel.disabled=true;
+        try{
+          if(post){
+            data.post=post.id;data.body=text;
+            if(file)data.photo='data:image/jpeg;base64,'+await receiptPhoto(file,true);
+            else if(remove?.checked)data.photo=null;
+          }else{data.title=text;data.description=desc.value.trim();}
+          if(epoch!==channelEpoch||!panel.isConnected)return;
+          await channelApi(post?'edit_post':'edit_channel',data);
+          if(epoch!==channelEpoch)return;
+          if(post){
+            post.body=text;if('photo' in data)post.photo=data.photo;
+            parent.querySelector('[data-body]').textContent=text;
+            const pic=parent.querySelector('[data-photo]');
+            pic.hidden=!post.photo;
+            if(post.photo)pic.src=post.photo;else pic.removeAttribute('src');
+          }else{
+            c.title=text;c.description=data.description;
+            parent.querySelector('[data-title]').textContent=text;
+            parent.querySelector('[data-description]').textContent=c.description;
+          }
+          panel.remove();showToast('Perubahan tersimpan.');
+        }catch{note.textContent='Belum tersimpan. Periksa izin, koneksi dan ukuran foto.';}
+        finally{cancel.disabled=false;}
+      },true);
+      first.focus();
+    }
     function channelButton(parent,label,run,accent=false){
       const b=actionButton(parent,label,async()=>{
         try{await run(b);}catch(err){showToast(err.message==='Limit'?'Batas kanal atau siaran harian tercapai.':'Belum berhasil. Periksa koneksi dan coba lagi.');}
@@ -8595,7 +8671,7 @@
       button.disabled=true;
       try{
         const id=await channelApi('create',{title,description});
-        closeModal('new-channel-modal');form.reset();void renderChannels(id);
+        closeModal('new-channel-modal');form.reset();void channelScope(true,id);
       }catch{showToast('Kanal belum dibuat. Cek jaringan atau batas 10 kanal per pemilik.');}
       finally{button.disabled=false;}
     }
@@ -8607,21 +8683,23 @@
       const q=id?'':byId('channel-search').value.trim();
       const loading=shopText(box,'Memuat kanal…');
       try{
-        const rows=await channelApi('list',{id,q,offset});
+        const rows=await channelApi('list',{id,q,offset,scope:ownChannels?'mine':'all'});
         if(epoch!==channelEpoch)return;
         loading.remove();
+        byId('tab-kanal').scrollTop=0;
         if(id||offset)channelButton(box,'← Daftar kanal',()=>renderChannels());
-        if(!id&&!q&&!offset)for(const d of state.channels.filter(d=>d.id!=='ch-1')){
+        if(!id&&!q&&!offset)for(const d of (state.channels||[]).filter(d=>d.id!=='ch-1')){
           channelButton(box,'Draf pribadi · '+d.name,()=>{byId('chan-name').value=d.name;byId('chan-desc').value=d.desc;openModal('new-channel-modal');});
         }
-        if(!rows.length)shopText(box,id?'Kanal tidak tersedia.':'Belum ada kanal yang cocok. Gunakan + Kanal untuk membuat siaran.');
+        if(!rows.length)shopText(box,id?'Kanal tidak tersedia.':q?'Kanal tidak ditemukan. Coba kata lain.':ownChannels?'Belum ada kanal milik akun ini. Ketuk + Kanal untuk membuatnya.':'Belum ada kanal.');
         for(const c of rows){
           const card=channelCard(box);
-          shopText(card,c.title,'font-bold text-white break-words');
+          shopText(card,c.title,'font-bold text-white break-words').dataset.title='';
           shopText(card,(c.mine?'Dikelola Anda · ':c.following?'Diikuti · ':'')+c.followers+' pengikut','text-xs text-emerald-300');
-          if(c.description)shopText(card,c.description);
+          shopText(card,c.description||'').dataset.description='';
           const actions=channelCard(card,'flex flex-wrap gap-2');
-          if(!id)channelButton(actions,'Buka',()=>renderChannels(c.id),true);
+          if(!id)channelButton(actions,c.mine?'Buka & kelola':'Buka',()=>renderChannels(c.id),true);
+          if(c.mine)channelButton(actions,'Edit kanal',()=>channelEditor(card,c,null,epoch));
           if(!c.mine)channelButton(actions,c.following?'Berhenti mengikuti':'Ikuti',async()=>{
             await channelApi('follow',{id:c.id,on:!c.following});
             if(epoch===channelEpoch)await renderChannels(id,offset);
@@ -8661,11 +8739,11 @@
             for(const p of posts){
               const entry=channelCard(feed);
               shopText(entry,new Date(p.sent).toLocaleString('id-ID'));
-              if(p.photo){
-                const img=new Image();img.src=p.photo;img.alt='Foto siaran';img.className='w-full rounded-xl max-h-80 object-contain';
-                img.onclick=()=>openImageLightbox(p.photo);entry.append(img);
-              }
-              shopText(entry,p.body,'whitespace-pre-wrap break-words text-sm');
+              const img=new Image();img.hidden=!p.photo;img.dataset.photo='';
+              if(p.photo)img.src=p.photo;
+              img.alt='Foto siaran';img.className='w-full rounded-xl max-h-80 object-contain';
+              img.onclick=()=>openImageLightbox(p.photo);entry.append(img);
+              shopText(entry,p.body,'whitespace-pre-wrap break-words text-sm').dataset.body='';
               const bar=channelCard(entry,'flex flex-wrap gap-1');
               const fill=()=>{
                 bar.replaceChildren();
@@ -8683,6 +8761,7 @@
                 },p.mine===emoji);
               };
               fill();
+              if(c.mine)channelButton(entry,'Edit siaran',()=>channelEditor(entry,c,p,epoch));
               if(c.mine)channelButton(entry,'Hapus siaran',async()=>{
                 if(!confirm('Hapus siaran ini?'))return;
                 await channelApi('remove',{id,post:p.id});entry.remove();
@@ -9317,12 +9396,12 @@
         [/edit pesan|ubah pesan|koreksi|ralat/i,'Ketuk ⌄ pada pesan teks yang Anda kirim, pilih Edit, ubah teks lalu simpan. Pesan akan ditandai diedit.'],
         [/offline|sinyal|signal|jaringan|internet|tertunda/i,'Pesan teks menunggu di perangkat saat offline. Buka kembali PingMe dengan internet aktif agar antrean dikirim. Jangan hapus data browser saat masih ada pesan tertunda.'],
         [/brankas|catatan/i,'Buka Brankas untuk mencatat. Catatan akun terverifikasi dienkripsi bersama riwayat di HP dan dapat dibaca saat akun terbuka. Jangan simpan kata sandi, OTP atau kode pemulihan.'],
-        [/profil|foto akun/i,'Buka Privasi untuk memperbarui nama atau foto profil. Untuk mengganti nama kontak di HP Anda, pilih ⋮ → Edit nama kontak.'],
+        [/profil|foto akun/i,'Ketuk foto di bagian atas atau daftar obrolan untuk memperbesar. Buka Privasi untuk memperbarui nama atau foto profil. Untuk mengganti nama kontak di HP Anda, pilih ⋮ → Edit nama kontak.'],
         [/privasi|keamanan data|data pribadi/i,'Buka Privasi → Informasi aplikasi · FAQ keamanan data. Amankan email dan perangkat. Ketuk ikon keamanan di ruang chat untuk melihat perlindungan pesan.'],
         [/voice note|pesan suara|rekam|kamera|kirim video/i,'Gunakan mikrofon di sebelah kolom pesan untuk pesan suara. Untuk foto atau video tekan + dan pilih sumber media. Izinkan kamera dan mikrofon sesuai kebutuhan.'],
         [/panggil|telepon|telpon|call|vc\b/i,'Buka percakapan dan tekan 📞 untuk suara atau 📹 untuk video. Izinkan mikrofon dan kamera. Riwayat panggilan ada di Obrolan.'],
         [/konfirmasi|verifikasi email|email.*tidak|email.*belum/i,'Periksa Kotak Masuk dan Spam untuk email terbaru. Jika belum ada, gunakan Kirim ulang konfirmasi setelah jeda. Jika masih gagal pilih Hubungi Admin PingMe dari bantuan di halaman masuk.'],
-        [/kanal/i,'Kanal → + Kanal untuk pengumuman publik. Buka kanal sendiri, tulis pesan atau pilih foto lalu Terbitkan siaran. Gunakan Ikuti dan Salin tautan untuk kanal lain. Identitas pengikut disembunyikan.'],
+        [/kanal/i,'Pilih Kanal → Kanal Saya → Buka & kelola. Edit kanal untuk mengubah nama dan deskripsi, atau Edit siaran untuk mengubah teks dan foto. Pilih + Kanal untuk pengumuman publik. Buka kanal sendiri, tulis pesan atau pilih foto lalu Terbitkan siaran. Gunakan Ikuti dan Salin tautan untuk kanal lain. Identitas pengikut disembunyikan.'],
         [/kembali|keluar.*(room|chat|obrolan)/i,'Gunakan tombol atau gestur Kembali HP. Di laptop tekan Esc. Anda juga dapat memilih Daftar obrolan melalui menu ⋮.'],
         [/enkripsi|e2ee|kunci pemulihan/i,'Pesan pribadi otomatis terenkripsi saat kedua kunci siap. Grup memakai E2EE otomatis meski anggota belum berteman. Jika kunci belum siap, buka PingMe di HP anggota yang ditunjuk dan periksa Privasi → Keamanan obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
         [/pin cantik/i,'Buka Etalase → PIN cantik. Pilih 6 angka dan cek email. Selama kuota tersedia, 100 akun pertama dapat satu PIN gratis. Setelah habis, bayar Rp10.000 dan unggah struk.'],
@@ -9502,7 +9581,7 @@
           <div data-chat="${escapeText(id)}" onclick="openChatRoom(this.dataset.chat, ${item.isGroup})" class="px-4 py-3 hover:bg-slate-800/60 flex items-center justify-between cursor-pointer transition">
             <div class="flex items-center space-x-3 min-w-0">
               <div class="w-11 h-11 rounded-2xl ${item.isGroup ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'} font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden">
-                ${item.photo ? `<img src="${escapeText(item.photo)}" class="w-full h-full object-cover" />` : (item.isGroup ? '👥' : escapeText((item.name || 'P').slice(0, 2).toUpperCase()))}
+                ${item.photo ? `<button type="button" aria-label="Lihat foto ${escapeText(item.name)}" class="w-full h-full" onclick="event.stopPropagation();openImageLightbox(this.firstElementChild.src)"><img alt="" src="${escapeText(item.photo)}" class="w-full h-full object-cover" /></button>` : (item.isGroup ? '👥' : escapeText((item.name || 'P').slice(0, 2).toUpperCase()))}
               </div>
               <div class="min-w-0">
                 <div class="text-xs font-extrabold text-white truncate">${escapeText(item.name)}</div>
