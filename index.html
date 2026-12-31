@@ -81,6 +81,27 @@
     #chat-messages .message-time{line-height:14px;margin:0 -3px 0 0}
     #chat-messages .with-menu>.message-time{margin-right:0}
     #chat-messages .message-bubble>div:last-child{font-size:11px}
+    #chat-messages .message-bubble.media-only{padding:0;background:transparent;color:white;max-width:min(74%,340px);min-width:0;overflow-wrap:anywhere}
+    #chat-messages .media-only .media-face{position:relative;width:fit-content;max-width:100%;border-radius:12px;overflow:hidden}
+    #chat-messages .media-only.mine .media-face{margin-left:auto}
+    #chat-messages .media-only [data-message-menu]{z-index:2;color:white;background:#0008;border-radius:0 0 0 14px}
+    #chat-messages [data-visual]{display:grid;place-items:center;position:relative;padding:0;border:0;max-width:100%;background:transparent;cursor:zoom-in;overflow:hidden}
+    #chat-messages [data-visual] :is(img,video){display:block;min-width:90px;min-height:50px;width:auto;height:auto;max-width:100%;max-height:min(46dvh,330px);object-fit:contain}
+    #chat-messages .media-play{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);background:#0009;color:white;font-size:21px;border-radius:50%;width:48px;height:48px;display:grid;place-items:center}
+    #chat-messages .media-placeholder{width:min(48vw,190px);height:105px;display:grid;place-items:center;background:#172237;color:#b4c8de}
+    #chat-messages .media-face .message-time{position:absolute;bottom:0;right:0;pointer-events:none;background:#000a;color:white;border-radius:9px 0 0;padding:3px 7px;margin:0;font-size:11px}
+    #chat-messages .media-caption{margin-top:4px;max-width:100%;font-size:14px}
+    #image-viewer-modal{position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;background:black;padding:0;overflow:hidden;color:white}
+    #image-viewer-modal :is(#lightbox-stage,#lightbox-video){position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
+    #image-viewer-modal.fill :is(#lightbox-img,#lightbox-video){object-fit:cover!important}
+    #lightbox-stage{overflow:auto;touch-action:pan-x pan-y;text-align:center}
+    #lightbox-img{display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
+    #image-viewer-modal [hidden]{display:none!important}
+    #image-viewer-modal .media-tools{position:absolute;z-index:2;left:0;right:0;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:13px;font-weight:600}
+    #image-viewer-modal .media-tools>*{background:#000a;padding:10px 12px;border-radius:20px;color:white}
+    #image-viewer-modal.clean .media-tools:not(:has(:focus-visible)){opacity:0;pointer-events:none}
+    #image-viewer-modal .media-top{top:max(8px,env(safe-area-inset-top));padding-inline:6px}
+    #photo-controls{bottom:max(12px,env(safe-area-inset-bottom))}
     #room-head>div>button,#room-options summary{width:40px;line-height:42px;list-style:none}
     #room-head>div>.call-action{display:grid;place-items:center;width:44px;height:44px;margin-right:5px;border-radius:15px;background:#34ee99;color:#042f23;box-shadow:inset 0 1px 0 #ffffff66;touch-action:manipulation}
     #room-head .call-action:active{background:#16cf81;transform:scale(.94)}
@@ -225,7 +246,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.47</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.48</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -908,15 +929,21 @@
     </form>
   </div>
   <!-- LIGHTBOX GAMBAR -->
-  <div id="image-viewer-modal" class="hidden fixed inset-0 bg-black/95 z-[60] flex-col justify-between p-4">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-bold text-slate-300">Pratinjau Gambar</span>
-      <div class="flex space-x-2">
-        <a id="lightbox-download-btn" href="#" download="PingMe-Image.png" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs">⬇ Simpan Gambar</a>
-        <button type="button" onclick="closeModal('image-viewer-modal')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white font-bold text-xs cursor-pointer">✕ Tutup</button>
-      </div>
+  <div id="image-viewer-modal" role="dialog" aria-modal="true" aria-label="Foto atau video layar penuh" class="hidden fixed inset-0 z-[60]">
+    <div id="lightbox-stage"><img id="lightbox-img" alt="Foto"></div>
+    <video id="lightbox-video" hidden controls playsinline preload="metadata"></video>
+    <div class="media-tools media-top">
+      <button type="button" aria-label="Tutup" onclick="closeModal('image-viewer-modal')">✕</button>
+      <button type="button" id="media-fit" onclick="toggleMediaFit()">Penuhi layar</button>
+      <a id="lightbox-download-btn" download>Simpan</a>
+      <button type="button" id="media-share" hidden onclick="shareViewer()">Bagikan</button>
+      <button type="button" id="media-full" aria-label="Layar penuh" onclick="toggleMediaScreen()">⛶</button>
     </div>
-    <div id="lightbox-stage" style="flex:1;min-height:0;overflow:auto;touch-action:pan-x pan-y;display:block;text-align:center"><img id="lightbox-img" src="" alt="Foto" style="width:100%;height:100%;object-fit:contain;max-width:none;max-height:none" /></div><div class="flex justify-center gap-3"><button type="button" onclick="zoomPhoto(-0.5)" class="p-3">−</button><button type="button" id="photo-zoom-label" onclick="zoomPhoto(0,true)" class="p-3">100%</button><button type="button" onclick="zoomPhoto(0.5)" class="p-3">+</button></div>
+    <div id="photo-controls" class="media-tools">
+      <button type="button" aria-label="Perkecil" onclick="zoomPhoto(-0.5)">−</button>
+      <button type="button" id="photo-zoom-label" onclick="zoomPhoto(0,true)">100%</button>
+      <button type="button" aria-label="Perbesar" onclick="zoomPhoto(0.5)">+</button>
+    </div>
   </div>
 
   <!-- KAMERA LANGSUNG -->
@@ -2330,6 +2357,7 @@
     }
 
     function closeModal(id) {
+      if(id==='image-viewer-modal'){++lightboxSeq;clearViewer();}
       if(id==='msg-actions')byId('action-list').replaceChildren();
       if(id==='activity-modal')byId('activity-body').replaceChildren();
       if(id==='status-viewer-modal'){storyReady=null;clearStoryPlayer();}
@@ -2433,6 +2461,7 @@
         const url = match[1];
         if(!/^data:[a-z0-9.+_/-]*;base64,[a-z0-9+/=]+$/i.test(url))throw Error();
         if(!account&&url.startsWith('data:image/')){
+          if(button.hasAttribute('data-visual')){button.disabled=false;openImageLightbox(url);return;}
           const img=document.createElement('img');img.src=url;img.className='max-w-full max-h-48 rounded-xl';
           img.onclick=e=>{e.stopPropagation();openImageLightbox(url);};
           button.replaceWith(img);return;
@@ -2930,6 +2959,7 @@
           const info=storedMetadata({extra_html:JSON.stringify(p.file)},from,room||sentTo||state.myPin);
           if(!info||!p.file.info)throw Error();
           Object.assign(meta,info,{cryptoFile:p.file.info});
+          if(info.mediaType==='video'&&typeof p.file.poster==='string'&&p.file.poster.length<=9000)meta.videoPoster=p.file.poster;
         }
         Object.assign(m,meta);delete m.unreadable;
         if(!room&&!sentTo&&Array.isArray(p.seenKeys))applyDmAck(state.contacts.find(c=>c.pin===from),{keys:p.seenKeys,level:'R'});
@@ -2967,7 +2997,7 @@
       if(m.family)payload.family=m.family;
       if(m.sos)payload.sos=true;
       if(m.jaga)Object.assign(payload,{jaga:m.jaga,until:m.until,together:m.together===true});
-      if(m.cryptoFile)payload.file={attachment:1,path:m.filePath,name:m.fileName,kind:m.mediaType,info:m.cryptoFile,album:m.album};
+      if(m.cryptoFile)payload.file={attachment:1,path:m.filePath,name:m.fileName,kind:m.mediaType,info:m.cryptoFile,album:m.album,poster:m.videoPoster};
       if(payload.product?.image?.length>26000&&/^data:image[/]jpeg;base64,/.test(payload.product.image)){
         const image=new Image();image.src=payload.product.image;await image.decode();
         const c=document.createElement('canvas');c.width=c.height=120;
@@ -3769,11 +3799,13 @@
     });
     window.addEventListener('keydown',e=>{
       if(e.key!=='Escape'||!state.activeChatId||call||e.defaultPrevented)return;
+      if(!byId('image-viewer-modal').classList.contains('hidden')){closeModal('image-viewer-modal');return;}
       if(photoDraft){if(!photoDraft.busy)discardPhoto();return;}
       if(byId('room-options').open){byId('room-options').open=false;return;}
       if(!document.querySelector('[id$="-modal"]:not(.hidden),#msg-actions:not(.hidden),#key-guide:not(.hidden)'))closeChatRoom();
     });
     function leaveRoom(){
+      if(byId('image-viewer-modal')?.style.display==='flex')closeModal('image-viewer-modal');
       if(byId('peta')?.open)closePeta();
       if(byId('live-panel')&&!byId('live-panel').hidden)endLive();
       if(byId('jaga')?.open)clearJaga();
@@ -4004,7 +4036,7 @@
         }
         const image=new Image();image.alt='Pratinjau foto';image.className='w-full h-full object-contain';
         image.src=chatThumbs.get(key);node.replaceChildren(image);
-        if(node.hasAttribute("data-album-thumb"))return;
+        if(node.hasAttribute('data-album-thumb')||node.hasAttribute('data-visual'))return;
         node.onclick=async e=>{
           e.stopPropagation();
           const button=node.nextElementSibling;
@@ -4012,11 +4044,9 @@
           node.dataset.opening='1';
           if(m.filePath)await openStored(button,m.filePath,'image');
           else await loadAttachment(button,m.cloudId);
-          const src=node.nextElementSibling?.querySelector('img')?.src;
-          if(src&&live())openImageLightbox(src);
-          delete node.dataset.opening;if(src)node.remove();
+          delete node.dataset.opening;
         };
-      }catch{if(live()&&!node.hasAttribute('data-album-thumb'))node.remove();}
+      }catch{if(live()&&node.hasAttribute('data-visual'))node.textContent='Ketuk untuk memuat foto';else if(live()&&!node.hasAttribute('data-album-thumb'))node.remove();}
     }
     function pumpChatThumbs(){
       while(thumbRunning<2&&thumbQueue.length){
@@ -4029,7 +4059,7 @@
       stopChatThumbs();
       const nodes=box.querySelectorAll?.('[data-chat-thumb]');
       if(!nodes?.length)return;
-      if(typeof IntersectionObserver==='undefined'){nodes.forEach(n=>{if(!n.hasAttribute('data-album-thumb'))n.remove()});return;}
+      if(typeof IntersectionObserver==='undefined'){nodes.forEach(n=>{if(n.hasAttribute('data-visual'))n.textContent='Ketuk untuk melihat foto';else if(!n.hasAttribute('data-album-thumb'))n.remove()});return;}
       thumbObserver=new IntersectionObserver((entries,observer)=>{
         if(observer!==thumbObserver)return;
         for(const e of entries){
@@ -4104,6 +4134,31 @@
       shopText(box,link.href);
       actionButton(box,'Salin alamat',()=>copyText(link.href,'Alamat disalin. Tempel di Chrome.'));
     });
+    function mediaCaption(m){
+      const text=String(m.text||'').trim();
+      if(/^(?:📸 Foto Kamera|📷 Foto Kamera|🖼️? Foto|🎬 Pesan video)$/iu.test(text)||text==='🎬 Video · '+m.fileName)return '';
+      return text.replace(/^(?:📷|🎬)\s+/u,'');
+    }
+    function visualMessage(m,idx,menu,stamp,item){
+      const stored=safePath(m.filePath),legacy=m.remoteMedia&&Number.isSafeInteger(m.cloudId);
+      const kind=m.mediaType||(legacy&&/^(?:📷|📸|🖼)/u.test(m.text)?'image':legacy&&/^🎬/u.test(m.text)?'video':'');
+      if(!['image','video'].includes(kind)||!stored&&!legacy&&!m.mediaUrl)return '';
+      const video=kind==='video',caption=mediaCaption(m);
+      const action=stored?"openStored(this,'"+m.filePath+"','"+kind+"')":legacy?'loadAttachment(this,'+m.cloudId+')':video?"openVideoLightbox(this.querySelector('video').src,this.dataset.filename)":"openImageLightbox(this.querySelector('img').src)";
+      const poster=video&&typeof m.videoPoster==='string'&&/^data:image\/jpeg;base64,[a-z0-9+/=]{1,9000}$/i.test(m.videoPoster)?m.videoPoster:'';
+      const local=!stored&&!legacy?m.mediaUrl:video&&!poster&&stored&&typeof previewFiles!=='undefined'?previewFiles.get(m.filePath):null;
+      const preview=local&&video?'<video muted playsinline preload="metadata" src="'+escapeText(local)+'"></video>':poster||local?'<img alt="" src="'+escapeText(poster||local)+'">':'<span class="media-placeholder">'+(video?'':'Memuat foto…')+'</span>';
+      return `<div class="flex ${m.mine?'justify-end':'justify-start'}">${groupAvatar(m,idx)}
+        <div class="message-bubble media-only ${m.mine?'mine':''}" data-read-index="${idx}" data-cloud="${escapeText(m.cloudId)}" data-post="${escapeText(m.postId)}">
+          ${!m.mine&&state.activeIsGroup?'<b class="text-xs text-emerald-300">'+escapeText(m.author?nameOf(item,m.author):m.sender||'Anggota')+'</b>':''}
+          ${m.replyText?'<div class="text-xs truncate">↩ '+escapeText(m.replyText)+'</div>':''}
+          <div class="media-face">${menu(idx)}
+            <button type="button" data-visual="${kind}" aria-label="${video?'Putar video':'Perbesar foto'}" data-filename="${escapeText(m.fileName)}" ${!video&&!local?'data-chat-thumb="'+idx+'"':''} onclick="event.stopPropagation();${action}">${preview}${video?'<span class="media-play">▶</span>':''}</button>
+            <div class="message-time">${m.encrypted?'🔒 ':''}${escapeText(stamp?.clock||m.time||'')} ${m.mine?escapeText(messageStatus(m)):''}</div>
+          </div>
+          ${caption?'<div class="media-caption">'+chatText(caption)+'</div>':''}
+        </div></div>`;
+    }
     function messageStatus(m){
       if(m.confirmed==='R'||m.confirmed==='D')return '['+m.confirmed+']';
       if(m.status==='[D]'||m.status==='[X]'||!m.status){
@@ -4151,16 +4206,18 @@
         previous=day;
         if(photos?.length>1){
           const last=photos.at(-1).m;
-          const captions=photos.filter(({m})=>m.text&&m.text!=='🖼️ Foto').map(({m})=>chatText(m.text)).join('<br>');
+          const captions=photos.map(({m})=>mediaCaption(m)).filter(Boolean).map(text=>chatText(text)).join('<br>');
           return `${divider}<div class="flex ${m.mine?'justify-end':'justify-start'}">${groupAvatar(m,idx)}
-            <div class="message-bubble w-[78%] max-w-sm rounded-2xl break-words ${m.mine?'bg-emerald-600 text-white':'bg-slate-800 text-slate-100'}">
+            <div class="message-bubble media-only w-[78%] max-w-sm rounded-2xl break-words">
             ${!m.mine&&state.activeIsGroup?`<strong class="text-xs text-emerald-300">${escapeText(nameOf(item,m.author))}</strong> · `:''}
             <small>${photos.every(({m})=>m.encrypted)?'🔒 ':''}${photos.length} foto</small>
             <div class="photo-grid ${photos.length>4?'many':''}">${photos.map(({m,idx},i)=>`<div data-read-index="${idx}" data-cloud="${escapeText(m.cloudId)}" data-post="${escapeText(m.postId)}"><button type="button" aria-label="Buka foto ${i+1}" data-chat-thumb="${idx}" data-album-thumb onclick="event.stopPropagation();openStored(this,'${m.filePath}','image')">📷 ${i+1}</button>${menu(idx)}</div>`).join('')}</div>
             ${captions}<div class="message-time text-right opacity-75">${escapeText(chatStamp(last.sentAt,now)?.clock||last.time||'')} ${m.mine?escapeText([...new Set(photos.map(({m})=>messageStatus(m)))].join(' ')):''}</div></div></div>`;
         }
+        const visual=actions&&visualMessage(m,idx,menu,stamp,item);
+        if(visual)return divider+visual;
         return `${divider}
-        <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
+          <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
           ${groupAvatar(m,idx)}
           <div data-read-index="${idx}" data-cloud="${escapeText(m.cloudId)}" data-post="${escapeText(m.postId)}" class="message-bubble ${actions?'with-menu':''} max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
             ${actions?menu(idx):""}
@@ -4414,10 +4471,12 @@
     const previewFiles=new Map();
     async function openStored(button,path,kind,localSrc){
       if (!safePath(path)&&!localSrc?.startsWith('blob:')) return;
-      const album=button.hasAttribute('data-album-thumb'),before=button.textContent;
+      const album=button.hasAttribute('data-album-thumb')||button.hasAttribute('data-visual'),before=button.textContent;
       button.disabled=true;if(!album)button.textContent='Memuat…';
       try {
-        const info=currentChat()?.messages.find(m=>m.filePath===path)?.cryptoFile;
+        const room=currentChat(),msg=room?.messages.find(m=>m.filePath===path);
+        const info=msg?.cryptoFile;
+        const seq=typeof lightboxSeq==='number'?lightboxSeq:0;
         let src=localSrc||previewFiles.get(path);
         if (!src) {
           let {data,error}=await client().storage.from(fileBucket).download(path);
@@ -4431,15 +4490,29 @@
           }
           previewFiles.set(path,src);
         }
-        if(album){button.disabled=false;if(button.isConnected)openImageLightbox(src);return;}
+        if(['image','video'].includes(kind)){
+          button.disabled=false;
+          if(!album)button.textContent=before;
+          if(seq===lightboxSeq&&(button.isConnected||msg&&room===currentChat()&&room.messages.includes(msg))){
+            if(kind==='video'){
+              const placeholder=button.querySelector('.media-placeholder');
+              if(placeholder&&path){
+                const poster=document.createElement('video');
+                poster.muted=true;poster.playsInline=true;poster.preload='metadata';poster.src=src+'#t=0.1';
+                placeholder.replaceWith(poster);
+              }
+              openVideoLightbox(src,button.dataset.filename);
+            }else openImageLightbox(src);
+          }
+          return;
+        }
         const wrap=document.createElement('div');
         wrap.onclick=e=>e.stopPropagation();
-        if (kind==='image'||kind==='video'||kind==='audio') {
-          const el=document.createElement(kind==='image'?'img':kind);
+        if(kind==='audio'){
+          const el=document.createElement('audio');
           el.className='max-w-full max-h-52 rounded-lg';
           el.src=src;
-          if (kind==='image') el.onclick=()=>openImageLightbox(src);
-          else {el.controls=true;el.playsInline=true;}
+          el.controls=true;
           el.onerror=()=>{el.remove();fileNote('Format tidak bisa diputar di browser. Tekan Unduh.');};
           wrap.append(el);
         }
@@ -4587,6 +4660,25 @@
       }catch{showToast('Belum selesai. Periksa tujuan, koneksi dan penyimpanan.');}
       finally{byId('sync-sent').disabled=false;}
     }
+    async function clipPoster(file){
+      const el=document.createElement('video'),url=URL.createObjectURL(file);
+      let timer;
+      try{
+        el.muted=true;el.playsInline=true;
+        await new Promise((ok,fail)=>{
+          timer=setTimeout(fail,2500);el.onloadeddata=ok;el.onerror=fail;el.src=url;
+        });
+        const canvas=document.createElement('canvas');
+        const scale=Math.min(1,220/Math.max(el.videoWidth,el.videoHeight));
+        canvas.width=Math.round(el.videoWidth*scale);canvas.height=Math.round(el.videoHeight*scale);
+        if(!canvas.width||!canvas.height)return;
+        canvas.getContext('2d').drawImage(el,0,0,canvas.width,canvas.height);
+        const data=canvas.toDataURL('image/jpeg',.55);
+        if(data.length<=9000)return data;
+      }catch{}finally{
+        clearTimeout(timer);el.onloadeddata=el.onerror=null;el.removeAttribute('src');el.load();URL.revokeObjectURL(url);
+      }
+    }
     async function uploadConfirmed(file,type,title,draft,route){
       if(!sameDestination(route))throw Error('cancel');
       const group=state.activeIsGroup, id=state.activeChatId;
@@ -4618,6 +4710,7 @@
           let uploadFile=file;
           if(thread.locked){
             await P22.load();
+            if(type==='video'&&(!group||item.members.length<=30))msg.videoPoster=await clipPoster(file);
             const locked=await P22.protect(file,path);
             uploadFile=locked.blob;msg.cryptoFile=locked.info;
           }
@@ -4625,7 +4718,7 @@
           const upload=await client().storage.from(fileBucket).upload(path,uploadFile,{upsert:false,contentType:uploadFile.type||'application/octet-stream'});
           if (upload.error) throw Error('upload');
           msg.filePath=path;
-          payload=JSON.stringify({attachment:1,path,kind:type,name:file.name,info:msg.cryptoFile,album:msg.album});
+          payload=JSON.stringify({attachment:1,path,kind:type,name:file.name,info:msg.cryptoFile,album:msg.album,poster:msg.videoPoster});
           if(draft)draft.uploaded={meta:{filePath:path,cryptoFile:msg.cryptoFile},payload};
         } else {
           const url=await asData(file);
@@ -6172,6 +6265,64 @@
       sendTextMessage();
     }
 
+    let viewerTimer;
+    function clearViewer(){
+      clearTimeout(viewerTimer);
+      const modal=byId('image-viewer-modal'),video=byId('lightbox-video');
+      if(document.fullscreenElement===modal)document.exitFullscreen().catch(()=>{});
+      video.pause();video.removeAttribute('src');video.load();
+      byId('lightbox-img').removeAttribute('src');
+      byId('lightbox-download-btn').removeAttribute('href');
+      modal.classList.remove('clean','fill');
+    }
+    function mediaTools(){
+      const modal=byId('image-viewer-modal');
+      modal.classList.remove('clean');
+      clearTimeout(viewerTimer);
+      viewerTimer=setTimeout(()=>modal.classList.add('clean'),2800);
+    }
+    function prepareViewer(isVideo){
+      clearViewer();
+      byId('lightbox-video').hidden=!isVideo;
+      byId('photo-controls').hidden=byId('lightbox-stage').hidden=isVideo;
+      byId('media-fit').textContent='Penuhi layar';
+      byId('media-full').hidden=!document.fullscreenEnabled;
+      byId('media-share').hidden=!navigator.share||!navigator.canShare;
+      const modal=byId('image-viewer-modal');
+      modal.onpointerdown=mediaTools;
+      modal.onkeydown=mediaTools;
+      mediaTools();
+    }
+    function toggleMediaFit(){
+      const fill=byId('image-viewer-modal').classList.toggle('fill');
+      byId('media-fit').textContent=fill?'Tampilkan utuh':'Penuhi layar';
+      zoomPhoto(0,true);
+    }
+    async function toggleMediaScreen(){
+      try{
+        if(document.fullscreenElement)await document.exitFullscreen();
+        else await byId('image-viewer-modal').requestFullscreen();
+      }catch{showToast('Gunakan Penuhi layar di perangkat ini.');}
+    }
+    async function shareViewer(){
+      const link=byId('lightbox-download-btn'),src=link.href;
+      try{
+        const blob=await (await fetch(src)).blob();
+        if(src!==link.href||!link.hasAttribute('href'))return;
+        const name=byId('lightbox-video').hidden?'PingMe.'+(blob.type.split('/')[1]||'jpg'):link.download;
+        const files=[new File([blob],name,{type:blob.type})];
+        if(!navigator.canShare({files}))throw Error();
+        await navigator.share({files});
+      }catch(e){if(e.name!=='AbortError')showToast('Gunakan Simpan untuk mengunduh media.');}
+    }
+    function openVideoLightbox(src,name){
+      ++lightboxSeq;prepareViewer(true);
+      const video=byId('lightbox-video'),link=byId('lightbox-download-btn');
+      link.onclick=null;link.href=src;link.download=name||'PingMe-video.mp4';
+      video.src=src;
+      openModal('image-viewer-modal');
+      video.play().catch(()=>{if(video.hasAttribute('src'))mediaTools();});
+    }
     let photoZoom=1;
     function zoomPhoto(delta,reset=false){
       photoZoom=reset?1:Math.max(1,Math.min(4,photoZoom+delta));
@@ -6195,7 +6346,7 @@
     photoStage.addEventListener('dblclick',()=>zoomPhoto(photoZoom===1?1:0,photoZoom!==1));
     let lightboxSeq=0;
     function openImageLightbox(src) {
-      ++lightboxSeq;
+      ++lightboxSeq;prepareViewer(false);
       photoPinch=null;
       zoomPhoto(0,true);
       document.getElementById('lightbox-img').src = src;
@@ -8709,6 +8860,7 @@
       const q=guideNormalize(raw);
       const result=(text,topic='',links=false)=>({text,topic,links});
       if(/status pesan|arti (tanda )?[xdr]\b|tanda (pesan|x|d|r)\b|belum sampai/.test(q))return result('Di chat pribadi, … berarti menunggu konfirmasi. [X] muncul jika perangkat belum merespons setelah 30 detik, misalnya HP mati atau tanpa sinyal. [D] berarti sudah sampai di perangkat. [R] berarti pesan tampil di layar obrolan. Di grup, ketuk panah pesan Anda lalu pilih Dibaca oleh.');
+      if(/(foto|video|gambar).*(layar penuh|full layar|perbesar|fullscreen)|(layar penuh|perbesar|fullscreen).*(foto|video|gambar)/.test(q)&&!/panggilan|telepon/.test(q))return result('Ketuk foto atau tombol putar video di chat. Pilih Penuhi layar untuk mengisi layar atau Tampilkan utuh agar semua tepi terlihat. Ketuk layar untuk memunculkan tombol Simpan dan Tutup. Foto juga bisa diperbesar dengan dua jari.');
       const faq=deskFAQ.find(t=>guideNormalize(t.q)===q);
       const place=/lokasi|posisi|keluarga|gps|peta|pingme jaga|live location|melacak|lacak/.test(q);
       const sleep=/mati|tidur|terkunci|dikunci|layar padam|latar belakang|tertutup|hilang|terhenti|background|minimize|terputus/.test(q);
