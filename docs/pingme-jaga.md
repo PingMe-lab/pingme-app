@@ -15,11 +15,15 @@ Akses sebelum login, Privasi dan Bantuan. Pengaturan sebelumnya dan verifikasi a
 
 Pemilik yang masuk memilih lokasi satu kali saat perangkat masih di tangan. Berkas .pmj menyimpan satu titik, waktu dan perkiraan akurasi. Frasa berkas terpisah dari sandi akun. Salinan disimpan dan dihapus sendiri oleh pemilik, termasuk di folder unduhan, perangkat lain dan cadangan. Tidak ada penyimpanan titik ini di server PingMe. Membuka berkas tidak memerlukan login. Koordinat diteruskan ke Google Maps hanya jika tautan dipilih. Google menangani lokasi perangkat terkini, dering, penguncian dan pesan layar kunci melalui Hub Pencari.
 
+## V23.8.44 — Keluarga dan SOS
+
+Undangan masuk didahulukan. Permintaan lokasi baru dapat ditinjau selama 24 jam untuk hubungan aktif yang sesuai. Mengabaikan permintaan menghilangkan tombol di HP penerima tanpa mengirim balasan. Pratinjau meminta lokasi dan pengiriman tetap memerlukan pilihan pengguna. Hentikan berbagi mempertahankan hubungan. Hapus dari keluarga mengakhiri hubungan dan sesi. SOS menampilkan penerima dan pilihan lokasi sebelum pengiriman.
+
 ## Antrean yang belum selesai
 
 - [ ] Uji akses dari APK dan perangkat pinjaman menggunakan HP dan akun uji milik sendiri.
 - [ ] Uji penyimpanan dan pembukaan berkas lintas HP serta dering dan mode kehilangan di perangkat uji.
-- [ ] V23.8.44 — Permudah undangan, pencabutan izin keluarga dan SOS tanpa mengirim lokasi otomatis.
+- [ ] Uji keluarga dan SOS pada dua HP dengan persetujuan kedua pemilik, termasuk ketika salah satu memakai versi lama.
 - [ ] V23.8.45 — Audit privasi, penyimpanan dan akses data, lalu lengkapi hasil uji fisik berikut.
 
 ## Protokol uji fisik yang masih terbuka
