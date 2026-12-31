@@ -10,7 +10,7 @@ async function run(){
   page.on('pageerror',e=>errors.push(e.message))
   await page.setContent(part('<button type="button" aria-label="Lihat foto profil saya"','<div class="min-w-0">')+'<div id="chat-list"></div>'+part('<section id="tab-kanal"','</section>')+'</section>')
   await page.addScriptTag({content:[
-   `const byId=id=>document.getElementById(id),account={},state={channels:[],myPhoto:'self',contacts:[{name:'A',photo:'photo',pin:'test'}]},events=[],escapeText=String,labelPin=()=>'',latestMessage=()=>null,chatStamp=()=>'',openImageLightbox=src=>events.push(src),openChatRoom=()=>events.push('room'),showToast=()=>{};
+   `const byId=id=>document.getElementById(id),account={},state={channels:[],myPhoto:'self',contacts:[{name:'A',photo:'photo',pin:'test'}]},events=[],escapeText=String,labelPin=()=>'',latestMessage=()=>null,chatStamp=()=>'',openPortrait=(peer,src)=>events.push(src),openChatRoom=()=>events.push('room'),showToast=()=>{};
     let owner=true;async function rpcValue(name,op,data){
      if(op==='list')return data.scope==='mine'&&!owner?[]:[{id:'c',title:'Kabar',description:'Deskripsi',mine:owner,followers:1}]
      if(op==='read')return [{id:1,sent:1,body:'Siaran awal'}]

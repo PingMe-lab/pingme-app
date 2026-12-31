@@ -234,7 +234,7 @@
     <!-- HEADER UTAMA -->
     <header class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
       <div class="flex items-center space-x-3 min-w-0">
-        <button type="button" aria-label="Lihat foto profil saya" onclick="if(state.myPhoto)openImageLightbox(state.myPhoto);else showToast('Tambahkan foto profil di Privasi.')" id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 font-black flex items-center justify-center text-sm shadow overflow-hidden shrink-0">PM</button>
+        <button type="button" aria-label="Lihat foto profil saya" onclick="if(state.myPhoto)openPortrait(state.myPin,state.myPhoto);else showToast('Tambahkan foto profil di Privasi.')" id="header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 font-black flex items-center justify-center text-sm shadow overflow-hidden shrink-0">PM</button>
         <div class="min-w-0">
           <div class="flex items-center space-x-1.5">
             <h1 id="header-name" class="font-extrabold text-sm text-white truncate">PingMe</h1>
@@ -261,7 +261,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.55</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.56</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -398,6 +398,7 @@
           <label class="block text-[11px] text-slate-400">Bio Singkat</label>
           <input id="profile-bio-input" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
           <label class="block text-[11px] text-slate-400">Ganti Foto Profil</label>
+          <p class="text-xs text-slate-400">Pilih foto asli. Foto dipotong persegi dari tengah hingga 1440 × 1440 piksel. Untuk memperjelas foto lama, pilih ulang dari galeri.</p>
           <input type="file" accept="image/*" onchange="updateMyProfilePhoto(event)" class="text-xs text-slate-300" />
           <button type="button" onclick="saveMyProfile()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">💾 Simpan Profil</button>
         </details>
@@ -589,7 +590,7 @@
       <!-- RUANG OBROLAN AKTIF -->
       <div id="chat-room-view" class="hidden absolute inset-0 bg-slate-950 z-30 flex flex-col">
         <div class="flex items-center gap-2 bg-slate-900 border-b border-slate-800 px-2 py-2 shrink-0" id="room-head">
-          <button id="room-avatar" aria-label="Foto profil" onclick="if(currentChat()?.photo)openImageLightbox(currentChat().photo)" class="w-10 h-10 rounded-full bg-emerald-500 text-slate-950 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden"></button>
+          <button id="room-avatar" aria-label="Foto profil" onclick="if(currentChat()?.photo)openPortrait(state.activeIsGroup?null:currentChat().pin,currentChat().photo)" class="w-10 h-10 rounded-full bg-emerald-500 text-slate-950 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden"></button>
           <button class="flex-1 min-w-0 text-left" onclick="state.activeIsGroup?openGroupManageModal():renameContact()">
             <span id="room-title" class="block font-extrabold text-white truncate"></span>
             <span id="room-subtitle" class="block text-xs font-mono text-emerald-300 truncate"></span>
@@ -3962,7 +3963,7 @@
       if(!state.activeIsGroup||m.mine||!m.author)return '';
       const src=state.contacts.find(c=>c.pin===m.author)?.photo||memberPics.get(m.author)?.photo;
       const name=nameOf(currentRoom(),m.author);
-      return `<button type="button" aria-label="Profil ${escapeText(name)}" class="member-avatar w-8 h-8 rounded-full shrink-0 bg-slate-700 text-xs mr-2 overflow-hidden" onclick="const img=this.querySelector('img');if(img)openImageLightbox(img.src)">${src?'<img src="'+escapeText(src)+'" class="w-full h-full object-cover">':escapeText(name.slice(0,2))}</button>`;
+      return `<button type="button" aria-label="Profil ${escapeText(name)}" class="member-avatar w-8 h-8 rounded-full shrink-0 bg-slate-700 text-xs mr-2 overflow-hidden" data-peer="${escapeText(m.author)}" onclick="const img=this.querySelector('img');if(img)openPortrait(this.dataset.peer,img.src)">${src?'<img src="'+escapeText(src)+'" class="w-full h-full object-cover">':escapeText(name.slice(0,2))}</button>`;
     }
     async function clearChatHere(){
       const item=currentChat();
@@ -6693,6 +6694,7 @@
       download.download='PingMe-Image';
       download.onclick=async event=>{
         event.preventDefault();
+        const src=download.href;
         try{
           const response=await fetch(src);
           if(!response.ok)throw Error('Foto tidak tersedia');
@@ -8234,7 +8236,7 @@
           const row=document.createElement('div');row.className='flex items-center flex-wrap gap-2 py-2 border-b border-slate-800';
           const person=document.createElement('span');person.className='flex-1';person.textContent=nameOf(g,peer)+' · '+g.numbers[peer]+(peer===g.creator?' · Pemilik':g.admins.includes(peer)?' · Admin':'');
           const photo=peer===state.myPin?state.myPhoto:state.contacts.find(x=>x.pin===peer)?.photo||memberPics.get(peer)?.photo;
-          if(photo){const img=new Image();img.className='w-8 h-8 rounded-full';img.src=photo;img.onclick=()=>openImageLightbox(photo);row.append(img);}
+          if(photo){const img=new Image();img.className='w-8 h-8 rounded-full';img.src=photo;img.onclick=()=>openPortrait(peer,photo);row.append(img);}
           row.append(person);
           if(peer!==state.myPin&&g.creator===state.myPin){
             const admin=g.admins.includes(peer);
@@ -8265,13 +8267,64 @@
         return c.toDataURL('image/jpeg',0.75);
       }finally{URL.revokeObjectURL(image.src);}
     }
-    async function sharePhoto(photo){
-      if(account)await chatOp('photo',{photo});
-      state.myPhoto=photo;saveState();renderHeader();showToast('Foto profil tersimpan.');
+    function squarePortrait(img,size,maxChars){
+      const side=Math.min(img.width,img.height);
+      if(!side)throw Error('Foto kosong');
+      const canvas=document.createElement('canvas');
+      let edge=Math.min(side,size);
+      while(edge>0){
+        canvas.width=canvas.height=edge;
+        const ctx=canvas.getContext('2d');
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,edge,edge);
+        ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+        ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,edge,edge);
+        for(const quality of [.94,.88,.82]){
+          const jpeg=canvas.toDataURL('image/jpeg',quality);
+          if(jpeg.startsWith('data:image/jpeg;base64,')&&jpeg.length<=maxChars)return jpeg;
+        }
+        edge=Math.floor(edge*.85);
+      }
+      throw Error('Foto terlalu besar');
+    }
+    async function openPortrait(pin,preview){
+      openImageLightbox(preview);
+      if(!account||!pin)return;
+      const owner=account.uid,seq=lightboxSeq;
+      const current=()=>seq===lightboxSeq&&account?.uid===owner&&!byId('image-viewer-modal').classList.contains('hidden');
+      try{
+        const result=await rpcValue('pingme_portrait','view',{peer:pin});
+        if(!current())return;
+        if(!result?.hd){
+          if(pin===state.myPin&&result)showToast('Foto lama berukuran kecil. Pilih ulang foto asli di Privasi untuk memperjelasnya.');
+          return;
+        }
+        if(!result.hd.startsWith('data:image/jpeg;base64,'))throw Error();
+        const img=new Image();img.src=result.hd;await img.decode();
+        if(!current())return;
+        byId('lightbox-img').src=result.hd;
+        byId('lightbox-download-btn').href=result.hd;
+      }catch{if(current())showToast('Foto HD belum termuat. Menampilkan foto kecil.');}
     }
     async function updateMyProfilePhoto(e){
-      const file=e.target.files?.[0];e.target.value='';
-      if(file)try{await sharePhoto(await portrait(file));}catch(_){showToast('Foto belum tersimpan. Coba lagi.');}
+      const input=e.target,file=input.files?.[0],owner=account;
+      if(!file||input.disabled)return;
+      input.value='';input.disabled=true;
+      let img;
+      try{
+        img=await readPhoto(file);
+        if(account!==owner)return;
+        const photo=squarePortrait(img,180,64000);
+        const hd=squarePortrait(img,1440,1200000);
+        const version=owner?await rpcValue('pingme_portrait','save',{photo,hd}):null;
+        if(account!==owner)return;
+        if(owner&&!version)throw Error();
+        state.myPhoto=owner?photo:hd;
+        if(owner)state.photoVersion=version;
+        renderHeader();
+        if(await saveState())showToast(Math.min(img.width,img.height)<600?'Foto tersimpan. Pilih foto asli yang lebih besar untuk hasil lebih tajam.':'Foto profil tersimpan.');
+        else showToast('Penyimpanan lokal belum selesai. Periksa Privasi.');
+      }catch{showToast('Foto belum tersimpan. Coba lagi.');}
+      finally{img?.close?.();input.disabled=false;}
     }
     const memberPics=new Map();
     async function syncPhotos(){
@@ -8281,13 +8334,15 @@
       for(const pin of memberPics.keys())if(!peers.has(pin))memberPics.delete(pin);
       for(const pin of peers)versions[pin]??=memberPics.get(pin)?.version||'';
       versions[state.myPin]=state.photoVersion||'';
+      const viewer=account;
       const photos=await chatOp('pictures',versions);
+      if(account!==viewer)return;
       if(!photos||!Object.keys(photos).length)return;
       for(const [pin,v] of Object.entries(photos)){
         const c=state.contacts.find(x=>x.pin===pin);
         if(peers.has(pin))memberPics.set(pin,v);
         if(c){c.photo=v.photo;c.photoVersion=v.version;}
-        if(pin===state.myPin){state.myPhoto=v.photo;state.photoVersion=v.version;}
+        if(pin===state.myPin&&(state.photoVersion||'')===versions[pin]){state.myPhoto=v.photo;state.photoVersion=v.version;}
       }
       saveState();renderHeader();renderChatList();if(state.activeChatId){roomHeader();if(state.activeIsGroup)renderMessages();}
     }
@@ -9396,7 +9451,7 @@
         [/edit pesan|ubah pesan|koreksi|ralat/i,'Ketuk ⌄ pada pesan teks yang Anda kirim, pilih Edit, ubah teks lalu simpan. Pesan akan ditandai diedit.'],
         [/offline|sinyal|signal|jaringan|internet|tertunda/i,'Pesan teks menunggu di perangkat saat offline. Buka kembali PingMe dengan internet aktif agar antrean dikirim. Jangan hapus data browser saat masih ada pesan tertunda.'],
         [/brankas|catatan/i,'Buka Brankas untuk mencatat. Catatan akun terverifikasi dienkripsi bersama riwayat di HP dan dapat dibaca saat akun terbuka. Jangan simpan kata sandi, OTP atau kode pemulihan.'],
-        [/profil|foto akun/i,'Ketuk foto di bagian atas atau daftar obrolan untuk memperbesar. Buka Privasi untuk memperbarui nama atau foto profil. Untuk mengganti nama kontak di HP Anda, pilih ⋮ → Edit nama kontak.'],
+        [/profil|foto akun/i,'Ketuk foto di bagian atas atau daftar obrolan untuk memperbesar. Jika foto lama pecah, pilih ulang foto asli di Privasi → Ganti Foto Profil. Buka Privasi untuk memperbarui nama atau foto profil. Untuk mengganti nama kontak di HP Anda, pilih ⋮ → Edit nama kontak.'],
         [/privasi|keamanan data|data pribadi/i,'Buka Privasi → Informasi aplikasi · FAQ keamanan data. Amankan email dan perangkat. Ketuk ikon keamanan di ruang chat untuk melihat perlindungan pesan.'],
         [/voice note|pesan suara|rekam|kamera|kirim video/i,'Gunakan mikrofon di sebelah kolom pesan untuk pesan suara. Untuk foto atau video tekan + dan pilih sumber media. Izinkan kamera dan mikrofon sesuai kebutuhan.'],
         [/panggil|telepon|telpon|call|vc\b/i,'Buka percakapan dan tekan 📞 untuk suara atau 📹 untuk video. Izinkan mikrofon dan kamera. Riwayat panggilan ada di Obrolan.'],
@@ -9581,7 +9636,7 @@
           <div data-chat="${escapeText(id)}" onclick="openChatRoom(this.dataset.chat, ${item.isGroup})" class="px-4 py-3 hover:bg-slate-800/60 flex items-center justify-between cursor-pointer transition">
             <div class="flex items-center space-x-3 min-w-0">
               <div class="w-11 h-11 rounded-2xl ${item.isGroup ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'} font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden">
-                ${item.photo ? `<button type="button" aria-label="Lihat foto ${escapeText(item.name)}" class="w-full h-full" onclick="event.stopPropagation();openImageLightbox(this.firstElementChild.src)"><img alt="" src="${escapeText(item.photo)}" class="w-full h-full object-cover" /></button>` : (item.isGroup ? '👥' : escapeText((item.name || 'P').slice(0, 2).toUpperCase()))}
+                ${item.photo ? `<button type="button" aria-label="Lihat foto ${escapeText(item.name)}" class="w-full h-full" data-peer="${item.isGroup?'':escapeText(item.pin)}" onclick="event.stopPropagation();openPortrait(this.dataset.peer,this.firstElementChild.src)"><img alt="" src="${escapeText(item.photo)}" class="w-full h-full object-cover" /></button>` : (item.isGroup ? '👥' : escapeText((item.name || 'P').slice(0, 2).toUpperCase()))}
               </div>
               <div class="min-w-0">
                 <div class="text-xs font-extrabold text-white truncate">${escapeText(item.name)}</div>
