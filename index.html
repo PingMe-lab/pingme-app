@@ -56,6 +56,21 @@
     #action-list article details p{margin-bottom:10px}
     #action-list button{min-height:42px;text-align:left;padding-inline:16px}
     #chat-messages{overflow-wrap:anywhere}
+    #sticker-drawer{margin:auto;width:min(94vw,430px);max-height:88dvh;overflow:auto;border:1px solid #334155;border-radius:22px;padding:14px;background:#0f172a;color:#f8fafc;font-size:14px}
+    #sticker-drawer::backdrop{background:#020617bc}
+    #sticker-drawer [hidden]{display:none!important}
+    #sticker-drawer :is(input,select,button){background:#1e293b;color:white;border-radius:12px;padding:10px;font-weight:600}
+    #sticker-drawer input[type=range]{width:100%;padding:0;accent-color:#34d399}
+    #st-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:9px}
+    #st-tabs button{font-size:12px;padding:8px}
+    #st-tabs button[aria-pressed=true]{background:#064e3b;color:#a7f3d0}
+    #st-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-height:48dvh;overflow-y:auto;gap:6px}
+    #st-grid button{padding:2px}
+    #st-grid :is(img,canvas){width:100%;height:auto;display:block}
+    #chat-messages .sticker-art .media-face{overflow:visible;margin:3px 4px 1px 0}
+    #chat-messages .sticker-art [data-visual] img,#chat-messages .sticker-art .media-placeholder{width:min(41vw,158px);height:auto;aspect-ratio:1}
+    #chat-messages .sticker-art .message-time{position:static;background:transparent;text-align:right;color:#b5c5da}
+    #chat-messages .sticker-art [data-message-menu]{right:-9px;top:-6px;border-radius:50%;background:#1e293be6;width:31px;height:31px}
     #app-shell:has(#chat-room-view:not(.hidden)) > :is(header,nav){display:none!important}
     #call-modal.video-full{padding:0;background:#020617;isolation:isolate;overflow:hidden}
     #call-modal.video-full #call-stage{position:absolute;inset:0;width:100%;height:100%;max-width:none;border:0;border-radius:0;background:black}
@@ -246,7 +261,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.49</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.50</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -643,7 +658,37 @@
           </button>
         </div>
 
-        <div id="sticker-drawer" class="hidden px-3 py-2 bg-slate-900 border-t border-slate-800 grid grid-cols-4 gap-2 max-h-36 overflow-y-auto"></div>
+  <dialog id="sticker-drawer" aria-labelledby="st-title" oncancel="closeStickers()">
+    <div style="display:flex;align-items:center;gap:6px">
+      <b id="st-title" style="flex:1;font-size:18px">Stiker</b>
+      <button type="button" onclick="byId('st-file').click()" style="background:#34d399;color:#042f2e">＋ Buat dari foto</button>
+      <button type="button" aria-label="Tutup stiker" onclick="closeStickers()">✕</button>
+    </div>
+    <input type="file" accept="image/jpeg,image/png,image/webp" id="st-file" hidden onchange="pickStickerPhoto(this)">
+    <p id="st-target" style="margin:8px 0;overflow-wrap:anywhere;color:#a7f3d0"></p>
+    <div id="st-library">
+      <div id="st-tabs"></div>
+      <div id="st-grid"></div>
+    </div>
+    <div id="st-edit" hidden>
+      <canvas id="st-preview" width="384" height="384" style="display:block;width:min(62vw,220px,32dvh);margin:8px auto;touch-action:none"></canvas>
+      <div id="st-adjust">
+        <label>Geser foto · Perbesar <input aria-label="Perbesar foto stiker" id="st-zoom" type="range" min="1" max="3" step=".02" oninput="drawSticker()"></label>
+        <div style="display:flex;gap:6px;margin:9px 0">
+          <select id="st-shape" aria-label="Bentuk stiker" onchange="drawSticker()"><option value="circle">Bulat</option><option value="box">Kotak</option></select>
+          <input id="st-label" maxlength="30" placeholder="Tulis kata-kata…" aria-label="Teks stiker" oninput="drawSticker()" style="min-width:0;flex:1">
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
+        <button type="button" onclick="stickerTab(0)">Kembali</button>
+        <button type="button" id="st-save" onclick="saveSticker()">Simpan di HP</button>
+        <button type="button" id="st-delete" onclick="removeSticker()" style="color:#fda4af">Hapus</button>
+        <button type="button" id="st-send" onclick="sendSticker()" style="background:#34d399;color:#042f2e">Kirim stiker</button>
+      </div>
+    </div>
+    <p id="st-note" role="status" style="color:#cbd5e1;margin-top:8px;font-size:12px"></p>
+  </dialog>
+
 
         <div hidden id="record-panel"><div class="flex justify-between items-center"><b id="record-clock"></b><button onclick="cancelVoice()">Batal</button><button onclick="toggleVoiceNote()">■ Kirim</button></div></div>
         <p id="closed-label" hidden class="p-3 text-center text-xs text-amber-300">Hanya admin yang dapat mengirim pesan</p>
@@ -2427,7 +2472,7 @@
         const a=JSON.parse(row.extra_html);
         if(a.attachment===1 && safePath(a.path) && a.path.startsWith(sender+'/'+receiver+'/') &&
           ['video','image','audio','file'].includes(a.kind) && typeof a.name==='string')
-          return {...(/^[0-9a-f-]{36}$/.test(a.album)&&a.kind==='image'?{album:a.album}:{}),filePath:a.path,mediaType:a.kind,fileName:a.name.slice(0,255)};
+          return {...(/^[0-9a-f-]{36}$/.test(a.album)&&a.kind==='image'?{album:a.album}:{}),filePath:a.path,mediaType:a.kind,fileName:a.name.slice(0,255),...(typeof a.stickerQuote==='string'&&a.kind==='image'?{replyText:a.stickerQuote.slice(0,240)}:{})};
       }catch(_){}
     }
     async function repairMedia(item){
@@ -3805,6 +3850,7 @@
       if(!document.querySelector('[id$="-modal"]:not(.hidden),#msg-actions:not(.hidden),#key-guide:not(.hidden)'))closeChatRoom();
     });
     function leaveRoom(){
+      if(byId('sticker-drawer')?.open)closeStickers();
       if(byId('image-viewer-modal')?.style.display==='flex')closeModal('image-viewer-modal');
       if(byId('peta')?.open)closePeta();
       if(byId('live-panel')&&!byId('live-panel').hidden)endLive();
@@ -3835,6 +3881,7 @@
       roomBack();
     });
     function roomBack(){
+      if(byId('sticker-drawer')?.open){closeStickers();return true;}
       if(byId('jaga')?.open){clearJaga();return true;}
       if(!state.activeChatId)return false;
       const overlay=['activity-modal','key-guide','msg-actions','group-manage-modal','clip-review','photo-review','live-camera-modal','image-viewer-modal'].find(id=>{
@@ -4018,6 +4065,7 @@
         canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
         canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
         canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+        if(/^PingMe-Stiker[.](webp|png)$/.test(m.fileName))return canvas.toDataURL('image/webp',.92);
         return canvas.toDataURL('image/jpeg',.78);
       }finally{URL.revokeObjectURL(url);}
     }
@@ -4143,13 +4191,13 @@
       const stored=safePath(m.filePath),legacy=m.remoteMedia&&Number.isSafeInteger(m.cloudId);
       const kind=m.mediaType||(legacy&&/^(?:📷|📸|🖼)/u.test(m.text)?'image':legacy&&/^🎬/u.test(m.text)?'video':'');
       if(!['image','video'].includes(kind)||!stored&&!legacy&&!m.mediaUrl)return '';
-      const video=kind==='video',caption=mediaCaption(m);
+      const video=kind==='video',sticker=!video&&/^PingMe-Stiker[.](webp|png)$/.test(m.fileName),caption=sticker&&m.text==='🎨 Stiker'?'':mediaCaption(m);
       const action=stored?"openStored(this,'"+m.filePath+"','"+kind+"')":legacy?'loadAttachment(this,'+m.cloudId+')':video?"openVideoLightbox(this.querySelector('video').src,this.dataset.filename)":"openImageLightbox(this.querySelector('img').src)";
       const poster=video&&typeof m.videoPoster==='string'&&/^data:image\/jpeg;base64,[a-z0-9+/=]{1,9000}$/i.test(m.videoPoster)?m.videoPoster:'';
       const local=!stored&&!legacy?m.mediaUrl:video&&!poster&&stored&&typeof previewFiles!=='undefined'?previewFiles.get(m.filePath):null;
       const preview=local&&video?'<video muted playsinline preload="metadata" src="'+escapeText(local)+'"></video>':poster||local?'<img alt="" src="'+escapeText(poster||local)+'">':'<span class="media-placeholder">'+(video?'':'Memuat foto…')+'</span>';
       return `<div class="flex ${m.mine?'justify-end':'justify-start'}">${groupAvatar(m,idx)}
-        <div class="message-bubble media-only ${m.mine?'mine':''}" data-read-index="${idx}" data-cloud="${escapeText(m.cloudId)}" data-post="${escapeText(m.postId)}">
+        <div class="message-bubble media-only ${sticker?'sticker-art':''} ${m.mine?'mine':''}" data-read-index="${idx}" data-cloud="${escapeText(m.cloudId)}" data-post="${escapeText(m.postId)}">
           ${!m.mine&&state.activeIsGroup?'<b class="text-xs text-emerald-300">'+escapeText(m.author?nameOf(item,m.author):m.sender||'Anggota')+'</b>':''}
           ${m.replyText?'<div class="text-xs truncate">↩ '+escapeText(m.replyText)+'</div>':''}
           <div class="media-face">${menu(idx)}
@@ -4554,6 +4602,7 @@
         name:item.name,number:item.contactPin,members:JSON.stringify(item.members||[])};
     }
     function sameDestination(d){
+      if(d?.source&&(!d.item.messages.includes(d.source)||d.source.text!==d.sourceText||d.source.unreadable||d.source.text==='[Pesan dihapus]'))return false;
       return !!d&&d.owner===account?.uid&&d.me===state.myPin&&d.version===roomVersion&&
         currentChat()===d.item&&state.activeChatId===d.id&&mayPost(d.item)&&
         (d.item.id||d.item.pin)===d.id&&d.item.name===d.name&&
@@ -4694,6 +4743,7 @@
       document.getElementById('attach-drawer').classList.add('hidden');
       if(draft&&account)draft.key??=crypto.randomUUID();
       const msg={sentAt:Date.now(),clientKey:account?(draft?.key||crypto.randomUUID()):null,sender:state.myName,text:label,mediaType:type,fileName:file.name,time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),mine:true,status:'Mengirim…'};
+      if(route.stickerQuote)msg.replyText=route.stickerQuote;
       if(type==='image'&&draft?.album)msg.album=draft.album;
       item.messages.push(msg);
       renderMessages();
@@ -4718,7 +4768,7 @@
           const upload=await client().storage.from(fileBucket).upload(path,uploadFile,{upsert:false,contentType:uploadFile.type||'application/octet-stream'});
           if (upload.error) throw Error('upload');
           msg.filePath=path;
-          payload=JSON.stringify({attachment:1,path,kind:type,name:file.name,info:msg.cryptoFile,album:msg.album,poster:msg.videoPoster});
+          payload=JSON.stringify({attachment:1,path,kind:type,name:file.name,info:msg.cryptoFile,album:msg.album,poster:msg.videoPoster,stickerQuote:route.stickerQuote||undefined});
           if(draft)draft.uploaded={meta:{filePath:path,cryptoFile:msg.cryptoFile},payload};
         } else {
           const url=await asData(file);
@@ -4730,7 +4780,7 @@
         await verifiedDestination(route);
         if(item.shared){
           item.messages=item.messages.filter(m=>m!==msg);
-          await changeGroup(item,'post',{text:label,attachment:JSON.parse(payload)},route);
+          await changeGroup(item,'post',{text:label,attachment:JSON.parse(payload),...(route.stickerQuote?{quote:route.stickerQuote}:{})},route);
           fileNote('Lampiran terkirim.');return true;
         }
         if (group) {msg.status='Lokal';saveState();renderMessages();fileNote('Lampiran grup tersimpan lokal.');return true;}
@@ -5418,6 +5468,7 @@
         return fn();
       });}
       if(item.shared&&m.mine&&m.postId)add('Dibaca oleh',()=>showActivity('post_readers',{room:item.id,id:m.postId}));
+      if(!m.mine&&mayPost(item))add('Balas dengan stiker',()=>toggleStickerDrawer(m));
       if(mayPost(item))add('Balas',()=>{
         if(!state.activeIsGroup&&!m.mine&&!m.unreadable&&dmKey(m.clientKey)){
           delete m.awaitView;m.pendingAck='R';m.viewedHere=true;void flushDmAcks();
@@ -6252,17 +6303,176 @@
       }finally{if(pendingJaga===d)pendingJaga=null;}
     }
     function toggleAttachDrawer() { document.getElementById('attach-drawer').classList.toggle('hidden'); }
-    function toggleStickerDrawer() {
-      const box = document.getElementById('sticker-drawer');
-      box.classList.toggle('hidden');
-      const stickers = ['🤖 Halo PIN!', '🚨 PING!!!', '👍 Siap Bos!', '🚀 OTW Nih', '🤝 Deal PIN!', '😂 Wkwk', '🔥 Mantap', '☕ Ngopi'];
-      box.innerHTML = stickers.map(s => `<button type="button" onclick="sendSticker('${s}')" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-white cursor-pointer">${s}</button>`).join('');
+    const stickerPacks=[
+      ['Salam','🤖 Halo PIN!|👋 Hai!|🌞 Selamat pagi|☕ Ngopi|🌤️ Selamat siang|🌙 Selamat malam|🤲 Assalamualaikum|✨ Waalaikumsalam|😊 Apa kabar?|👀 Lagi apa?|🍚 Sudah makan?|🏡 Sudah sampai?|🛵 Hati-hati|😴 Selamat tidur|🌷 Sampai jumpa|👋 Dadah!'],
+      ['Jawaban','👍 Siap Bos!|🤝 Deal PIN!|🚀 OTW Nih|🚨 PING!!!|🔥 Mantap|🫡 Siap!|👌 Oke deh|💯 Setuju|🙏 Terima kasih|🤗 Sama-sama|⏳ Sebentar ya|😅 Maaf ya|✅ Beres!|🙅 Belum bisa|🤔 Nanti dulu|📞 Telepon yuk'],
+      ['Ekspresi','😂 Wkwk|🤣 Ngakak!|🥳 Asyik!|😱 Astaga!|😍 Gemas|😎 Keren|🥲 Terharu|😳 Waduh|😜 Bercanda|🤭 Hehe|😭 Sedih|🤩 Luar biasa|😮 Serius?|🤯 Pusing|😤 Huh!|🫣 Malu ah'],
+      ['Dukungan','❤️ Sayang kamu|💪 Semangat!|🤲 Aamiin|🌻 Lekas sembuh|🫶 Kangen|🏆 Bangga padamu|🙏 Alhamdulillah|🌟 Masya Allah|💚 Tetap sehat|🥰 Peluk jauh|🎉 Selamat!|🕊️ Sabar ya|🌈 Pasti bisa|💐 Terima kasih|🎂 Selamat ultah|🤍 Aku di sini']
+    ];
+    let stickerSession=null;
+    function stickerReady(s){
+      return s&&s===stickerSession&&byId('sticker-drawer').open&&sameDestination(s.route);
     }
-    function sendSticker(s) {
-      document.getElementById('sticker-drawer').classList.add('hidden');
-      document.getElementById('attach-drawer').classList.add('hidden');
-      document.getElementById('chat-input').value = s;
-      sendTextMessage();
+    function closeStickers(){
+      const s=stickerSession;stickerSession=null;
+      s?.image?.close?.();
+      byId('sticker-drawer').close();
+      byId('st-grid').replaceChildren();byId('st-tabs').replaceChildren();
+      byId('st-preview').width=384;byId('st-file').value=byId('st-label').value='';
+      byId('st-target').textContent=byId('st-note').textContent='';
+    }
+    function toggleStickerDrawer(reply=null){
+      const route=destination();
+      if(!account||!route||!sameDestination(route))return showToast('Buka obrolan yang dapat menerima pesan.');
+      if(stickerSession)closeStickers();
+      if(reply&&(!route.item.messages.includes(reply)||reply.unreadable||reply.text==='[Pesan dihapus]'))return;
+      const author=route.item.shared&&reply?.author?nameOf(route.item,reply.author):'';
+      route.sticker=true;route.source=reply;
+      route.sourceText=reply?.text;
+      route.stickerQuote=reply?((author?author+' · ':'')+(reply.text||reply.fileName||'Media')).slice(0,240):String(state.replyTo||'').slice(0,240);
+      byId('attach-drawer').classList.add('hidden');
+      const s=stickerSession={route,key:'stickers-v1:'+route.owner,seq:0};
+      byId('st-title').textContent=route.stickerQuote?'Balas':'Stiker';
+      byId('st-target').textContent='Untuk '+route.name+(route.stickerQuote?' · ↩ '+route.stickerQuote:'');
+      byId('sticker-drawer').showModal();stickerTab(0);
+    }
+    function stickerCanvas(canvas,icon,label,tint=0,s=null){
+      const ctx=canvas.getContext('2d'),colors=['#065f46','#5b21b6','#9d174d','#075985','#9a3412'];
+      ctx.clearRect(0,0,384,384);ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+      const cy=label?158:192,r=label?144:177;
+      if(s?.image){
+        const img=s.image;
+        const scale=2*r/Math.min(img.width,img.height)*Number(byId('st-zoom').value);
+        const w=img.width*scale,h=img.height*scale;
+        s.x=Math.max(r-w/2,Math.min(w/2-r,s.x));s.y=Math.max(r-h/2,Math.min(h/2-r,s.y));
+        ctx.beginPath();
+        if(byId('st-shape').value==='circle')ctx.arc(192,cy,r,0,Math.PI*2);
+        else if(ctx.roundRect)ctx.roundRect(192-r,cy-r,r*2,r*2,42);
+        else ctx.rect(192-r,cy-r,2*r,2*r);
+        ctx.strokeStyle='white';ctx.lineWidth=18;ctx.stroke();
+        ctx.save();ctx.clip();ctx.drawImage(img,192-w/2+s.x,cy-h/2+s.y,w,h);ctx.restore();
+      }else{
+        ctx.font='220px "Noto Color Emoji","Segoe UI Emoji",sans-serif';
+        ctx.shadowBlur=8;ctx.shadowColor='#0006';ctx.shadowOffsetY=6;
+        ctx.fillStyle='white';ctx.fillText(icon,192,145,310);ctx.shadowColor='transparent';
+      }
+      if(label){
+        ctx.translate(192,307);ctx.rotate(-.055);
+        ctx.font='900 53px sans-serif';ctx.lineJoin='round';ctx.lineWidth=32;ctx.strokeStyle='white';
+        ctx.strokeText(label,0,0,329);ctx.lineWidth=21;ctx.strokeStyle=colors[tint%colors.length];
+        ctx.strokeText(label,0,0,329);ctx.fillStyle='white';ctx.fillText(label,0,0,329);
+      }
+      ctx.restore();
+    }
+    function drawSticker(){
+      const s=stickerSession;
+      if(s?.image)stickerCanvas(byId('st-preview'),'',byId('st-label').value.trim(),0,s);
+    }
+    function stickerEditor(s,custom){
+      byId('st-library').hidden=true;byId('st-edit').hidden=false;
+      byId('st-adjust').hidden=!custom;byId('st-save').hidden=!custom;
+      byId('st-delete').hidden=!s.saved;
+      byId('st-note').textContent=custom?'Hanya potongan foto ini yang dikirim. Simpan di HP agar bisa dipakai lagi.':'';
+    }
+    async function stickerTab(i){
+      const s=stickerSession;if(!stickerReady(s)||s.busy)return;
+      const seq=++s.seq;
+      s.image?.close?.();s.image=null;s.saved=null;s.drag=null;
+      byId('st-preview').width=384;byId('st-library').hidden=false;byId('st-edit').hidden=true;
+      const tabs=byId('st-tabs'),grid=byId('st-grid'),note=byId('st-note');
+      tabs.replaceChildren();grid.replaceChildren();grid.scrollTop=0;note.textContent='';
+      [...stickerPacks.map(p=>p[0]),'Milik saya'].forEach((label,j)=>{
+        const b=document.createElement('button');b.type='button';b.textContent=label;
+        b.setAttribute('aria-pressed',String(i===j));b.onclick=()=>stickerTab(j);tabs.append(b);
+      });
+      const saved=i===stickerPacks.length;
+      let entries;
+      try{entries=saved?(await dbHistory(s.key)||[]):stickerPacks[i][1].split('|');}
+      catch{if(stickerReady(s)&&seq===s.seq)note.textContent='Koleksi di HP belum bisa dibuka.';return;}
+      if(!stickerReady(s)||seq!==s.seq)return;
+      if(!entries.length)note.textContent='Pilih Buat dari foto, lalu Simpan di HP.';
+      entries.forEach((entry,n)=>{
+        const b=document.createElement('button');b.type='button';
+        const art=document.createElement(saved?'img':'canvas');
+        if(saved){art.src=entry.data;art.alt='Stiker saya '+(n+1);}
+        else{
+          const [icon,...words]=entry.split(' ');
+          b.setAttribute('aria-label',entry);art.width=art.height=384;
+          stickerCanvas(art,icon,words.join(' '),n+i);
+        }
+        b.append(art);grid.append(b);
+        b.onclick=()=>{
+          if(!stickerReady(s)||seq!==s.seq||s.busy||saved&&!art.naturalWidth)return;
+          s.saved=saved?entry:null;
+          const c=byId('st-preview');c.width=384;c.getContext('2d').drawImage(art,0,0,384,384);
+          stickerEditor(s,false);
+        };
+      });
+    }
+    async function pickStickerPhoto(input){
+      const file=input.files[0],s=stickerSession;input.value='';
+      if(!file||!stickerReady(s)||s.busy)return;
+      const note=byId('st-note');
+      if(!/^image\/(jpeg|png|webp)$/i.test(file.type)||file.size>25*1024*1024){note.textContent='Pilih JPG, PNG atau WebP maksimal 25 MB.';return;}
+      const seq=++s.seq;
+      note.textContent='Menyiapkan foto…';
+      try{
+        const img=await readPhoto(file);
+        if(!stickerReady(s)||seq!==s.seq){img.close?.();return;}
+        if(!img.width||!img.height)throw Error();
+        s.image?.close?.();Object.assign(s,{image:img,x:0,y:0,saved:null,drag:null});
+        byId('st-zoom').value=1;byId('st-label').value='';byId('st-shape').value='circle';
+        drawSticker();stickerEditor(s,true);
+      }catch{if(stickerReady(s)&&seq===s.seq){void stickerTab(0);note.textContent='Foto tidak bisa dibuka. Coba foto lain.';}}
+    }
+    const stickerPad=document.getElementById('st-preview');
+    stickerPad.onpointerdown=e=>{
+      const s=stickerSession;if(!s?.image||s.busy)return;
+      stickerPad.setPointerCapture(e.pointerId);s.drag={x:e.clientX,y:e.clientY,id:e.pointerId};
+    };
+    stickerPad.onpointermove=e=>{
+      const s=stickerSession;if(s?.drag?.id!==e.pointerId||!s.image)return;
+      const scale=384/stickerPad.clientWidth;
+      s.x+=(e.clientX-s.drag.x)*scale;s.y+=(e.clientY-s.drag.y)*scale;
+      s.drag.x=e.clientX;s.drag.y=e.clientY;drawSticker();
+    };
+    stickerPad.onlostpointercapture=()=>{if(stickerSession)stickerSession.drag=null;};
+    async function saveSticker(){
+      const s=stickerSession;if(!stickerReady(s)||!s.image||s.busy)return;
+      const data=stickerPad.toDataURL('image/webp',.92);s.busy=true;
+      try{
+        const entries=await dbHistory(s.key)||[];
+        if(!stickerReady(s))return;
+        if(entries.length>=40){byId('st-note').textContent='Koleksi penuh. Hapus satu stiker terlebih dahulu.';return;}
+        const entry={id:crypto.randomUUID(),data};
+        await dbHistory(s.key,[entry,...entries]);
+        if(stickerReady(s)){byId('st-save').hidden=true;byId('st-note').textContent='Tersimpan di Milik saya pada HP ini.';}
+      }catch{if(stickerReady(s))byId('st-note').textContent='Gagal menyimpan di HP. Periksa ruang penyimpanan.';}
+      finally{s.busy=false;}
+    }
+    async function removeSticker(){
+      const s=stickerSession;if(!stickerReady(s)||!s.saved||s.busy||!confirm('Hapus stiker ini dari koleksi HP?'))return;
+      s.busy=true;
+      try{
+        const entries=await dbHistory(s.key)||[];
+        if(stickerReady(s))await dbHistory(s.key,entries.filter(x=>x.id!==s.saved.id));
+        s.busy=false;if(stickerReady(s))void stickerTab(stickerPacks.length);
+      }catch{if(stickerReady(s))byId('st-note').textContent='Stiker belum terhapus.';}
+      finally{s.busy=false;}
+    }
+    async function sendSticker(){
+      const s=stickerSession;
+      if(!stickerReady(s)||s.busy||byId('st-edit').hidden)return;
+      s.busy=true;
+      try{
+        const blob=await new Promise(resolve=>stickerPad.toBlob(resolve,'image/webp',.92));
+        if(!blob||!stickerReady(s))throw Error();
+        const file=new File([blob],blob.type==='image/webp'?'PingMe-Stiker.webp':'PingMe-Stiker.png',{type:blob.type});
+        closeStickers();
+        const ok=await sendAttachment(file,'image','🎨 Stiker',null,s.route);
+        if(ok&&!s.route.source&&s.route.stickerQuote&&sameDestination(s.route)&&state.replyTo?.slice(0,240)===s.route.stickerQuote)cancelReply();
+      }catch{if(s===stickerSession)closeStickers();showToast('Stiker belum dikirim. Periksa pesan dan tujuannya.');}
+      finally{s.busy=false;}
     }
 
     let viewerTimer;
@@ -8933,6 +9143,7 @@
       if(/status pesan|arti (tanda )?[xdr]\b|tanda (pesan|x|d|r)\b|belum sampai/.test(q))return result('Di chat pribadi, … berarti menunggu konfirmasi. [X] muncul jika perangkat belum merespons setelah 30 detik, misalnya HP mati atau tanpa sinyal. [D] berarti sudah sampai di perangkat. [R] berarti pesan tampil di layar obrolan. Di grup, ketuk panah pesan Anda lalu pilih Dibaca oleh.');
       if(/(foto|video|gambar).*(layar penuh|full layar|perbesar|fullscreen)|(layar penuh|perbesar|fullscreen).*(foto|video|gambar)/.test(q)&&!/panggilan|telepon/.test(q))return result('Ketuk foto atau tombol putar video di chat. Pilih Penuhi layar untuk mengisi layar atau Tampilkan utuh agar semua tepi terlihat. Ketuk layar untuk memunculkan tombol Simpan dan Tutup. Foto juga bisa diperbesar dengan dua jari.');
       if(/suara.*(kecil|pelan|jernih|bising|samar|berisik|gema)|peredam|kebisingan/.test(q))return result('PingMe meminta peredam bising, pengurang gema, dan volume mikrofon otomatis saat merekam dan menelepon. Dukungan tergantung HP. Coba rekam kalimat pendek, dengarkan hasilnya, lalu periksa mikrofon dan headset Bluetooth jika suara tetap kecil. Saat memutar video atau pesan suara, periksa volume media. Saat menelepon, periksa keluaran audio di layar panggilan.');
+      if(/stiker|sticker|setiker/.test(q))return result('Di chat pribadi atau grup, pilih + → Stiker. Ketuk salah satu stiker lalu Kirim stiker. Untuk foto sendiri pilih Buat dari foto, geser dan perbesar fotonya, pilih bentuk dan tambahkan teks. Simpan di HP menambahkannya ke Milik saya. Untuk mengomentari pesan, ketuk panah pada pesan orang lain → Balas dengan stiker.');
       const faq=deskFAQ.find(t=>guideNormalize(t.q)===q);
       const place=/lokasi|posisi|keluarga|gps|peta|pingme jaga|live location|melacak|lacak/.test(q);
       const sleep=/mati|tidur|terkunci|dikunci|layar padam|latar belakang|tertutup|hilang|terhenti|background|minimize|terputus/.test(q);
