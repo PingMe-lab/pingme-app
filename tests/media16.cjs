@@ -37,9 +37,35 @@ async function run(){
  })
  console.log('Preview / detail pixels / encoded length',size)
  assert(size[1]>size[0]&&size[1]>=1440&&size[2]<=960024)
+ const voice=await page.evaluate(async()=>{
+   const measure=async(frequency,amplitude)=>{
+     const ctx=new OfflineAudioContext(1,48000,48000),source=ctx.createOscillator(),gain=ctx.createGain()
+     source.frequency.value=frequency;gain.gain.value=amplitude;source.connect(gain)
+     speechChain(ctx,gain,ctx.destination);source.start()
+     const data=(await ctx.startRendering()).getChannelData(0).slice(4800)
+     return {rms:Math.sqrt(data.reduce((a,x)=>a+x*x,0)/data.length),peak:data.reduce((a,x)=>Math.max(a,Math.abs(x)),0)}
+   }
+   const ctx=new AudioContext(),out=ctx.createMediaStreamDestination(),tone=ctx.createOscillator(),gain=ctx.createGain()
+   gain.gain.value=.04;tone.frequency.value=640;tone.connect(gain).connect(out);tone.start()
+   const job={},chunks=[],rec=speechRecorder(job,out.stream)
+   const done=new Promise(resolve=>rec.onstop=resolve)
+   rec.ondataavailable=e=>chunks.push(e.data)
+   rec.start();await new Promise(r=>setTimeout(r,750));rec.stop();await done
+   const processed=!!job.fx
+   releaseSpeech(job);tone.stop();out.stream.getTracks().forEach(t=>t.stop())
+   const audio=await ctx.decodeAudioData(await new Blob(chunks).arrayBuffer())
+   const data=audio.getChannelData(0)
+   const rms=Math.sqrt(data.reduce((a,x)=>a+x*x,0)/data.length)
+   await ctx.close()
+   return {quiet:await measure(640,.04),low:await measure(32,.04),loud:await measure(1000,1),rms,processed,ended:rec.stream.getAudioTracks()[0].readyState}
+ })
+ console.log('Speech signal checks',JSON.stringify(voice))
+ assert.ok(voice.processed&&voice.ended==='ended')
+ assert.ok(voice.rms>.03&&voice.quiet.rms>.04&&voice.low.rms<.012&&voice.loud.peak<.97)
  await page.evaluate(async()=>{openModal('status-creator-modal');await openLiveCameraModal('environment',false,true);captureAndSendLivePhoto()})
  await page.waitForFunction(()=>statusFile?.type==='image/jpeg',null,{timeout:8000})
  await page.evaluate(async()=>{await openLiveCameraModal('environment',true,true);toggleClip()})
+ assert.ok(await page.evaluate(()=>clipJob.rec.stream.getAudioTracks().some(t=>t.readyState==='live')&&clipJob.rec.stream.getVideoTracks().length===1))
  await page.waitForTimeout(1400);await page.evaluate(()=>toggleClip())
  await page.waitForFunction(()=>statusFile?.type.startsWith('video/'),null,{timeout:8000})
  const video=await page.evaluate(async()=>{

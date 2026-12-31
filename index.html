@@ -246,7 +246,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.48</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.49</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -6381,13 +6381,81 @@
     }
 
     let photoGeneration=0,photoFacing='environment';
+    // Prefer native mic processing. Never connect mic input to local speakers.
+    async function speechCapture(video=false){
+      const audio={echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true},
+        channelCount:{ideal:1},sampleRate:{ideal:48000}};
+      let stream;
+      try{stream=await navigator.mediaDevices.getUserMedia({audio,video});}
+      catch(e){
+        if(!['OverconstrainedError','TypeError','ConstraintNotSatisfiedError'].includes(e.name))throw e;
+        stream=await navigator.mediaDevices.getUserMedia({audio:true,video});
+      }
+      const mic=stream.getAudioTracks()[0];
+      if(!mic||mic.readyState==='ended'){
+        stream.getTracks().forEach(t=>t.stop());throw Error('Mikrofon tidak tersedia');
+      }
+      try{if('contentHint' in mic)mic.contentHint='speech';}catch{}
+      return stream;
+    }
+    function speechChain(ctx,input,output){
+      const rumble=ctx.createBiquadFilter(),presence=ctx.createBiquadFilter();
+      rumble.type='highpass';rumble.frequency.value=85;rumble.Q.value=-3;
+      presence.type='peaking';presence.frequency.value=2600;presence.Q.value=.85;presence.gain.value=2;
+      // A gentle boost for quiet speech, with a smooth ceiling for loud syllables.
+      const limiter=ctx.createWaveShaper();
+      limiter.curve=Float32Array.from({length:4097},(_,i)=>.94*Math.tanh(1.8*(i/2048-1)));
+      input.connect(rumble).connect(presence).connect(limiter).connect(output);
+      return [input,rumble,presence,limiter];
+    }
+    function releaseSpeech(job){
+      const fx=job?.fx;
+      if(!fx)return;
+      job.fx=null;
+      fx.nodes?.forEach(n=>n.disconnect());
+      fx.out?.stream.getTracks().forEach(t=>t.stop());
+      void fx.ctx.close().catch(()=>{});
+    }
+    function speechRecorder(job,stream,options={}){
+      const raw=()=>new MediaRecorder(stream,options);
+      const opts={...options,audioBitsPerSecond:96000};
+      try{
+        const ctx=new (window.AudioContext||window.webkitAudioContext)();
+        const fx=job.fx={ctx};
+        if(ctx.state!=='running')throw Error('Use native recorder');
+        const out=fx.out=ctx.createMediaStreamDestination();
+        out.channelCount=1;
+        fx.nodes=speechChain(ctx,ctx.createMediaStreamSource(stream),out);
+        const mix=new MediaStream([...stream.getVideoTracks(),...out.stream.getAudioTracks()]);
+        return new MediaRecorder(mix,opts);
+      }catch{
+        releaseSpeech(job);
+        try{return new MediaRecorder(stream,opts);}catch{return raw();}
+      }
+    }
+    function startSpeech(job,stream,slice){
+      const rec=job.rec;
+      try{rec.start(slice);return rec;}
+      catch(error){
+        if(!job.fx)throw error;
+        releaseSpeech(job);
+        const raw=job.rec=new MediaRecorder(stream);
+        for(const event of ['ondataavailable','onstop','onerror'])raw[event]=rec[event];
+        raw.start(slice);return raw;
+      }
+    }
+    function micWarning(stream){
+      const track=stream?.getAudioTracks()[0];
+      return !track||track.muted||track.readyState==='ended'?' · Mikrofon tidak aktif':'';
+    }
     let clipJob=null,clipDraft=null,videoMode=false,cameraTarget=null;
     function releasePhoto() {
       ++photoGeneration;
       const job=clipJob;clipJob=null;
       if(job){
         clearInterval(job.timer);
-        if(job.rec.state!=='inactive')job.rec.stop();
+        if(job.rec&&job.rec.state!=='inactive')job.rec.stop();
+        releaseSpeech(job);
       }
       window._liveCamStream?.getTracks().forEach(t=>t.stop());
       window._liveCamStream=null;
@@ -6407,10 +6475,8 @@
       byId('clip-state').textContent='Menyiapkan kamera…';
       openModal('live-camera-modal');
       try {
-        const stream=await navigator.mediaDevices.getUserMedia({
-          video:{facingMode:{ideal:side},...(video?{width:{ideal:960},height:{ideal:540},frameRate:{ideal:24,max:30}}:{width:{ideal:1920},height:{ideal:1080}})},
-          audio:video?{echoCancellation:true,noiseSuppression:true}:false
-        });
+        const camera={facingMode:{ideal:side},...(video?{width:{ideal:960},height:{ideal:540},frameRate:{ideal:24,max:30}}:{width:{ideal:1920},height:{ideal:1080}})};
+        const stream=video?await speechCapture(camera):await navigator.mediaDevices.getUserMedia({video:camera,audio:false});
         if(generation!==photoGeneration){stream.getTracks().forEach(t=>t.stop());return;}
         window._liveCamStream=stream;
         const v=byId('live-cam-video');
@@ -6454,8 +6520,9 @@
       if(!stream||(forStatus?target.storyOwner!==account?.uid:target!==currentChat()||!mayPost(target)))return closeLiveCameraModal();
       try{
         const mimeType=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-        const rec=new MediaRecorder(stream,{...(mimeType?{mimeType}:{}),videoBitsPerSecond:1000000,audioBitsPerSecond:64000});
-        const chunks=[],job=clipJob={rec},limit=(forStatus?6:account?10:5)*1024*1024;
+        const job=clipJob={};
+        let rec=job.rec=speechRecorder(job,stream,{...(mimeType?{mimeType}:{}),videoBitsPerSecond:1000000});
+        const chunks=[],limit=(forStatus?6:account?10:5)*1024*1024;
         let bytes=0;
         rec.ondataavailable=e=>{
           if(clipJob!==job||!e.data.size)return;
@@ -6476,14 +6543,14 @@
           byId('clip-size').textContent=(bytes/1048576).toFixed(2)+' MB · Belum dikirim';
           byId('clip-player').src=clipDraft.url;openModal('clip-review');
         };
-        rec.start(500);
+        rec=startSpeech(job,stream,500);
         byId('flip-camera').hidden=true;
         btn.textContent='■ Berhenti & tinjau';
         const start=Date.now();
         function update(){
           const seconds=Math.floor((Date.now()-start)/1000);
           if(seconds>=(forStatus?30:60)){if(rec.state==='recording')toggleClip();return;}
-          byId('clip-state').textContent='🔴 Merekam 00:'+String(seconds).padStart(2,'0')+(forStatus?' / 00:30':' / 01:00');
+          byId('clip-state').textContent='🔴 Merekam 00:'+String(seconds).padStart(2,'0')+(forStatus?' / 00:30':' / 01:00')+micWarning(stream);
         }
         update();job.timer=setInterval(update,250);
       }catch(_){closeLiveCameraModal();fileNote('Perekaman belum didukung. Gunakan Galeri video.');}
@@ -6519,26 +6586,27 @@
       const panel=byId('record-panel'),btn=byId('btn-voice-note');
       panel.hidden=false;byId('record-clock').textContent='Menyiapkan mikrofon…';
       function reset(){
-        job.stream?.getTracks().forEach(t=>t.stop());clearInterval(job.tick);
+        releaseSpeech(job);job.stream?.getTracks().forEach(t=>t.stop());clearInterval(job.tick);
         recording=null;panel.hidden=true;btn.textContent='🎙️';btn.classList.remove('bg-rose-600');
       }
       try{
-        job.stream=await navigator.mediaDevices.getUserMedia({audio:true});
+        job.stream=await speechCapture();
         if(job.discard||id!==state.activeChatId)return reset();
-        const rec=job.rec=new MediaRecorder(job.stream);
+        let rec=job.rec=speechRecorder(job,job.stream);
         rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
         rec.onerror=()=>{job.discard=true;showToast('Rekaman gagal.');};
         rec.onstop=()=>{
           reset();
           if(job.discard||id!==state.activeChatId)return;
+          if(!chunks.length)return showToast('Pesan suara kosong. Coba rekam kembali.');
           const type=rec.mimeType.split(';')[0]||'audio/webm';
           sendAttachment(new File(chunks,type==='audio/mp4'?'suara.m4a':'suara.webm',{type}),'audio','🎙️ Voice Note',null,job.route);
         };
-        rec.start();btn.textContent='■';btn.classList.add('bg-rose-600');
+        rec=startSpeech(job,job.stream);btn.textContent='■';btn.classList.add('bg-rose-600');
         const start=Date.now();
         function tick(){
           const t=Math.floor((Date.now()-start)/1000);
-          byId('record-clock').textContent='● Merekam '+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+          byId('record-clock').textContent='● Merekam '+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+micWarning(job.stream);
         }
         tick();job.tick=setInterval(tick,500);
       }catch(_){reset();showToast('Periksa izin mikrofon atau dukungan rekaman browser.');}
@@ -7027,7 +7095,11 @@
       try{window.pmCallAudio(mode)}catch{if(call===c)showToast('Tidak dapat mengubah keluaran suara.')}
     }
     function openCallAudio(c){
-      if(call!==c||typeof window.pmCallAudio!=='function')return;
+      if(call!==c)return;
+      for(const player of document.querySelectorAll?.('#chat-messages audio,#lightbox-video,#viewer-status-video,#clip-player,#status-preview-clip')||[]){
+        if(!player.paused)player.pause();
+      }
+      if(typeof window.pmCallAudio!=='function')return;
       const control=$call(c.room?'conference-output':'call-output');
       if(!control)return;
       c.output=control;
@@ -7239,7 +7311,7 @@
       openModal('call-modal');
       try {
         const network=c.network||callNetwork();
-        const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video});
+        const stream = await speechCapture(video);
         if (call !== c) { stream.getTracks().forEach(t => t.stop()); return; }
         c.stream = stream;openCallAudio(c);
         if (video) $call('call-local-video').srcObject = stream;
@@ -7392,8 +7464,7 @@
       byId('conference-grid').replaceChildren();openModal('conference');
       try{
         const network=c.network||callNetwork();
-        const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},
-          video:video?{width:{ideal:480},height:{ideal:360},frameRate:{ideal:15,max:20},facingMode:'user'}:false});
+        const stream=await speechCapture(video?{width:{ideal:480},height:{ideal:360},frameRate:{ideal:15,max:20},facingMode:'user'}:false);
         if(call!==c){stream.getTracks().forEach(t=>t.stop());return;}
         c.stream=stream;openCallAudio(c);c.ice=await network;
         await syncRooms();
@@ -8861,6 +8932,7 @@
       const result=(text,topic='',links=false)=>({text,topic,links});
       if(/status pesan|arti (tanda )?[xdr]\b|tanda (pesan|x|d|r)\b|belum sampai/.test(q))return result('Di chat pribadi, … berarti menunggu konfirmasi. [X] muncul jika perangkat belum merespons setelah 30 detik, misalnya HP mati atau tanpa sinyal. [D] berarti sudah sampai di perangkat. [R] berarti pesan tampil di layar obrolan. Di grup, ketuk panah pesan Anda lalu pilih Dibaca oleh.');
       if(/(foto|video|gambar).*(layar penuh|full layar|perbesar|fullscreen)|(layar penuh|perbesar|fullscreen).*(foto|video|gambar)/.test(q)&&!/panggilan|telepon/.test(q))return result('Ketuk foto atau tombol putar video di chat. Pilih Penuhi layar untuk mengisi layar atau Tampilkan utuh agar semua tepi terlihat. Ketuk layar untuk memunculkan tombol Simpan dan Tutup. Foto juga bisa diperbesar dengan dua jari.');
+      if(/suara.*(kecil|pelan|jernih|bising|samar|berisik|gema)|peredam|kebisingan/.test(q))return result('PingMe meminta peredam bising, pengurang gema, dan volume mikrofon otomatis saat merekam dan menelepon. Dukungan tergantung HP. Coba rekam kalimat pendek, dengarkan hasilnya, lalu periksa mikrofon dan headset Bluetooth jika suara tetap kecil. Saat memutar video atau pesan suara, periksa volume media. Saat menelepon, periksa keluaran audio di layar panggilan.');
       const faq=deskFAQ.find(t=>guideNormalize(t.q)===q);
       const place=/lokasi|posisi|keluarga|gps|peta|pingme jaga|live location|melacak|lacak/.test(q);
       const sleep=/mati|tidur|terkunci|dikunci|layar padam|latar belakang|tertutup|hilang|terhenti|background|minimize|terputus/.test(q);

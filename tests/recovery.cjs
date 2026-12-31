@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.48',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.49',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -910,4 +910,32 @@ test('viewer cannot share on legacy invitation, after refusal, or with an expire
   }else assert.equal(b.callbacks.length,1)
   assert.equal(b.sealed.filter(p=>p.point).length,0)
  }
+})
+test('mic constraints are soft, permission denial is final and old devices keep video',async()=>{
+ const requests=[],mic={kind:'audio',contentHint:'',readyState:'live'},camera={facingMode:'user'}
+ const stream={getAudioTracks:()=>[mic]}
+ let fail='OverconstrainedError'
+ const ctx=setup(extract('async function speechCapture(', 'function speechChain('),{navigator:{mediaDevices:{getUserMedia:async request=>{
+  requests.push(request)
+  if(fail){const name=fail;fail=null;throw Object.assign(Error(),{name})}
+  return stream
+ }}}})
+ assert.equal(await ctx.speechCapture(camera),stream)
+ for(const key of ['echoCancellation','noiseSuppression','autoGainControl'])assert.equal(requests[0].audio[key].ideal,true)
+ assert.equal(requests[0].audio.channelCount.ideal,1)
+ assert.equal(requests[1].video,camera)
+ assert.equal(requests[1].audio,true)
+ assert.equal(mic.contentHint,'speech')
+ fail='NotAllowedError'
+ await assert.rejects(ctx.speechCapture(),{name:'NotAllowedError'})
+ assert.equal(requests.length,3)
+})
+test('suspended audio processor falls back to the original microphone, without leaking context',()=>{
+ let closed=0
+ class AudioContext {state='suspended';async close(){closed++}}
+ class MediaRecorder {constructor(stream,opts){this.stream=stream;this.opts=opts}}
+ const ctx=setup(extract('function releaseSpeech(', 'function micWarning('),{window:{AudioContext},MediaRecorder})
+ const raw={},job={},rec=ctx.speechRecorder(job,raw)
+ assert.equal(rec.stream,raw);assert.equal(rec.opts.audioBitsPerSecond,96000)
+ assert.equal(closed,1);assert.equal(job.fx,null)
 })
