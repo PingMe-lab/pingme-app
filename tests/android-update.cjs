@@ -102,11 +102,17 @@ async function run(){
  await point.route('https://fixture.test/**',r=>r.fulfill({contentType:'text/html',body:part('<dialog id="find-phone"','<div id="ai-modal"')}))
  await point.goto('https://fixture.test/')
  await point.addScriptTag({content:"const byId=id=>document.getElementById(id);let account={uid:'mock'}; Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:ok=>ok({coords:{latitude:2,longitude:1,accuracy:4},timestamp:Date.now()})}});"+part('function showFindPhone()', 'function initGuide()')+';showFindPhone()'})
+ await point.evaluate(()=>{
+  const later=window.setTimeout
+  window.setTimeout=(fn,ms,...args)=>ms===120000?(window.expirePoint=fn,123):later(fn,ms,...args)
+ })
  await point.click('#point-create')
  for(const field of ['#point-secret','#point-repeat'])await point.fill(field,'contoh untuk simulasi')
  await point.click('#point-go')
  await point.waitForSelector('#point-link:visible',{timeout:5000})
  const bytes=await point.evaluate(async()=>Array.from(new Uint8Array(await (await fetch(byId('point-link').href)).arrayBuffer())))
+ await point.evaluate(()=>expirePoint())
+ assert.equal(await point.getAttribute('#point-link','href'),null)
  await point.click('#find-phone button:text-is("Tutup")')
  await point.waitForFunction(()=>!byId('point-link').hasAttribute('href'))
  await point.evaluate(()=>{account=null;showFindPhone()})
@@ -117,6 +123,8 @@ async function run(){
  await point.waitForSelector('#point-link:visible',{timeout:5000})
  assert.equal(await point.getAttribute('#point-link','href'),'https://www.google.com/maps?q=2.00000,1.00000')
  assert.equal(await point.inputValue('#point-secret'),'')
+ await point.evaluate(()=>expirePoint())
+ assert.equal(await point.getAttribute('#point-link','href'),null)
  await point.click('#find-phone button:text-is("Tutup")')
  await point.waitForFunction(()=>!byId('point-link').hasAttribute('href')&&!byId('point-file').files.length)
  await point.close()
@@ -176,20 +184,20 @@ async function run(){
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23019,version:'23.0.18',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.53',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.54',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.53')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.54')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
    assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.18'))
    assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.18'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.54',notes:['Perubahan uji']},current))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.55',notes:['Perubahan uji']},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
    assert.equal(await page.locator('#update-notes').textContent(),'Perubahan uji')
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.54 tersedia')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.55 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){

@@ -351,6 +351,11 @@ async function approveMove(r,code,data){
   const proof=await new CompactSign(pack(await claim(pin,r,rotate,await digest(utf.encode(parcel))))).setProtectedHeader({alg:'ES256',typ:'pingme-move-v1'}).sign(device.sig)
   validate(await handoff('approve',{id:r.id,parcel,proof,rotate})===true)
 }
+async function openMoveParcel(parcel,ex){
+  const opened=await compactDecrypt(parcel,ex,{keyManagementAlgorithms:['ECDH-ES+A256KW'],contentEncryptionAlgorithms:['A256GCM']})
+  validate(opened.protectedHeader.typ==='pingme-move-data')
+  return unpack(opened.plaintext)
+}
 async function collectMove(owner,r){
   const {uid,pin}=owner
   const reply=await handoff('collect',{id:r.id})
@@ -358,22 +363,30 @@ async function collectMove(owner,r){
   if(!reply.proof)return false
   const {proof,parcel,rotate}=reply
   await verifyMove(pin,{...r,proof},rotate,parcel)
-  const opened=await compactDecrypt(parcel,r.key.ex,{keyManagementAlgorithms:['ECDH-ES+A256KW'],contentEncryptionAlgorithms:['A256GCM']})
-  validate(opened.protectedHeader.typ==='pingme-move-data')
-  const {data,trusts,backup}=unpack(opened.plaintext)
+  const {data,backup}=await openMoveParcel(parcel,r.key.ex)
   const key=rotate?r.key:await importDevice(await openBackup(backup,'',pin),uid,backup)
   validate(await fp(key.bundle)===await fp(rotate?r.candidate:r.prev))
   combineData(data)
   r.proof=proof
-  await dbHistory('incoming:'+uid,{id:r.id,key,data,trusts})
+  // Keep the signed parcel sealed across the activation/reload boundary.
+  await dbHistory('incoming:'+uid,{id:r.id,key,parcel,proof,rotate,prev:r.prev,candidate:r.candidate,ex:r.key.ex})
   return true
 }
 async function installMove(){
   const uid=account.uid,slot='incoming:'+uid
   const pending=await dbHistory(slot)
   if(!pending||!await handoff('receipt',{id:pending.id}))return
-  const {key,data,trusts}=pending
+  const {key}=pending
   validate(key.uid===uid&&await fp(key.bundle)===await fp(await api('key')))
+  // Finish transfers started before 23.8.54 as well.
+  let contents=pending
+  if(pending.parcel!==undefined){
+    await verifyMove(state.myPin,pending,pending.rotate,pending.parcel)
+    validate(await fp(key.bundle)===await fp(pending.rotate?pending.candidate:pending.prev))
+    contents=await openMoveParcel(pending.parcel,pending.ex)
+  }
+  const {data,trusts}=contents
+  validate(data&&Array.isArray(trusts))
   await dbHistory(keyId(),key)
   for(const [p,t] of trusts)if(verifiedPin.test(p)&&p!==state.myPin)await dbHistory('trusted22:'+uid+':'+p,t)
   await dbHistory('trusted22:'+uid+':'+state.myPin,{hash:await fp(key.bundle),verified:true})

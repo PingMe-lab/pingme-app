@@ -46,3 +46,12 @@ Uji bergantian sebagai penerima dan pengirim dengan APK dan PWA. Bandingkan sesi
 - Undangan masuk dan keluar yang kedaluwarsa dibersihkan saat masuk, kembali ke aplikasi, dan setiap 15 menit ketika terlihat. Obrolan dan persetujuan aktif dipertahankan. Salinan sementara untuk mengirim ulang posisi dilepas setelah 50 detik pada pemeriksaan berikutnya.
 - Mode Hemat web memeriksa sesi setiap 5 detik dengan batas waktu terpisah. Simulasi delapan jam memeriksa 5.760 putaran dan 640 pengiriman pada koneksi stabil. Layanan latar belakang APK tetap memakai pengaturan sebelumnya.
 - Uji fisik masih diperlukan. Bandingkan baterai awal dan akhir pada perangkat yang sama dengan durasi dan jaringan yang sama. Ulangi di APK dan PWA dengan layar terkunci, jaringan putus, pindah tab, cabut izin dan habis waktu. Pastikan tidak ada posisi baru setelah sesi berakhir.
+
+## Audit V23.8.54 · 1 Januari 2027
+
+- V23.8.51 menggabungkan enkripsi riwayat akun terverifikasi, pembersihan undangan dan mode Hemat. V23.8.52 dan V23.8.53 menangani E2EE grup serta ikon kunci.
+- Perpindahan HP kini menunggu konfirmasi dengan paket riwayat terenkripsi. Aplikasi memeriksa kembali tanda tangan sebelum menggabungkan data. Paket lama masih dapat diproses. Salinan sementara dihapus setelah penyimpanan berhasil.
+- Pratinjau lokasi otomatis kedaluwarsa setelah satu menit. Tautan sementara berkas lokasi dibersihkan setelah dua menit. Berkas unduhan dan pesan lokasi sekali kirim tetap tersimpan.
+- Pengirim web memeriksa sesi setiap lima detik dan memiliki pengatur waktu kedaluwarsa terpisah. Simulasi delapan jam memakai 5.760 pemeriksaan berkala per mode, dengan posisi tiap 30 atau 45 detik. Mode latar belakang Android tetap terpisah.
+- Saat tersedia, permintaan GPS sesi web menggunakan satu pembacaan yang dapat dibatalkan. Jika perangkat hanya mendukung permintaan sekali baca, hasil terlambat diabaikan. Konfirmasi setelah dua menit tidak memperpanjang sesi.
+- Ruang lingkup pengujian mencakup simulasi perangkat, Chrome, pemeriksaan paket Android dan PostgreSQL terisolasi. Belum ada pengukuran daya, GPS dan perilaku penghemat baterai pada HP fisik. Gunakan daftar uji lapangan di atas.

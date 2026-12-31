@@ -327,7 +327,7 @@ function jagaFixture(){
  const elements={},sent=[],callbacks=[],item={pin:'peer',contactPin:'123456',name:'Teman',messages:[]}
  const byId=id=>elements[id]??={removeAttribute(k){delete this[k]},style:{},classList:{add:noop},showModal(){this.open=true},close(){this.open=false},value:''}
  const ctx=setup(extract('let jagaDraft=', 'function toggleAttachDrawer(')+extract('function destination(', 'function recipientLabel(')+extract('async function dmWire(', 'async function dmSend('),{
-   window:{addEventListener:noop},familyGet:()=>null,byId,blockOp:async()=>false,nativeEntry:()=>false,roomVersion:1,mayPost:()=>true,currentChat:()=>item,
+   setTimeout:noop,clearTimeout:noop,window:{addEventListener:noop},familyGet:()=>null,byId,blockOp:async()=>false,nativeEntry:()=>false,roomVersion:1,mayPost:()=>true,currentChat:()=>item,
    navigator:{geolocation:{getCurrentPosition:(ok,fail,options)=>callbacks.push({ok,fail,options})}},
    resolveContact:async()=>({pin:item.pin,contact_pin:item.contactPin}),showToast:noop,
    setupJob:null,setupFailures:0,P22:{seal:async(i,p,required)=>required?'P22.test':null},
@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.53',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.54',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -659,7 +659,7 @@ test('simulated eight-hour location budget',async()=>{
   byId('jaga-duration').value='480';byId('jaga-save').checked=saving
   await ctx.sendJaga()
   channel.ready('SUBSCRIBED');await settle()
-  assert.equal(timers[0].interval,saving?5000:1000)
+  assert.equal(timers[0].interval,5000)
   for(let tick=timers[0].interval/1000;tick<=28800;tick+=timers[0].interval/1000){
    now=start+tick*1000
    const n=callbacks.length
@@ -976,4 +976,57 @@ test('group posts and edits never fall back to plain text, quotes or attachment 
  }
  assert.equal(sent.length,2)
  for(const data of sent)assert.equal(JSON.stringify(data),'{"room":"room","text":"P22.{}"}')
+})
+
+test('stale preview clears coordinates and cannot clear a newer GPS request',()=>{
+ const {ctx,callbacks,byId}=jagaFixture(),jobs=[]
+ ctx.setTimeout=fn=>jobs.push(fn)
+ callbacks[0].ok({...fix,timestamp:Date.now()})
+ ctx.findJaga()
+ callbacks[1].ok({...fix,timestamp:Date.now()})
+ jobs[0]()
+ assert.equal(byId('jaga-send').disabled,false)
+ jobs[1]()
+ assert.ok(byId('jaga-send').disabled&&byId('jaga-preview-map').hidden)
+ assert.ok(vm.runInNewContext('!jagaDraft.fix&&!jagaDraft.at&&!jagaDraft.text',ctx))
+})
+test('delayed confirmation cannot restart a timed-out sender',async()=>{
+ const {ctx,byId,channel}=sessionFixture()
+ let finish
+ channel.send=()=>new Promise(resolve=>finish=resolve)
+ byId('jaga-duration').value='15'
+ await ctx.sendJaga();channel.ready('SUBSCRIBED');await settle()
+ vm.runInNewContext('liveJaga.lastTick-=120001',ctx)
+ finish('ok');await settle()
+ assert.ok(channel.closed)
+ assert.equal(byId('live-map').href,undefined)
+})
+test('GPS watch is released once on fix, stop, disconnection or timeout and late fixes are ignored',async()=>{
+ for(const op of ['fix','stop','offline','timeout']){
+  const {ctx,byId,channel,timers,events}=sessionFixture()
+  let success,timeout,cleared=0
+  Object.assign(ctx.navigator.geolocation,{watchPosition:ok=>{success=ok;return 0},clearWatch:id=>{assert.equal(id,0);cleared++}})
+  ctx.setTimeout=(fn,ms)=>{if(ms===18000)timeout=fn;return 1}
+  byId('jaga-duration').value='15'
+  await ctx.sendJaga();channel.ready('SUBSCRIBED');await settle()
+  vm.runInNewContext('liveJaga.next=0',ctx);timers[0]()
+  if(op==='stop')ctx.endLive()
+  if(op==='offline')channel.ready('CHANNEL_ERROR')
+  if(op==='timeout')timeout()
+  if(op!=='fix')assert.equal(cleared,1)
+  success({...fix,timestamp:Date.now()});await settle()
+  assert.equal(cleared,1)
+  assert.equal(events.length,op==='fix'?2:1)
+  ctx.endLive()
+ }
+})
+test('explicit session deadline works independently of polling',async()=>{
+ const {ctx,byId,channel}=sessionFixture()
+ let deadline
+ ctx.setTimeout=(fn,ms)=>{if(ms>890000)deadline=fn;return 1}
+ byId('jaga-duration').value='15'
+ await ctx.sendJaga();channel.ready('SUBSCRIBED');await settle()
+ deadline()
+ assert.ok(channel.closed)
+ assert.equal(byId('live-map').href,undefined)
 })
