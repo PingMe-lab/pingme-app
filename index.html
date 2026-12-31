@@ -225,7 +225,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.44</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.45</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -2988,9 +2988,14 @@
       const wire=await dmWire(item,m,text);
       await chatOp('edit_dm',{peer:item.pin,key:m.clientKey,text:wire||text});
     }
-    async function cloudSendRow(receiverPin, text, isPing, extraHtml, clientKey, queueable=false,signal) {
+    async function cloudSendRow(receiverPin, text, isPing, extraHtml, clientKey, queueable=false,signal,pendingMessage) {
       if (!account) return false;
       if (!receiverPin || Boolean(account) !== verifiedPin.test(receiverPin.toUpperCase().trim())) return false;
+      const peer=pendingMessage&&state.contacts.find(c=>c.pin===receiverPin);
+      if(peer){
+        if(!pendingDm.has(peer))pendingDm.set(peer,new Set());
+        pendingDm.get(peer).add(pendingMessage);
+      }
       try {
         const res = await fetch(messageEndpoint(), {
           signal,method: 'POST',
@@ -3016,7 +3021,7 @@
         return res.ok;
       } catch (_) {
         return queueable?null:false;
-      }
+      }finally{if(peer)pendingDm.get(peer).delete(pendingMessage);}
     }
     let sendingQueue=false,rerun=false;
     async function boundedSend(fn){
@@ -3052,7 +3057,7 @@
               if(m.text!==edited)ok=null;
             }
             if(ok){
-              delete m.queued;delete m.pendingEdit;delete m.attempted;delete m.retryAt;delete m.attempts;m.status='[D]';
+              delete m.queued;delete m.pendingEdit;delete m.attempted;delete m.retryAt;delete m.attempts;m.status=m.confirmed?'['+m.confirmed+']':'[X]';
             }else{
               m.attempts=(m.attempts||0)+1;
               m.retryAt=Date.now()+(ok===false?60000:Math.min(30000,2000*2**Math.min(m.attempts,4)));
@@ -3126,6 +3131,64 @@
         .then(rows=>processSignals(rows.reverse(),owner,pin)).catch(()=>{}).finally(()=>{urgentSignals=null});
       return urgentSignals;
     }
+    function dmKey(k){
+      return typeof k==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(k);
+    }
+    const pendingDm=new WeakMap();
+    function applyDmAck(contact,evt){
+      if(!contact||!['D','R'].includes(evt.level)||!Array.isArray(evt.keys)||evt.keys.length>50||!evt.keys.every(dmKey))return false;
+      const keys=new Set(evt.keys);
+      let changed=false;
+      for(const m of [...contact.messages||[],...pendingDm.get(contact)||[]]){
+        if(!m.mine||!keys.has(m.clientKey)||m.confirmed==='R'||m.confirmed===evt.level)continue;
+        m.confirmed=evt.level;
+        m.status='['+evt.level+']';
+        changed=true;
+      }
+      return changed;
+    }
+    let ackBusy=false,ackAgain=false,ackRetry=0;
+    async function flushDmAcks(){
+      if(!account)return;
+      if(ackBusy){ackAgain=true;saveState();return;}
+      ackBusy=true;
+      const owner=account.uid,me=state.myPin;
+      const current=()=>account?.uid===owner&&state.myPin===me;
+      try{
+        ackRetry=Date.now()+15000;
+        const batches=[];
+        for(const c of state.contacts){
+          const levels={};
+          for(const m of c.messages||[]){
+            const level=m.pendingAck;
+            if(m.mine||!dmKey(m.clientKey)||!['D','R'].includes(level))continue;
+            if(!levels[level]||levels[level].length===50){
+              levels[level]=[];batches.push({c,level,items:levels[level]});
+            }
+            levels[level].push(m);
+          }
+        }
+        if(!batches.length){ackRetry=0;return;}
+        // Confirm only after the device has saved the incoming message.
+        if(!await saveState())return;
+        let retry=false;
+        for(const {c,level,items} of batches){
+          if(!current())return;
+          if(!state.contacts.includes(c))continue;
+          const keys=items.filter(m=>c.messages.includes(m)&&m.pendingAck===level).map(m=>m.clientKey);
+          if(!keys.length)continue;
+          const body=JSON.stringify({op:'dm_ack',level,keys});
+          const ok=await boundedSend(signal=>cloudSendRow(c.pin,'__CHANGE__',false,body,null,true,signal));
+          if(!current())return;
+          if(!ok){retry=true;continue;}
+          for(const m of items)if(m.pendingAck===level)delete m.pendingAck;
+        }
+        if(current()){ackRetry=retry?Date.now()+15000:0;saveState();}
+      }finally{
+        ackBusy=false;
+        if(ackAgain){ackAgain=false;void flushDmAcks();}
+      }
+    }
     let pollPending=false;
     async function pollCloudIncoming(urgent=false) {
       const myPin = (state.myPin || '').toUpperCase().trim();
@@ -3134,6 +3197,9 @@
       const owner=account.uid;
       polling = true;
       try {
+        if(window.dmAckOwner!==owner||ackRetry&&Date.now()>=ackRetry){
+          window.dmAckOwner=owner;void flushDmAcks();
+        }
         const startedAt=Date.now();
         const after = state.inbox?.pin === myPin ? state.inbox.lastId : 0;
         const rows = await inboxRows(myPin, 'id=gt.' + after + '&order=id.asc&limit=50');
@@ -3144,7 +3210,7 @@
         if (rows.some(row => !Number.isSafeInteger(row.id) || row.id <= after)) throw new Error('Invalid message ID');
         let changed = false;
         let notify = false, pingReceived = false;
-        const receipts = new Set();
+        let delivered=false;
         if(rows.length===50)void checkLatestCalls();
         await processSignals(rows,owner,myPin);
         if(account?.uid!==owner||state.myPin!==myPin)return;
@@ -3157,20 +3223,16 @@
           const sName = row.sender_name || ('PIN ' + sPin);
 
           if (!/^[A-Z0-9_-]{1,64}$/.test(sPin)) continue;
-          if (txt === '__RECEIPT_READ__') {
-            if (!recent) continue;
-            const c = state.contacts.find(x => x.pin === sPin);
-            if (c) {
-              (c.messages || []).forEach(m => { if (m.mine && m.status==='[D]') m.status = '[R]'; });
-              changed = true;
-            }
-            continue;
-          }
-
+          // Legacy read markers have no message identity.
+          if(txt==='__RECEIPT_READ__')continue;
           if(txt==='__CALL_SIGNAL__')continue;
           if(account&&txt==='__CHANGE__'){
             try{
               const evt=JSON.parse(row.extra_html);
+              if(evt.op==='dm_ack'){
+                if(applyDmAck(state.contacts.find(x=>x.pin===sPin),evt))changed=true;
+                continue;
+              }
               const msg=state.contacts.find(x=>x.pin===sPin)?.messages?.find(x=>!x.mine&&x.cloudId===evt.id);
               if(msg&&Number.isSafeInteger(evt.id)){
                 if(evt.op==='delete_dm')eraseBubble(msg);
@@ -3210,7 +3272,7 @@
             const hasMedia = /(?:src|href)="data:/i.test(row.extra_html || '');
             contact.messages ??= [];
             contact.messages.push({
-              cloudId: row.id,sentAt:Date.parse(row.created_at)||null,
+              cloudId: row.id,clientKey:row.client_key,sentAt:Date.parse(row.created_at)||null,
               sender: sName,
               text: txt,
               remoteMedia: hasMedia,
@@ -3219,6 +3281,10 @@
               mine: false
             });
 
+            const incoming=contact.messages.at(-1);
+            if(dmKey(incoming.clientKey)){
+              incoming.pendingAck='D';incoming.awaitView=true;delivered=true;
+            }
             if(account&&txt.startsWith('P22.{')){
               const receiving=contact.messages,m=receiving.at(-1);
               m.clientKey=row.client_key;
@@ -3237,9 +3303,7 @@
               if(recent){state.contacts=state.contacts.filter(c=>c!==contact);state.contacts.unshift(contact);showToast('Pesanan iklan masuk. Ketuk pesan untuk memeriksa.');}
             }
             if(!txt.startsWith('P22.{')&&!row.number_order_id&&!row.ad_order_id&&recent&&account&&state.botEnabled)void autoReply(contact,row).catch(()=>{});
-            if (!document.hidden && state.activeChatId === sPin && !state.activeIsGroup) {
-              receipts.add(sPin);
-            } else {
+            if (document.hidden || state.activeChatId !== sPin || state.activeIsGroup) {
               contact.unread = (contact.unread || 0) + 1;
             }
             changed = true;
@@ -3252,14 +3316,14 @@
         state.inbox = { pin: myPin, lastId: rows[rows.length - 1].id };
         for(const id of earlySignals)if(id<=state.inbox.lastId)earlySignals.delete(id);
         if(rows.length<50)window.pmInboxAt=startedAt;
-        saveState();
+        if(delivered)void flushDmAcks();else saveState();
         if (changed) {
           renderChatList();
           if (state.activeChatId&&!state.activeIsGroup&&rows.some(row=>row.sender_pin===state.activeChatId)) renderMessages();
           updateAppBadgeCount();
           if (notify) notifyMessage();
           if (pingReceived) vibratePing();
-          for (const pin of receipts) cloudSendRow(pin, '__RECEIPT_READ__', false, '');
+
         }
       } catch (_) {
         document.getElementById('cloud-badge').textContent = 'TERTUNDA';
@@ -3604,7 +3668,7 @@
       byId('app-shell').classList.add('in-room');
       rememberRoom();
       if(!isGroup&&account)void refreshPin(item).catch(()=>{});
-      if (!document.hidden && !isGroup && item.unread > 0) cloudSendRow(item.pin, '__RECEIPT_READ__', false, '');
+
       if(!document.hidden)item.unread = 0;
       saveState();
       renderChatList();
@@ -3967,6 +4031,11 @@
       shopText(box,link.href);
       actionButton(box,'Salin alamat',()=>copyText(link.href,'Alamat disalin. Tempel di Chrome.'));
     });
+    function messageStatus(m){
+      if(m.confirmed==='R'||m.confirmed==='D')return '['+m.confirmed+']';
+      if(m.status==='[D]'||m.status==='[X]'||!m.status)return state.activeIsGroup?'Di grup':'[X]';
+      return m.status;
+    }
     function renderMessages() {
       const box = document.getElementById('chat-messages');
       const item = state.activeIsGroup
@@ -4010,13 +4079,13 @@
             <div class="message-bubble w-[78%] max-w-sm rounded-2xl break-words ${m.mine?'bg-emerald-600 text-white':'bg-slate-800 text-slate-100'}">
             ${!m.mine&&state.activeIsGroup?`<strong class="text-xs text-emerald-300">${escapeText(nameOf(item,m.author))}</strong> · `:''}
             <small>${photos.every(({m})=>m.encrypted)?'🔒 ':''}${photos.length} foto</small>
-            <div class="photo-grid ${photos.length>4?'many':''}">${photos.map(({m,idx},i)=>`<div data-read-index="${idx}" data-post="${escapeText(m.postId)}"><button type="button" aria-label="Buka foto ${i+1}" data-chat-thumb="${idx}" data-album-thumb onclick="event.stopPropagation();openStored(this,'${m.filePath}','image')">📷 ${i+1}</button>${menu(idx)}</div>`).join('')}</div>
-            ${captions}<div class="message-time text-right opacity-75">${escapeText(chatStamp(last.sentAt,now)?.clock||last.time||'')} ${m.mine?escapeText([...new Set(photos.map(({m})=>m.status||'[D]'))].join(' ')):''}</div></div></div>`;
+            <div class="photo-grid ${photos.length>4?'many':''}">${photos.map(({m,idx},i)=>`<div data-read-index="${idx}" data-cloud="${escapeText(m.cloudId)}" data-post="${escapeText(m.postId)}"><button type="button" aria-label="Buka foto ${i+1}" data-chat-thumb="${idx}" data-album-thumb onclick="event.stopPropagation();openStored(this,'${m.filePath}','image')">📷 ${i+1}</button>${menu(idx)}</div>`).join('')}</div>
+            ${captions}<div class="message-time text-right opacity-75">${escapeText(chatStamp(last.sentAt,now)?.clock||last.time||'')} ${m.mine?escapeText([...new Set(photos.map(({m})=>messageStatus(m)))].join(' ')):''}</div></div></div>`;
         }
         return `${divider}
         <div class="flex ${m.mine ? 'justify-end' : 'justify-start'}">
           ${groupAvatar(m,idx)}
-          <div data-read-index="${idx}" data-post="${escapeText(m.postId)}" class="message-bubble ${actions?'with-menu':''} max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
+          <div data-read-index="${idx}" data-cloud="${escapeText(m.cloudId)}" data-post="${escapeText(m.postId)}" class="message-bubble ${actions?'with-menu':''} max-w-[78%] break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-xs ${m.mine ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-100'}">
             ${actions?menu(idx):""}
             ${m.sos&&m.encrypted&&!m.mine&&!state.activeIsGroup?'<button type="button" class="block p-3 mb-1 rounded-xl bg-rose-600 text-white font-bold" onclick="event.stopPropagation();startCall(\'voice\')">🆘 Telepon pengirim</button>':''}
             ${m.familyAction&&m.encrypted&&!m.mine&&!item.shared&&!state.activeIsGroup?'<button type="button" class="block p-2 mb-1 rounded-xl bg-emerald-400 text-slate-950 font-bold" onclick="event.stopPropagation();familyReview('+idx+')">'+(m.familyAction==='ask'?'📍 Tinjau permintaan':'🛡️ Tinjau undangan')+'</button>':''}
@@ -4034,13 +4103,13 @@
             ${m.numberOrder?`<button type="button" onclick="selectMsgAction(${idx})" class="block text-emerald-300 font-bold underline py-2">Buka pesanan PIN →</button>`:''}
             ${m.adOrder?`<button type="button" onclick="selectMsgAction(${idx})" class="block text-emerald-300 font-bold underline py-2">Buka konfirmasi pesanan →</button>`:''}
             ${m.unreadable?`<button type="button" class="block underline py-2" onclick="threadSettings(null)">Periksa kunci</button>`:''}
-            ${m.encrypted&&!m.queued&&(!m.mine||['[D]','[R]'].includes(m.status))?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<span>${chatText(m.text)}${m.edited?' <small>· diedit</small>':''}</span>
-            <div class="message-time opacity-75 text-right">${escapeText(stamp?.clock || m.time || '')} ${m.mine ? escapeText(m.status || '[D]') : ''}</div>
+            ${m.encrypted&&!m.queued&&(!m.mine||['[X]','[D]','[R]'].includes(m.status))?'<small title="Terenkripsi ujung ke ujung">🔒</small>':''}<span>${chatText(m.text)}${m.edited?' <small>· diedit</small>':''}</span>
+            <div class="message-time opacity-75 text-right">${escapeText(stamp?.clock || m.time || '')} ${m.mine ? escapeText(messageStatus(m)) : ''}</div>
           </div>
         </div>
       `;}).join('');
       box.scrollTop = scrolled?oldTop:box.scrollHeight;
-      observeChatThumbs(box,item);if(item.shared)scheduleViews();
+      observeChatThumbs(box,item);if(typeof scheduleViews==='function')scheduleViews();
     }
 
     async function sendTextMessage(e, isPing = false, forwarded) {
@@ -4093,7 +4162,7 @@
         ok=account?await dmSend(item,msgObj,text,isPing,extra):await cloudSendRow(item.pin,text,isPing,extra);
       }
 
-      msgObj.status = ok ? '[D]' : '✗ Gagal';
+      msgObj.status = ok ? '[X]' : '✗ Gagal';
       if (!ok) showToast('⚠️ Gagal mengirim pesan ke server.');
       saveState();
       renderMessages();
@@ -4408,7 +4477,7 @@
             cursor=row.id;
             const old=known.get(row.client_key);
             if(old){old.sentAt||=Date.parse(row.created_at)||null;if(!old.queued&&['Gagal dikirim','Mengirim…'].includes(old.status))confirmed.push(old);continue;}
-            const m={sentAt:Date.parse(row.created_at)||null,mine:true,clientKey:row.client_key,text:row.body,status:'[D]',time:new Date(row.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})};
+            const m={sentAt:Date.parse(row.created_at)||null,mine:true,clientKey:row.client_key,text:row.body,status:'[X]',time:new Date(row.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})};
             if(row.body.startsWith('P22.')){
               await secureReceive(m,row.body,d.me,null,row.client_key,d.id);
               if(m.unreadable){locked++;continue;}
@@ -4420,7 +4489,7 @@
         if(!sameDestination(d)||[...known.values()].some(m=>!item.messages.includes(m)))throw Error();
         const live=new Set(item.messages.filter(m=>m.mine).map(m=>m.clientKey));
         const recovered=additions.filter(x=>!live.has(x.m.clientKey)).map(x=>x.m);
-        for(const m of confirmed)m.status='[D]';
+        for(const m of confirmed)m.status='[X]';
         item.messages.unshift(...recovered);
         renderMessages();renderChatList();
         if(!await saveState())throw Error();
@@ -4485,8 +4554,8 @@
         if (group) {msg.status='Lokal';saveState();renderMessages();fileNote('Lampiran grup tersimpan lokal.');return true;}
         if(!await saveState()||!sameDestination(route))throw Error('cancel');
         if(!await dmSend(item,msg,label,false,payload,true,undefined,route))throw Error('send');
-        msg.status='[D]';
-        fileNote('Terkirim · '+file.name);
+        msg.status='[X]';
+        fileNote('Diterima server · '+file.name);
       } catch(err) {
         msg.status='Gagal dikirim';
         if(draft){
@@ -4497,7 +4566,7 @@
       }
       saveState();
       if (id===state.activeChatId) renderMessages();
-      return msg.status==='[D]';
+      return msg.status==='[X]'||!!msg.confirmed;
     }
 
     let shopView=null;
@@ -5313,7 +5382,7 @@
         const wire=await dmWire(item,msg,msg.text);
         if(!valid()||!wire?.startsWith('P22.'))throw Error();
         const sentAt=Date.now();
-        const ok=await boundedSend(signal=>cloudSendRow(peer,wire,false,'',msg.clientKey,false,signal));
+        const ok=await boundedSend(signal=>cloudSendRow(peer,wire,false,'',msg.clientKey,false,signal,msg));
         if(!ok||familyKey(peer)!==key||!state.contacts.includes(item))throw Error();
         if(op==='invite'&&(!familyGet(peer)||familyGet(peer).status==='incoming'&&token<familyGet(peer).token))localStorage.setItem(key,JSON.stringify({token,status:'outgoing',until:sentAt+familyTTL}));
         if(op==='accept'){
@@ -5322,7 +5391,7 @@
           localStorage.setItem(key,JSON.stringify({token,status:'active'}));
         }
         delete msg.family;msg.familyNotice=true;
-        Object.assign(msg,{sentAt,time:new Date(sentAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),status:'[D]'});
+        Object.assign(msg,{sentAt,time:new Date(sentAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),status:'[X]'});
         item.messages.push(msg);saveState();renderChatList();if(currentChat()===item)renderMessages();
       }catch{
         showToast(op==='remove'?'Dihapus di HP ini. Pemberitahuan ke kontak belum terkonfirmasi.':'Belum berhasil. Periksa koneksi, kontak dan keamanan chat.');
@@ -5348,11 +5417,11 @@
       const msg={clientKey:crypto.randomUUID(),sender:state.myName,text,encrypted:true,mine:true,sentAt:Date.now(),sos:true};
       const wire=await dmWire(t.item,msg,text);
       if(!sosAllowed(t)||!wire?.startsWith('P22.')||point&&!freshPoint(point))return 'Tidak dikirim. Periksa kontak atau lokasi.';
-      const ok=await boundedSend(signal=>cloudSendRow(t.pin,wire,true,'',msg.clientKey,false,signal));
+      const ok=await boundedSend(signal=>cloudSendRow(t.pin,wire,true,'',msg.clientKey,false,signal,msg));
       if(!ok)return 'Belum terkonfirmasi. Coba hubungi langsung.';
       if(account?.uid===t.owner&&state.contacts.includes(t.item)){
         msg.time=new Date(msg.sentAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
-        msg.status='[D]';t.item.messages.push(msg);saveState();renderChatList();
+        msg.status='[X]';t.item.messages.push(msg);saveState();renderChatList();
         if(currentChat()===t.item)renderMessages();
       }
       return 'Diterima server. Belum tentu dibaca.';
@@ -5506,6 +5575,21 @@
       if(jagaDraft?.route.id===peer)clearJaga();
       if(pendingJaga?.route.id===peer)pendingJaga.cancelled=true;
     }
+    function familySessionToken(peer){
+      const entry=familyGet(peer);
+      return entry?.status==='active'?entry.token:null;
+    }
+    function familyStorageChanged(event){
+      for(const s of [jagaDraft,pendingJaga,liveJaga]){
+        if(!s)continue;
+        const peer=s.route.id;
+        if(event.key!==null&&event.key!==familyKey(peer))continue;
+        if(event.key!==null&&event.newValue!==null&&(!s.familyToken||familySessionToken(peer)===s.familyToken))continue;
+        cancelJagaFor(peer);
+        if(liveJaga?.route.id===peer)endLive();
+      }
+    }
+    window.addEventListener('storage',familyStorageChanged);
     let liveJaga=null;
     let peta=null,petaLoader=null;
     function closePeta(){
@@ -5611,7 +5695,7 @@
       else liveNote(s,'Menunggu posisi baru…');
     }
     function liveValid(s){
-      return liveJaga===s&&!!account&&(!document.hidden||s.native||!s.msg.mine)&&!state.activeIsGroup&&
+      return liveJaga===s&&!!account&&(!s.familyToken||familySessionToken(s.route.id)===s.familyToken)&&(!document.hidden||s.native||!s.msg.mine)&&!state.activeIsGroup&&
         Date.now()<s.until&&performance.now()<s.deadline&&sameDestination(s.route)&&
         s.route.item.messages.includes(s.msg)&&s.msg.jaga===s.token&&s.msg.encrypted;
     }
@@ -5703,7 +5787,7 @@
       if(liveJaga||!account||document.hidden||state.activeIsGroup||!sameDestination(route)||!msg?.encrypted||
         !/^[a-f0-9-]{36}$/.test(msg.jaga)||!Number.isSafeInteger(msg.until)||msg.until<=Date.now()||
         msg.until>Date.now()+28920000||!!msg.mine!==!!first)return;
-      const s=liveJaga={route,msg,first,lastSent:Date.now(),lastTick:performance.now(),saving:saving&&!enableNative,until:msg.until,token:msg.jaga,deadline:performance.now()+msg.until-Date.now(),last:0,next:0};
+      const s=liveJaga={route,msg,first,familyToken:familySessionToken(route.id),lastSent:Date.now(),lastTick:performance.now(),saving:saving&&!enableNative,until:msg.until,token:msg.jaga,deadline:performance.now()+msg.until-Date.now(),last:0,next:0};
       if(enableNative){
         s.native=true;s.readyBy=Date.now()+15000;
         if(!enableNative())return endLive(s,'Buka kembali chat dan ulangi berbagi.');
@@ -5770,7 +5854,7 @@
       if(pendingJaga)return showToast('Tunggu konfirmasi pengiriman lokasi.');
       if(liveJaga)return showToast('Tutup sesi lokasi sebelumnya dahulu.');
       byId('jaga-duration').value='0';liveLabel();
-      jagaDraft={route,request:0};
+      jagaDraft={route,request:0,familyToken:familySessionToken(route.id)};
       byId('jaga-to').textContent='Untuk '+route.name+' · PIN '+(route.number||route.id);
       const outdated=nativeEntry()&&!(Number(installedApk?.[2])>=23017);
       const manual=outdated||!navigator.geolocation;
@@ -5840,7 +5924,7 @@
       const saving=!!(mins&&byId('jaga-save').checked&&!byId('jaga-bg').checked);
       const until=mins?Date.now()+mins*60000:0;
       const text=mins?'📍 Sesi lokasi langsung · batas '+new Date(until).toLocaleString('id-ID')+'. Buka panel saat sesi aktif.':d.text;
-      const valid=()=>jagaDraft===d&&account&&!state.activeIsGroup&&!route.item.shared&&sameDestination(route);
+      const valid=()=>jagaDraft===d&&(!d.familyToken||familySessionToken(route.id)===d.familyToken)&&account&&!state.activeIsGroup&&!route.item.shared&&sameDestination(route);
       if(!valid()){clearJaga();return showToast('Tujuan berubah. Pilih ulang kontak.');}
       d.busy=true;
       byId('jaga-input').disabled=true;
@@ -5864,12 +5948,12 @@
         clearJaga();
         msg.sentAt=Date.now();
         msg.time=new Date(msg.sentAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
-        const ok=await boundedSend(signal=>cloudSendRow(route.id,wire,false,'',msg.clientKey,false,signal));
+        const ok=await boundedSend(signal=>cloudSendRow(route.id,wire,false,'',msg.clientKey,false,signal,msg));
         if(account?.uid!==route.owner||state.myPin!==route.me||!state.contacts.includes(item))return;
         if(!ok)return showToast('Pengiriman belum terkonfirmasi. Periksa jaringan dan chat.');
-        msg.status='[D]';item.messages.push(msg);
+        msg.status='[X]';item.messages.push(msg);
         if(mins){
-          if(!d.cancelled&&sameDestination(route)&&!document.hidden)startLive(route,msg,d.fix,enableNative,saving);
+          if(!d.cancelled&&(!d.familyToken||familySessionToken(route.id)===d.familyToken)&&sameDestination(route)&&!document.hidden)startLive(route,msg,d.fix,enableNative,saving);
           if(liveJaga?.msg!==msg&&msg.jaga){
             delete msg.jaga;
             msg.text='📍 Berbagi lokasi langsung dibatalkan.';
@@ -6472,7 +6556,7 @@
       if(!account||document.hidden||!state.activeChatId||byId('chat-room-view').classList.contains('hidden'))return;
       const item=currentChat();
       if(!item?.unread)return;
-      if(!state.activeIsGroup)void cloudSendRow(item.pin,'__RECEIPT_READ__',false,'');
+      if(!state.activeIsGroup)scheduleViews();
       item.unread=0;saveState();renderChatList();updateAppBadgeCount();
     }
     // Local call progress audio. Never attach it to the microphone or the peer connection.
@@ -7313,7 +7397,7 @@
             if(g.hiddenPosts?.[p.id])continue;
             const ix=postIndexes.get(p.id)??-1;
             const msg={sentAt:Date.parse(p.sent)||null,postId:p.id,postRev:p.rev,text:p.body,author:p.author,sender:nameOf(g,p.author),mine:p.author===state.myPin,replyText:p.quote,edited:p.edited,
-              time:new Date(p.sent).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),status:'[D]'};
+              time:new Date(p.sent).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})};
             if(p.body.startsWith('P22.{')){
               const previous=g.messages[ix];
               if(previous?.encrypted&&previous.author===p.author&&verifiedPosts.get(previous)===p.body)continue;
@@ -7538,7 +7622,18 @@
           keys=[key];op='view_story';data={id:s.id};
         }else{
           const g=currentChat(),box=byId('chat-messages');
-          if(!state.activeIsGroup||!g?.shared||byId('chat-room-view').classList.contains('hidden'))return;
+          if(!g||byId('chat-room-view').classList.contains('hidden'))return;
+          if(!state.activeIsGroup){
+            let read=false;
+            for(const el of box.querySelectorAll('[data-read-index]')){
+              const m=g.messages[Number(el.dataset.readIndex)];
+              if(!m?.awaitView||m.mine||m.unreadable||m.text==='[Pesan dihapus]'||String(m.cloudId)!==el.dataset.cloud||!onScreen(el,box))continue;
+              delete m.awaitView;m.pendingAck='R';read=true;
+            }
+            if(read)void flushDmAcks();
+            return;
+          }
+          if(!g.shared)return;
           const posts=[];
           for(const el of box.querySelectorAll('[data-read-index]')){
             const m=g.messages[Number(el.dataset.readIndex)];
@@ -7564,7 +7659,7 @@
     for(const event of ['focus','online','pageshow'])window.addEventListener(event,scheduleViews);
     document.addEventListener('visibilitychange',scheduleViews);
     byId('chat-messages').addEventListener('scroll',scheduleViews,{passive:true});
-    setInterval(()=>{if(!document.hidden&&(state.activeIsGroup||storyReady))void recordViews()},10000);
+    setInterval(()=>{if(!document.hidden&&(state.activeChatId||storyReady))void recordViews()},10000);
 
 
     // Only IDs and expiry times, scoped to the account on this browser.
@@ -7862,8 +7957,9 @@
       contact.botLast=Date.now();saveState();
       const clientKey=crypto.randomUUID(),text='🤖 '+rule.reply;
       if((await P22.status(contact)).locked)return;
-      if(await cloudSendRow(contact.pin,text,false,'{"bot":true}',clientKey)){
-        contact.messages.push({sentAt:Date.now(),mine:true,text,clientKey,status:'[D]',time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})});
+      const msg={sentAt:Date.now(),mine:true,text,clientKey,status:'[X]',time:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})};
+      if(await cloudSendRow(contact.pin,text,false,'{"bot":true}',clientKey,false,undefined,msg)){
+        contact.messages.push(msg);
         saveState();renderChatList();if(currentChat()===contact)renderMessages();
       }else showToast('Balasan bot gagal dikirim.');
     }
@@ -8420,6 +8516,7 @@
     function guideAnswer(raw,context=''){
       const q=guideNormalize(raw);
       const result=(text,topic='',links=false)=>({text,topic,links});
+      if(/status pesan|arti (tanda )?[xdr]\b|tanda (pesan|x|d|r)\b|belum sampai/.test(q))return result('Di chat pribadi, [X] berarti HP penerima belum mengonfirmasi. HP mungkin mati, belum tersambung, atau PingMe belum diperbarui. [D] berarti pesan sudah sampai di perangkat. [R] berarti pesan tampil di layar obrolan. Di grup, ketuk panah pesan Anda lalu pilih Dibaca oleh.');
       const faq=deskFAQ.find(t=>guideNormalize(t.q)===q);
       const place=/lokasi|posisi|keluarga|gps|peta|pingme jaga|live location|melacak|lacak/.test(q);
       const sleep=/mati|tidur|terkunci|dikunci|layar padam|latar belakang|tertutup|hilang|terhenti|background|minimize|terputus/.test(q);
