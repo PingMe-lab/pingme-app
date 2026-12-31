@@ -21,6 +21,17 @@ async function run(){
  assert.equal(await mapPage.evaluate(()=>peta.marker.getLngLat().lng),107.01)
  await mapPage.click('#peta button:text("Tutup")')
  assert.equal(await mapPage.isVisible('#peta'),false)
+ await mapPage.evaluate(async()=>{
+   window.state={myName:'Pengguna A'};window.account={number:'123456'}
+   await showPeta('https://www.google.com/maps?q=-6.12300,107.00000',{msg:{mine:false},route:{item:{name:'Kontak B',contactPin:'654321'}},point:'-6.12300,107.00000',second:'-6.14200,107.02100'})
+ })
+ const pins=mapPage.locator('.maplibregl-marker')
+ assert.equal(await pins.count(),2)
+ assert.match(await pins.nth(0).textContent(),/Kontak B · PIN 654321/)
+ assert.match(await pins.nth(1).textContent(),/Saya · Pengguna A · PIN 123456/)
+ await mapPage.waitForFunction(()=>peta.map.getBounds().contains(peta.other.getLngLat())&&peta.map.getBounds().contains(peta.marker.getLngLat()),null,{timeout:6000})
+ await mapPage.evaluate(()=>{peta.session.second=null;syncPairMap(peta)})
+ assert.equal(await pins.count(),1)
  await mapPage.close()
  const f=await browser.newPage({viewport:{width:320,height:650}})
  await f.route('https://fixture.test/**',r=>r.fulfill({contentType:'text/html',body:'<div id="list"></div>'}))
@@ -165,20 +176,20 @@ async function run(){
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23019,version:'23.0.18',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.46',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.47',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.46')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.47')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
    assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.18'))
    assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.18'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.47',notes:['Perubahan uji']},current))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.48',notes:['Perubahan uji']},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
    assert.equal(await page.locator('#update-notes').textContent(),'Perubahan uji')
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.47 tersedia')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.48 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){

@@ -225,7 +225,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.46</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.47</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -574,9 +574,14 @@
           </div>
         </div>
         <div id="live-panel" hidden class="shrink-0 bg-slate-800 p-3 text-sm">
-          <button type="button" id="live-stop" onclick="endLive()" class="float-right p-3 rounded-xl bg-rose-600 font-bold">Berhenti</button>
+          <button type="button" id="live-stop" onclick="stopTogether()" class="float-right p-3 rounded-xl bg-rose-600 font-bold">Berhenti</button>
           <b id="live-caption" class="text-emerald-300 break-words"></b>
           <div id="live-note" role="status"></div>
+          <div id="live-choice" hidden class="py-2"><p id="live-question" class="text-slate-200 mb-2"></p>
+            <button type="button" class="rounded-xl px-3 py-2 bg-emerald-400 text-slate-950 font-bold" onclick="joinTogether()">Bagikan lokasi saya juga</button>
+            <button type="button" class="rounded-xl px-3 py-2 bg-slate-700" onclick="liveJaga.declined=true;byId('live-choice').hidden=true">Lihat saja</button>
+          </div>
+          <p id="live-pair" class="text-emerald-200"></p>
           <a id="live-map" hidden class="underline font-bold text-emerald-200" target="_blank" rel="noopener noreferrer" onclick="event.preventDefault();showPeta(this.href,liveJaga)">⛶ Peta layar penuh</a>
         </div>
         <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-1"></div>
@@ -706,7 +711,7 @@
         <p><b>Bantuan pendaftaran · 24 jam.</b> Permintaan bantuan pendaftaran yang melewati batas ini keluar dari daftar aktif. Pembersihan dilakukan saat layanan bantuan pendaftaran digunakan. Batas ini tidak berlaku untuk keluhan dan laporan pesan.</p>
         <p><b>Riwayat panggilan · 100 catatan terbaru di perangkat.</b> Saat daftar penuh, catatan baru menggantikan yang paling lama. Batas ini hanya untuk daftar panggilan di aplikasi.</p>
         <p><b>Temukan HP Saya.</b> Saat Anda meminta titik pribadi, perangkat mengenkripsi satu lokasi, waktu dan perkiraan akurasi ke dalam berkas .pmj. PingMe tidak menyimpan berkas ini di server. Hapus sendiri semua salinan yang tidak dibutuhkan. Siapa pun yang memegang berkas dan frasanya dapat membukanya. Membuka titik di Google Maps mengirim koordinat ke Google. Hub Pencari Google mengelola pencarian, dering dan penguncian perangkat secara terpisah.</p>
-        <p><b>PingMe Jaga.</b> Anda memilih titik atau tautan dan penerima sebelum mengirim. Lokasi sekali kirim tersimpan di chat pribadi terenkripsi. Saat berbagi langsung, hanya undangan sesi disimpan di chat. Pengiriman titik terenkripsi berhenti saat keluar dari chat. Jika Anda memilih berbagi di latar belakang pada Android, sesi dapat berlanjut saat layar terkunci atau berpindah aplikasi. Hentikan melalui notifikasi. Saat peta dibuka, OpenFreeMap menerima permintaan area peta. Penerima dapat menyimpan atau meneruskannya. Saat tautan dibuka, layanan peta menerima informasi tujuan. Undangan keluarga terenkripsi berlaku tujuh hari. Daftar keluarga disimpan di perangkat ini dan perlu disetujui kembali di perangkat baru. Keanggotaan tidak memberikan akses otomatis ke lokasi. SOS hanya dikirim ke keluarga yang Anda pilih. Lokasi sekali kirim bersifat opsional dan disimpan seperti pesan pribadi.</p>
+        <p><b>PingMe Jaga.</b> Anda memilih titik atau tautan dan penerima sebelum mengirim. Lokasi sekali kirim tersimpan di chat pribadi terenkripsi. Saat berbagi langsung, hanya undangan sesi disimpan di chat. Lokasi penerima baru dikirim setelah ia memilih Bagikan lokasi saya juga. Pengiriman titik terenkripsi berhenti saat keluar dari chat. Jika Anda memilih berbagi di latar belakang pada Android, sesi dapat berlanjut saat layar terkunci atau berpindah aplikasi. Hentikan melalui notifikasi. Saat peta dibuka, OpenFreeMap menerima permintaan area peta. Penerima dapat menyimpan atau meneruskannya. Saat tautan dibuka, layanan peta menerima informasi tujuan. Undangan keluarga terenkripsi berlaku tujuh hari. Daftar keluarga disimpan di perangkat ini dan perlu disetujui kembali di perangkat baru. Keanggotaan tidak memberikan akses otomatis ke lokasi. SOS hanya dikirim ke keluarga yang Anda pilih. Lokasi sekali kirim bersifat opsional dan disimpan seperti pesan pribadi.</p>
         <p><b>Akun dan percakapan.</b> Identitas akun, riwayat PIN, pesan, grup, lampiran dan data pemulihan mendukung akses serta sinkronisasi. Belum ada batas waktu penghapusan otomatis yang berlaku untuk semuanya. Keluar dari akun atau memilih Hapus untukku tidak menghapus data server.</p>
         <p><b>Transaksi dan penanganan laporan.</b> Pesanan, bukti pembayaran, laporan, peringatan dan keberatan dapat tetap tersimpan setelah perkara selesai untuk pemeriksaan atau penyelesaian sengketa. Belum ada jadwal penghapusan otomatis untuk kategori ini.</p>
         <p><b>Jika data sudah tidak diperlukan,</b> minta peninjauan melalui Bantuan → FAQ dan keluhan → Keluhan dan jawaban saya. Sebutkan jenis data dan rentang tanggal. Admin perlu memeriksa kepemilikan, kepentingan pengguna lain dan kewajiban penyimpanan sebelum memutuskan. Permintaan tidak langsung menghapus data.</p>
@@ -2916,9 +2921,9 @@
       try{
         const p=await P22.read(wire,from,room,id,sentTo);
         const meta={text:p.text,replyText:typeof p.quote==='string'?p.quote.slice(0,500):'',encrypted:true};
-        delete m.jaga;delete m.until;
+        delete m.jaga;delete m.until;delete m.together;
         if(!room&&!sentTo&&typeof p.jaga==='string'&&/^[a-f0-9-]{36}$/.test(p.jaga)&&Number.isSafeInteger(p.until)){
-          meta.jaga=p.jaga;meta.until=p.until;
+          meta.jaga=p.jaga;meta.until=p.until;meta.together=p.together===true;
         }
         if(p.product?.peer===state.myPin&&productCard(p.product))meta.product=p.product;
         if(p.file){
@@ -2961,7 +2966,7 @@
       if(m.seenKeys?.length)payload.seenKeys=m.seenKeys;
       if(m.family)payload.family=m.family;
       if(m.sos)payload.sos=true;
-      if(m.jaga)Object.assign(payload,{jaga:m.jaga,until:m.until});
+      if(m.jaga)Object.assign(payload,{jaga:m.jaga,until:m.until,together:m.together===true});
       if(m.cryptoFile)payload.file={attachment:1,path:m.filePath,name:m.fileName,kind:m.mediaType,info:m.cryptoFile,album:m.album};
       if(payload.product?.image?.length>26000&&/^data:image[/]jpeg;base64,/.test(payload.product.image)){
         const image=new Image();image.src=payload.product.image;await image.decode();
@@ -4082,7 +4087,9 @@
       const link=e.target.closest('[data-chat-link]');
       if(!link||e.defaultPrevented||e.ctrlKey||e.metaKey||e.shiftKey)return;
       if(typeof showPeta==='function'&&/^https:\/\/www[.]google[.]com\/maps[?]q=-?\d{1,3}[.]\d+,-?\d{1,3}[.]\d+$/.test(link.href)){
-        e.preventDefault();void showPeta(link.href);return;
+        e.preventDefault();
+        const item=currentChat(),m=item?.messages?.[Number(link.closest('[data-read-index]')?.dataset.readIndex)];
+        void showPeta(link.href,null,m&&!state.activeIsGroup?mapIdentity(m.mine,item):'Titik pilihan');return;
       }
       if(typeof nativeEntry!=='function'||!nativeEntry())return;
       const u=new URL(link.href);
@@ -5633,9 +5640,9 @@
           pending++;
           if(f.status==='active'){
             const session=liveJaga?.route.id===item.pin?liveJaga:null;
-            shopText(card,session?.msg.mine?'Anda sedang berbagi lokasi':'Terhubung · Lokasi hanya atas izin','w-full text-emerald-300 text-xs');
-            if(session)add(session.msg.mine?'Hentikan berbagi':'Tutup tayangan',()=>{
-              if(liveJaga===session)endLive(session);
+            shopText(card,(session?.msg.mine||session?.joined)?'Anda sedang berbagi lokasi':'Terhubung · Lokasi hanya atas izin','w-full text-emerald-300 text-xs');
+            if(session)add(session.msg.mine||session.joined?'Hentikan berbagi':'Tutup tayangan',()=>{
+              if(liveJaga===session)void stopTogether();
               familyScreen(only);
             });
             const shared=[...(item.messages||[])].reverse().find(m=>m.jaga&&!m.mine&&m.encrypted&&m.until>Date.now());
@@ -5684,6 +5691,36 @@
       byId('peta-external').removeAttribute('href');
       byId('peta-canvas').replaceChildren();
     }
+    function mapIdentity(mine,item){
+      const name=String((mine?state.myName:item?.name)||'Kontak').replace(/[\u202a-\u202e\u2066-\u2069]/g,'').slice(0,36);
+      const pin=mine?account?.number:item?.contactPin;
+      return (mine?'Saya · ':'')+(name||'Kontak')+(/^[0-9]{6}$/.test(pin)?' · PIN '+pin:'');
+    }
+    function mapPin(view,center,label,mine){
+      const el=document.createElement('div'),tag=document.createElement('b'),dot=document.createElement('span');
+      const color=mine?'#065f46':'#3730a3';
+      el.style.cssText='width:18px;height:18px;position:absolute';
+      dot.style.cssText='display:block;width:18px;height:18px;border:3px solid white;border-radius:50%;box-shadow:0 1px 5px #0009;background:'+color;
+      tag.style.cssText='position:absolute;left:50%;transform:translateX(-50%);'+(mine?'bottom':'top')+':22px;background:'+color+';color:white;box-shadow:0 1px 5px #0005;border-radius:10px;padding:5px 8px;text-align:center;font:600 12px/1.35 sans-serif;width:max-content;max-width:142px;overflow-wrap:anywhere';
+      tag.textContent=label;el.append(dot,tag);
+      return new window.maplibregl.Marker({element:el}).setLngLat(center).addTo(view.map);
+    }
+    function syncPairMap(view){
+      const s=view.session;
+      if(!s||!view.map||view!==peta)return;
+      if(!s.second||!s.point){
+        view.other?.remove();view.other=null;
+        if(!s.point)view.map.stop?.();
+        return;
+      }
+      const [lat,lon]=s.second.split(',').map(Number),other=[lon,lat];
+      if(!view.other)view.other=mapPin(view,other,mapIdentity(!s.msg.mine,s.route.item),!s.msg.mine);
+      else view.other.setLngLat(other);
+      const bounds=new window.maplibregl.LngLatBounds(view.center,view.center);
+      bounds.extend(other);
+      const pad=Math.max(8,Math.min(88,view.map.getContainer().clientHeight/3,view.map.getContainer().clientWidth/3));
+      view.map.fitBounds(bounds,{padding:pad,maxZoom:17,duration:350});
+    }
     function updatePeta(point){
       if(!peta)return;
       const [lat,lon]=point.split(',').map(Number);
@@ -5692,10 +5729,10 @@
       byId('peta-external').href='https://www.google.com/maps?q='+point;
       if(peta.marker){
         peta.marker.setLngLat(peta.center);
-        peta.map.easeTo({center:peta.center,duration:400});
+        if(!peta.session?.second)peta.map.easeTo({center:peta.center,duration:400});
       }
     }
-    async function showPeta(url,session=null){
+    async function showPeta(url,session=null,label=null){
       const match=/^https:\/\/www\.google\.com\/maps\?q=(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)$/.exec(url);
       if(!match||!jagaPoint(+match[1],+match[2]))return;
       if(peta)closePeta();
@@ -5704,6 +5741,7 @@
       note.textContent='Memuat peta…';
       byId('peta-canvas').style.visibility='';
       byId('peta-external').hidden=false;
+      if(typeof pairButtons==='function')pairButtons(session);
       byId('peta').showModal();
       updatePeta(match[1]+','+match[2]);
       try{
@@ -5717,7 +5755,9 @@
         }
         if(view!==peta)return;
         const map=view.map=new window.maplibregl.Map({container:'peta-canvas',style:'https://tiles.openfreemap.org/styles/liberty',center:view.center,zoom:16});
-        view.marker=new window.maplibregl.Marker({color:'#059669'}).setLngLat(view.center).addTo(map);
+        const mine=session?session.msg.mine:!label||label.startsWith('Saya · ');
+        view.marker=mapPin(view,view.center,session?mapIdentity(mine,session.route.item):label||(typeof state==='undefined'?'Titik pilihan':mapIdentity(true)),mine);
+        syncPairMap(view);
         if(session&&!session.point)view.marker.getElement().hidden=true;
         map.addControl(new window.maplibregl.NavigationControl({showCompass:false}));
         map.on('load',()=>{if(view===peta)note.textContent=view.session?.note||'Geser atau cubit peta untuk memperbesar.'});
@@ -5759,7 +5799,7 @@
       byId('jaga-save-row').hidden=!mins||background;
       if(!mins||background)byId('jaga-save').checked=false;
       byId('jaga-explain').textContent=byId('jaga-bg').checked?'Berbagi tetap berjalan selama durasi yang dipilih. Keluar dari chat atau tekan Berhenti di notifikasi untuk mengakhiri.':typeof window.pmPrepareLive==='function'?'Centang pilihan di bawah agar lokasi tetap terkirim saat layar mati. Jika tidak, biarkan chat terbuka.':'Biarkan chat tetap terbuka. Untuk berbagi saat layar mati gunakan komponen Android PingMe 23.0.17 atau lebih baru.';
-      if(mins)byId('jaga-explain').textContent+=' Sesi berhenti jika posisi gagal terkirim selama 2 menit.';
+      if(mins)byId('jaga-explain').textContent='Lokasi Anda langsung terlihat oleh penerima. Lokasi penerima baru terlihat jika ia setuju. '+byId('jaga-explain').textContent+' Sesi berhenti jika posisi gagal terkirim selama 2 menit.';
       byId('jaga-send').textContent=mins?'🔒 Mulai berbagi':'🔒 Kirim lokasi';
     }
     function jagaVisibility(){
@@ -5780,7 +5820,7 @@
       else liveNote(s,'Menunggu posisi baru…');
     }
     function liveValid(s){
-      return liveJaga===s&&!!account&&(!s.familyToken||familySessionToken(s.route.id)===s.familyToken)&&(!document.hidden||s.native||!s.msg.mine)&&!state.activeIsGroup&&
+      return liveJaga===s&&!!account&&(!s.familyToken||familySessionToken(s.route.id)===s.familyToken)&&(!document.hidden||s.native||!s.msg.mine&&!s.joined)&&!state.activeIsGroup&&
         Date.now()<s.until&&performance.now()<s.deadline&&sameDestination(s.route)&&
         s.route.item.messages.includes(s.msg)&&s.msg.jaga===s.token&&s.msg.encrypted;
     }
@@ -5799,8 +5839,45 @@
         if(marker)marker.hidden=!point;
         byId('peta-note').textContent=note;
       }
+      pairStatus(s);
       if(point)link.href='https://www.google.com/maps?q='+point;
       else link.removeAttribute('href');
+    }
+    function pairStatus(s){
+      if(s!==liveJaga)return;
+      byId('live-choice').hidden=!s.msg.together||s.msg.mine||s.joined||s.declined||!s.point||!s.connected;
+      byId('live-pair').textContent=!s.msg.together?'':s.second?'Dua lokasi aktif · hijau milik Anda, ungu milik kontak.':s.msg.mine?'Lokasi Anda dibagikan. Menunggu lokasi kontak.':s.joined?'Menyiapkan lokasi Anda…':'Anda hanya melihat lokasi kontak.';
+      if(peta?.session===s){
+        pairButtons(s);
+        syncPairMap(peta);
+      }
+    }
+    function pairButtons(s){
+      byId('peta-join').hidden=!s||byId('live-choice').hidden;
+      byId('peta-stop').hidden=!s||!s.msg.mine&&!s.joined;
+      byId('peta-question').textContent=!s?'':byId('live-choice').hidden?byId('live-pair').textContent:byId('live-question').textContent;
+    }
+    function joinTogether(){
+      const s=liveJaga;
+      if(!s||s.msg.mine||!s.msg.together||s.joined||s.declined||!s.connected||!s.point||document.hidden||!liveValid(s)||Math.abs(Date.now()-s.last)>=60000)return;
+      if(!navigator.geolocation)return showToast('Lokasi perangkat tidak tersedia.');
+      s.joined=true;s.lastSent=Date.now();s.lastTick=performance.now();
+      byId('live-stop').textContent='Berhenti';
+      byId('live-caption').textContent='Berbagi bersama '+s.route.name+' · hingga '+new Date(s.until).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+      pairStatus(s);void publishLive(s);
+    }
+    async function stopTogether(){
+      const s=liveJaga;
+      if(!s)return;
+      if(!s.msg.together||!s.connected||!liveValid(s)||!s.msg.mine&&!s.joined)return endLive(s);
+      s.stopping=true;
+      if(s.native){s.native=false;window.pmStopLive?.(s.token);}
+      try{
+        await Promise.race([(async()=>{
+          const wire=await P22.seal(s.route.item,{id:s.token,text:'Jaga selesai',until:s.until,stop:true},true);
+          if(s===liveJaga&&wire?.startsWith('P22.'))await s.channel.send({type:'broadcast',event:'point',payload:{wire}});
+        })(),new Promise(resolve=>setTimeout(resolve,1200))]);
+      }catch{}finally{endLive(s);}
     }
     function endLive(s=liveJaga,reason=''){
       if(!s||liveJaga!==s)return;
@@ -5809,6 +5886,8 @@
       if(peta?.session===s)closePeta();
       clearInterval(s.timer);
       byId('live-panel').hidden=true;
+      byId('live-choice').hidden=true;byId('live-pair').textContent='';byId('live-question').textContent='';
+      s.lastWire=s.second=s.first=s.point=null;
       byId('live-map').removeAttribute('href');
       byId('live-note').textContent='';
       if(s.channel)void client().removeChannel(s.channel).catch(()=>{});
@@ -5827,22 +5906,37 @@
         Number.isFinite(p.accuracy)&&p.accuracy>=0&&jagaPoint(p.lat,p.lon);
     }
     async function receiveLive(s,wire){
-      if(!liveValid(s)||s.msg.mine||s.reading||typeof wire!=='string'||wire.length>12000||!wire.startsWith('P22.'))return;
+      if(!liveValid(s)||s.stopping||s.msg.mine&&!s.msg.together||s.reading||typeof wire!=='string'||wire.length>12000||!wire.startsWith('P22.'))return;
       s.reading=true;
       try{
         const msg=await P22.read(wire,s.route.id,null,s.token);
+        if(!liveValid(s)||s.stopping||msg.until!==s.until)return;
+        if(s.msg.mine&&msg.request===true&&s.lastWire&&canPublish(s)&&Date.now()-s.last<50000&&Date.now()-(s.lastReplay||0)>5000){
+          s.lastReplay=Date.now();
+          if(!await blockOp('status',s.route.id)&&canPublish(s)&&!liveTimedOut(s))await s.channel.send({type:'broadcast',event:'point',payload:{wire:s.lastWire}});
+          return;
+        }
+        if(s.msg.together&&msg.stop===true)return endLive(s,'Kontak mengakhiri berbagi lokasi.');
         const p=msg.point,point=freshPoint(p);
+        if(s.msg.mine){
+          if(!point||msg.returnPoint!==true||p.at<=(s.secondAt||0))return;
+          s.second=point;s.secondAt=p.at;pairStatus(s);return;
+        }
+        if(msg.returnPoint)return;
         if(!liveValid(s)||!point||p.at<=s.last||msg.until!==s.until)return;
         s.last=p.at;
         liveNote(s,'Diperbarui '+new Date(p.at).toLocaleTimeString('id-ID')+' · ±'+Math.ceil(p.accuracy)+' m',point);
       }catch{}finally{s.reading=false;}
     }
     function liveTimedOut(s){
-      return s.msg.mine&&(Date.now()-s.lastSent>=120000||performance.now()-s.lastTick>=120000);
+      return (s.msg.mine||s.joined)&&(Date.now()-s.lastSent>=120000||performance.now()-s.lastTick>=120000);
+    }
+    function canPublish(s){
+      return !s.stopping&&liveValid(s)&&s.connected&&(s.msg.mine||s.joined&&s.msg.together&&s.point&&Math.abs(Date.now()-s.last)<60000);
     }
     async function publishLive(s){
       if(liveTimedOut(s))return endLive(s,'Berbagi berhenti karena posisi tidak terkirim selama 2 menit.');
-      if(!liveValid(s)||s.busy||!s.connected||!s.msg.mine||s.native&&(!s.ready||!s.first))return;
+      if(!canPublish(s)||s.busy||s.native&&(!s.ready||!s.first))return;
       s.busy=true;
       s.next=Date.now()+(s.saving?45000:30000);
       try{
@@ -5854,17 +5948,21 @@
         if(!freshPoint(p))throw Error();
         if(await blockOp('status',s.route.id))return endLive(s,'Berbagi dihentikan karena kontak diblokir.');
         if(!liveValid(s))return;
-        const wire=await P22.seal(s.route.item,{id:s.token,text:'Jaga',until:s.until,point:p},true);
-        if(!liveValid(s)||!s.connected||liveTimedOut(s))return;
+        if(!canPublish(s))return;
+        const wire=await P22.seal(s.route.item,{id:s.token,text:'Jaga',until:s.until,point:p,returnPoint:!s.msg.mine},true);
+        if(!canPublish(s)||liveTimedOut(s))return;
         if(!wire?.startsWith('P22.')||!freshPoint(p))throw Error();
         const ok=await s.channel.send({type:'broadcast',event:'point',payload:{wire}});
         if(!liveValid(s))return;
         if(ok!=='ok')throw Error();
+        if(s.msg.mine&&s.msg.together)s.lastWire=wire;
         s.lastSent=Date.now();s.lastTick=performance.now();
+        if(!s.msg.mine){s.second=freshPoint(p);s.secondAt=p.at;pairStatus(s);return;}
         s.last=p.at;
         liveNote(s,'Posisi '+new Date(p.at).toLocaleTimeString('id-ID')+' · ±'+Math.ceil(p.accuracy)+' m',freshPoint(p));
       }catch(e){
         if(e?.code===1)return endLive(s,'Izin lokasi dinonaktifkan.');
+        if(!s.msg.mine)return endLive(s,'Lokasi Anda belum terkirim. Silakan coba lagi.');
         liveNote(s,'Posisi belum terkirim. Mencoba lagi…');
       }finally{s.busy=false;}
     }
@@ -5878,6 +5976,7 @@
         if(!enableNative())return endLive(s,'Buka kembali chat dan ulangi berbagi.');
       }
       byId('live-panel').hidden=false;
+      byId('live-question').textContent='Izinkan '+route.name+(route.number?' · PIN '+route.number:'')+' melihat posisi Anda hingga '+new Date(s.until).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})+'? Berhenti saat keluar dari chat atau layar terkunci.';
       byId('live-stop').textContent=msg.mine?'Berhenti':'Tutup';
       byId('live-caption').textContent=(s.native?'Latar belakang · ':s.saving?'Hemat · ':'')+(msg.mine?'Berbagi ke ':'Lokasi dari ')+route.name+' · hingga '+new Date(s.until).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
       liveNote(s,'Menghubungkan…');
@@ -5886,17 +5985,25 @@
         if(liveTimedOut(s))return endLive(s,'Berbagi berhenti karena posisi tidak terkirim selama 2 menit.');
         if(s.native&&!s.ready&&Date.now()>s.readyBy)return endLive(s,'Berbagi latar belakang belum siap. Periksa izin notifikasi.');
         if(s.point&&s.last&&Math.abs(Date.now()-s.last)>=60000)liveNote(s,'Menunggu posisi terbaru. Titik lama disembunyikan.');
-        if(msg.mine&&s.next<=Date.now())void publishLive(s);
+        if(s.second&&Math.abs(Date.now()-s.secondAt)>=60000){s.second=null;pairStatus(s);}
+        if(s.joined&&Math.abs(Date.now()-s.last)>=60000)return endLive(s,'Lokasi pengirim terputus. Berbagi dihentikan.');
+        if((msg.mine||s.joined)&&s.next<=Date.now())void publishLive(s);
       },1000);
       try{
         s.channel=client().channel('jaga-'+s.token,{config:{broadcast:{ack:true}}});
-        if(!msg.mine)s.channel.on('broadcast',{event:'point'},({payload})=>void receiveLive(s,payload?.wire));
+        if(!msg.mine||msg.together)s.channel.on('broadcast',{event:'point'},({payload})=>void receiveLive(s,payload?.wire));
         s.channel.subscribe(status=>{
           if(!liveValid(s))return endLive(s);
           s.connected=status==='SUBSCRIBED';
+          if(!s.connected&&s.joined)return endLive(s,'Koneksi terputus. Berbagi dihentikan.');
           if(!s.connected)return liveNote(s,'Koneksi terputus. Menunggu jaringan…');
           if(!s.point||Date.now()-s.last>=60000)liveNote(s,msg.mine?'Menyiapkan posisi…':'Menunggu posisi terbaru…');
           if(msg.mine&&s.next<=Date.now())void publishLive(s);
+          if(!msg.mine&&msg.together&&!s.point&&!document.hidden){
+            void P22.seal(s.route.item,{id:s.token,text:'Jaga',until:s.until,request:true},true).then(wire=>{
+              if(liveValid(s)&&s.connected&&!s.point&&wire?.startsWith('P22.'))return s.channel.send({type:'broadcast',event:'point',payload:{wire}});
+            }).catch(()=>{});
+          }
         });
       }catch{endLive(s,'Lokasi langsung belum tersedia.');}
     }
@@ -6008,7 +6115,7 @@
       const route=d.route,mins=d.at?liveChoice():0;
       const saving=!!(mins&&byId('jaga-save').checked&&!byId('jaga-bg').checked);
       const until=mins?Date.now()+mins*60000:0;
-      const text=mins?'📍 Sesi lokasi langsung · batas '+new Date(until).toLocaleString('id-ID')+'. Buka panel saat sesi aktif.':d.text;
+      const text=mins?'📍 Berbagi lokasi bersama · hingga '+new Date(until).toLocaleString('id-ID')+'. Anda bisa melihat saja atau membagikan lokasi Anda juga.':d.text;
       const valid=()=>jagaDraft===d&&(!d.familyToken||familySessionToken(route.id)===d.familyToken)&&account&&!state.activeIsGroup&&!route.item.shared&&sameDestination(route);
       if(!valid()){clearJaga();return showToast('Tujuan berubah. Pilih ulang kontak.');}
       d.busy=true;
@@ -6019,7 +6126,7 @@
       try{
         let enableNative;
         if(mins){
-          msg.jaga=crypto.randomUUID();msg.until=until;
+          msg.jaga=crypto.randomUUID();msg.until=until;msg.together=true;
           if(byId('jaga-bg').checked){
             enableNative=window.pmPrepareLive?.(msg.jaga,mins);
             if(!enableNative)throw Error();
@@ -8586,9 +8693,9 @@
     }
     const guideAbout='PingMe menghubungkan keluarga, sahabat dan komunitas lewat PIN 6 angka tanpa harus memakai nomor HP sebagai identitas. Daftar dengan email, lalu gunakan PIN atau QR untuk menambah teman. Anda bisa mengobrol, menelepon, berbagi status, berjualan di Etalase dan saling menjaga lewat PingMe Jaga.';
     const guideFamily='1. Buka Privasi → Keluarga Terpercaya → Undang kontak. Pilih orang yang Anda kenal.\n2. Penerima memilih Tinjau undangan di chat → Terima atau Tolak. Undangan berlaku 7 hari.\n3. Setelah terhubung, pilih Minta lokasi atau Bagikan lokasi saya. Pilih Tinjau permintaan → Pratinjau lokasi atau Abaikan tanpa membalas. Hentikan berbagi mengakhiri sesi saja. Hapus dari keluarga memutus hubungan. Setelah pindah HP perlu persetujuan baru.';
-    const guideSleep='Pengirim perlu APK 23.0.17 atau lebih baru. Pilih + → Lokasi saya → durasi Langsung. Centang “Tetap berbagi saat layar mati”, lalu Mulai berbagi. Izinkan lokasi dan notifikasi. Pastikan notifikasi Berhenti muncul. Jangan keluar dari chat.\nDi HP penerima, buka kembali PingMe setelah layar menyala. Peta menunggu titik baru jika posisi lama sudah lewat satu menit. Jika sesi selesai, minta pengirim memulai lagi.';
+    const guideSleep='Pengirim perlu APK 23.0.17 atau lebih baru. Pilih + → Lokasi saya → Berbagi bersama. Centang “Tetap berbagi saat layar mati”, lalu Mulai berbagi. Izinkan lokasi dan notifikasi. Pastikan notifikasi Berhenti muncul. Jangan keluar dari chat.\nDi HP penerima, buka kembali PingMe setelah layar menyala. Peta menunggu titik baru jika posisi lama sudah lewat satu menit. Jika sesi selesai, minta pengirim memulai lagi.';
     const guideRegister='1. Pilih Daftar akun di layar awal. Jika sudah menjelajah, buka Privasi → Akun dan akses masuk.\n2. Isi nama, email aktif dan sandi minimal 10 karakter. Tekan Daftar dan kirim konfirmasi.\n3. Buka email konfirmasi, lalu kembali ke PingMe dan pilih Masuk. Periksa Spam bila email belum datang. PIN 6 angka Anda tampil di bagian atas setelah berhasil masuk.';
-    const guideLive='Buka chat pribadi → + → Lokasi saya. Izinkan lokasi presisi dan cek nama penerima serta akurasi. Pilih Sekali kirim atau Langsung selama 15 menit, 1 jam atau 8 jam. Tekan Kirim lokasi atau Mulai berbagi. Penerima mengetuk Lihat lokasi langsung → Peta layar penuh. Tekan Berhenti untuk mengakhiri sesi.';
+    const guideLive='Buka chat pribadi → + → Lokasi saya. Izinkan lokasi presisi dan cek nama penerima serta akurasi. Pilih Kirim lokasi saya untuk satu titik atau Berbagi bersama selama 15 menit, 1 jam atau 8 jam. Tekan Kirim lokasi atau Mulai berbagi. Penerima mengetuk Lihat lokasi langsung, lalu Bagikan lokasi saya juga atau Lihat saja. Di Peta layar penuh, hijau milik Anda dan ungu milik kontak. Nama dan PIN tampil di titik masing-masing. Tekan Berhenti untuk mengakhiri sesi.';
     function guideNormalize(q){
       return String(q).normalize('NFKC').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
         .replace(/\bping me\b/g,'pingme').replace(/\b(pitur|fiture|fitur2|feature)\b/g,'fitur')
@@ -8615,7 +8722,7 @@
       if(/lokasi terakhir|titik pribadi|berkas lokasi|mode kehilangan|tandai hilang|putar suara|temukan (hp|ponsel|perangkat)|hub pencari|find (my|hub)|(?:hp|ponsel|handphone|perangkat)(?: saya| yang|ku)? (hilang|dicuri|ketinggalan)|kehilangan (hp|ponsel)|lacak hp saya|bunyikan hp/.test(q))return result('Pilih Temukan HP Saya dari halaman awal atau Privasi. Buka Hub Pencari Google dengan akun yang digunakan di HP Android Anda. Untuk titik pribadi yang sudah disimpan, pilih Buka berkas dan gunakan frasa khusus berkas. Bunyikan HP dan Tandai hilang dilakukan di Google.','find');
       if(sleep&&(place||/^(keluarga|lokasi)$/.test(context)&&!/telepon|panggilan|dering/.test(q)))return result(guideSleep,'lokasi');
       if(/hentikan berbagi|cabut izin lokasi|tinjau undangan|tinjau permintaan|permintaan lokasi|keluarga|undang.*terpercaya/.test(q)&&!/lihat lokasi|peta/.test(q))return result(guideFamily,'keluarga');
-      if(/peta|lihat lokasi|melihat posisi/.test(q))return result('Pada pesan lokasi, ketuk tautan titik. Untuk sesi aktif, ketuk Lihat lokasi langsung → Peta layar penuh. Cubit peta atau gunakan + dan −. Jika titik hilang, periksa waktu pembaruan dan minta pengirim memastikan sesi masih aktif.','lokasi');
+      if(/peta|lihat lokasi|melihat posisi/.test(q))return result('Pada pesan lokasi, ketuk tautan titik. Untuk sesi aktif, ketuk Lihat lokasi langsung. Pilih Bagikan lokasi saya juga untuk menampilkan kedua posisi atau Lihat saja. Buka Peta layar penuh. Cubit peta atau gunakan + dan −. Jika titik hilang, periksa waktu pembaruan dan minta pengirim memastikan sesi masih aktif.','lokasi');
       if(place||context==='keluarga'&&/cara(nya)?|minta|bagikan|izin/.test(q))return result(guideLive,'lokasi');
       if(/versi|pembaruan|perbarui|update|upgrade|terbaru/.test(q)&&!/status|produk|profil/.test(q)){
         const features=/fitur|apa saja|apa yang baru|perubahan/.test(q);
@@ -9145,13 +9252,17 @@
       <div style="display:flex;flex-direction:column;height:100%">
         <div class="flex justify-between items-center gap-2 p-3"><b>📍 PingMe Jaga</b><button class="rounded-xl bg-slate-800 p-3" onclick="closePeta()">Tutup ✕</button></div>
         <div id="peta-canvas" style="flex:1;position:relative;min-height:0"></div>
-        <div class="p-3 text-sm"><p id="peta-note"></p><a id="peta-external" target="_blank" rel="noopener noreferrer" onclick="if(nativeEntry())this.target='_self'" class="underline text-emerald-300">Buka Google Maps ↗</a></div>
+        <div class="p-3 text-sm"><p id="peta-note"></p>
+          <p id="peta-question" class="my-1 text-slate-200"></p>
+          <button type="button" hidden id="peta-join" class="p-2 rounded-xl bg-emerald-400 text-slate-950 font-bold" onclick="joinTogether()">Bagikan lokasi saya juga</button>
+          <button type="button" hidden id="peta-stop" class="p-2 rounded-xl bg-rose-600 font-bold" onclick="stopTogether()">Berhenti berbagi</button>
+          <a id="peta-external" target="_blank" rel="noopener noreferrer" onclick="if(nativeEntry())this.target='_self'" class="underline text-emerald-300">Buka Google Maps ↗</a></div>
       </div>
     </dialog>
     <dialog id="jaga" aria-labelledby="jaga-title" oncancel="clearJaga()" style="margin:auto;width:min(92vw,400px);max-height:88dvh;overflow:auto;border:1px solid #334155;color:#f8fafc;background:#101b30;border-radius:22px;padding:20px">
       <div class="space-y-3 text-sm">
         <b class="text-emerald-300">🛡️ PingMe Jaga</b>
-        <h2 id="jaga-title" class="text-xl font-bold">Kirim lokasi saya</h2>
+        <h2 id="jaga-title" class="text-xl font-bold">Kirim atau berbagi lokasi</h2>
         <p id="jaga-to" class="break-words font-bold"></p>
         <p class="text-slate-300">Hanya dikirim setelah Anda menekan Kirim. Penerima bisa menyimpan dan meneruskannya.</p>
         <button id="jaga-find" type="button" onclick="findJaga()" class="w-full p-3 rounded-xl bg-slate-800 text-emerald-300 font-bold">Cari ulang lokasi</button>
@@ -9159,12 +9270,12 @@
         <p id="jaga-note" role="status" class="text-emerald-200 whitespace-pre-wrap break-words"></p>
         <button id="jaga-preview-map" type="button" hidden class="text-emerald-300 underline" onclick="if(jagaDraft?.fix)showPeta('https://www.google.com/maps?q='+jagaPoint(jagaDraft.fix.lat,jagaDraft.fix.lon))">⛶ Lihat peta layar penuh</button>
         <div id="jaga-mode" hidden>
-          <label class="block font-bold" for="jaga-duration">Bagikan lokasi</label>
+          <label class="block font-bold" for="jaga-duration">Pilih cara berbagi</label>
           <select id="jaga-duration" onchange="liveLabel()" class="w-full rounded-xl p-3 bg-slate-800 text-white">
-            <option value="0">Sekali kirim</option>
-            <option value="15">Langsung · 15 menit</option>
-            <option value="60">Langsung · 1 jam</option>
-            <option value="480">Langsung · 8 jam</option>
+            <option value="0">Kirim lokasi saya · sekali</option>
+            <option value="15">Berbagi bersama · 15 menit</option>
+            <option value="60">Berbagi bersama · 1 jam</option>
+            <option value="480">Berbagi bersama · 8 jam</option>
           </select>
           <p id="jaga-explain" hidden class="text-sm text-emerald-200 mt-2">Posisi diperbarui sekitar 30 detik sekali. Keluar dari chat mengakhiri sesi. Secara bawaan, pindah aplikasi atau mengunci layar juga mengakhirinya.</p>
           <label id="jaga-save-row" hidden class="block p-3 rounded-xl bg-slate-800 text-sm"><input type="checkbox" id="jaga-save"> <b>Hemat baterai saat chat terbuka</b><br>Perbarui sekitar 45 detik sekali. Posisi bisa kurang akurat.</label>
