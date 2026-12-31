@@ -4036,7 +4036,7 @@
         }
         const image=new Image();image.alt='Pratinjau foto';image.className='w-full h-full object-contain';
         image.src=chatThumbs.get(key);node.replaceChildren(image);
-        if(node.hasAttribute("data-album-thumb")||node.hasAttribute("data-visual"))return;
+        if(node.hasAttribute('data-album-thumb')||node.hasAttribute('data-visual'))return;
         node.onclick=async e=>{
           e.stopPropagation();
           const button=node.nextElementSibling;
@@ -4044,9 +4044,7 @@
           node.dataset.opening='1';
           if(m.filePath)await openStored(button,m.filePath,'image');
           else await loadAttachment(button,m.cloudId);
-          const src=node.nextElementSibling?.querySelector('img')?.src;
-          if(src&&live())openImageLightbox(src);
-          delete node.dataset.opening;if(src)node.remove();
+          delete node.dataset.opening;
         };
       }catch{if(live()&&node.hasAttribute('data-visual'))node.textContent='Ketuk untuk memuat foto';else if(live()&&!node.hasAttribute('data-album-thumb'))node.remove();}
     }
@@ -4148,7 +4146,7 @@
       const video=kind==='video',caption=mediaCaption(m);
       const action=stored?"openStored(this,'"+m.filePath+"','"+kind+"')":legacy?'loadAttachment(this,'+m.cloudId+')':video?"openVideoLightbox(this.querySelector('video').src,this.dataset.filename)":"openImageLightbox(this.querySelector('img').src)";
       const poster=video&&typeof m.videoPoster==='string'&&/^data:image\/jpeg;base64,[a-z0-9+/=]{1,9000}$/i.test(m.videoPoster)?m.videoPoster:'';
-      const local=!stored&&!legacy&&m.mediaUrl;
+      const local=!stored&&!legacy?m.mediaUrl:video&&!poster&&stored&&typeof previewFiles!=='undefined'?previewFiles.get(m.filePath):null;
       const preview=local&&video?'<video muted playsinline preload="metadata" src="'+escapeText(local)+'"></video>':poster||local?'<img alt="" src="'+escapeText(poster||local)+'">':'<span class="media-placeholder">'+(video?'':'Memuat foto…')+'</span>';
       return `<div class="flex ${m.mine?'justify-end':'justify-start'}">${groupAvatar(m,idx)}
         <div class="message-bubble media-only ${m.mine?'mine':''}" data-read-index="${idx}" data-cloud="${escapeText(m.cloudId)}" data-post="${escapeText(m.postId)}">
@@ -4476,7 +4474,9 @@
       const album=button.hasAttribute('data-album-thumb')||button.hasAttribute('data-visual'),before=button.textContent;
       button.disabled=true;if(!album)button.textContent='Memuat…';
       try {
-        const info=currentChat()?.messages.find(m=>m.filePath===path)?.cryptoFile;
+        const room=currentChat(),msg=room?.messages.find(m=>m.filePath===path);
+        const info=msg?.cryptoFile;
+        const seq=typeof lightboxSeq==='number'?lightboxSeq:0;
         let src=localSrc||previewFiles.get(path);
         if (!src) {
           let {data,error}=await client().storage.from(fileBucket).download(path);
@@ -4490,22 +4490,29 @@
           }
           previewFiles.set(path,src);
         }
-        if(album&&['image','video'].includes(kind)){
+        if(['image','video'].includes(kind)){
           button.disabled=false;
-          if(button.isConnected){
-            if(kind==='video')openVideoLightbox(src,button.dataset.filename);
-            else openImageLightbox(src);
+          if(!album)button.textContent=before;
+          if(seq===lightboxSeq&&(button.isConnected||msg&&room===currentChat()&&room.messages.includes(msg))){
+            if(kind==='video'){
+              const placeholder=button.querySelector('.media-placeholder');
+              if(placeholder&&path){
+                const poster=document.createElement('video');
+                poster.muted=true;poster.playsInline=true;poster.preload='metadata';poster.src=src+'#t=0.1';
+                placeholder.replaceWith(poster);
+              }
+              openVideoLightbox(src,button.dataset.filename);
+            }else openImageLightbox(src);
           }
           return;
         }
         const wrap=document.createElement('div');
         wrap.onclick=e=>e.stopPropagation();
-        if (kind==='image'||kind==='video'||kind==='audio') {
-          const el=document.createElement(kind==='image'?'img':kind);
+        if(kind==='audio'){
+          const el=document.createElement('audio');
           el.className='max-w-full max-h-52 rounded-lg';
           el.src=src;
-          if (kind==='image') el.onclick=()=>openImageLightbox(src);
-          else {el.controls=true;el.playsInline=true;}
+          el.controls=true;
           el.onerror=()=>{el.remove();fileNote('Format tidak bisa diputar di browser. Tekan Unduh.');};
           wrap.append(el);
         }
