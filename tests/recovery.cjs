@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.46',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.47',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -858,4 +858,56 @@ test('authenticated reply recovers visible keys only, no blanket read from a rep
  assert.equal(ctx.messageStatus({status:'[X]',sentAt:Date.now()}),'…')
  assert.equal(ctx.messageStatus({status:'[X]',sentAt:Date.now()-31000}),'[X]')
  assert.equal(ctx.messageStatus({status:'[X]',peerResponded:true}),'…')
+})
+
+test('paired session sends no viewer GPS before consent and returns a second independent point only to the inviter',async()=>{
+ const a=sessionFixture(),b=sessionFixture()
+ a.byId('jaga-duration').value='15'
+ await a.ctx.sendJaga()
+ assert.equal(a.sealed[0].together,true)
+ a.channel.ready('SUBSCRIBED');await settle()
+ b.ctx.clearJaga()
+ const {jaga,until}=a.sealed[0]
+ b.item.messages.push({mine:false,jaga,until,together:true,encrypted:true})
+ b.ctx.viewLive(0);b.channel.ready('SUBSCRIBED');await settle()
+ assert.ok(b.sealed[0].request&&!b.sealed[0].point)
+ assert.equal(b.callbacks.length,1)
+ b.ctx.P22.read=async()=>a.sealed[1]
+ b.channel.receive(a.events[0]);await settle()
+ assert.equal(b.byId('live-choice').hidden,false)
+ assert.equal(b.callbacks.length,1)
+ b.ctx.joinTogether();b.ctx.joinTogether()
+ assert.equal(b.callbacks.length,2)
+ b.callbacks[1].ok({coords:{latitude:1,longitude:2,accuracy:8},timestamp:Date.now()});await settle()
+ assert.equal(b.sealed[1].returnPoint,true)
+ assert.equal(b.sealed[1].id,jaga)
+ a.ctx.P22.read=async()=>b.sealed[1]
+ a.channel.receive(b.events.at(-1));await settle()
+ assert.equal(vm.runInNewContext('liveJaga.second',a.ctx),'1.00000,2.00000')
+ assert.equal(vm.runInNewContext('liveJaga.point',b.ctx),'-6.12300,107.04500')
+ assert.ok(!JSON.stringify(a.item.messages).includes('107.045'))
+ assert.ok(!JSON.stringify(b.item.messages).includes('107.045'))
+ vm.runInNewContext('liveJaga.secondAt=Date.now()-61000',a.ctx)
+ a.timers[0]();assert.equal(vm.runInNewContext('liveJaga.second',a.ctx),null)
+ b.ctx.document.hidden=true;b.ctx.jagaVisibility();assert.ok(b.channel.closed)
+ a.ctx.P22.read=async()=>({stop:true,until});a.channel.receive({payload:{wire:'P22.stop'}});await settle()
+ assert.ok(a.channel.closed)
+})
+test('viewer cannot share on legacy invitation, after refusal, or with an expired sender fix',async()=>{
+ for(const kind of ['legacy','refused','expired','revoked']){
+  const b=sessionFixture(),until=Date.now()+900000
+  b.ctx.clearJaga()
+  b.item.messages.push({mine:false,jaga:cid,until,together:kind!=='legacy',encrypted:true})
+  b.ctx.viewLive(0);b.channel.ready('SUBSCRIBED');await settle()
+  b.ctx.P22.read=async()=>({until,point:{lat:1,lon:2,accuracy:1,at:Date.now()}})
+  b.channel.receive({payload:{wire:'P22.sender'}});await settle()
+  if(kind==='refused')vm.runInNewContext('liveJaga.declined=true',b.ctx)
+  if(kind==='expired')vm.runInNewContext('liveJaga.last=Date.now()-65000',b.ctx)
+  b.ctx.joinTogether()
+  if(kind==='revoked'){
+   b.ctx.endLive()
+   b.callbacks.at(-1).ok(fix);await settle()
+  }else assert.equal(b.callbacks.length,1)
+  assert.equal(b.sealed.filter(p=>p.point).length,0)
+ }
 })
