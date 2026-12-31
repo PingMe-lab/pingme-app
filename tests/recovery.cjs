@@ -740,6 +740,7 @@ test('private delivery waits for recipient storage, matches only its peer and ke
  const sender=device(b),receiver=device(a),status=()=>b.messages.map(sender.messageStatus)
  assert.deepEqual(status(),['[X]','[X]'])
  assert.equal(sender.messageStatus({status:'[D]'}),'[X]')
+ sender.state.activeIsGroup=true;assert.equal(sender.messageStatus({status:'[D]'}),'Di grup');sender.state.activeIsGroup=false
  mailbox.push({id:1,sender_pin:'A',text:'test',client_key:keys[0],created_at:new Date().toISOString()})
  receiver.saveState=()=>false
  await receiver.pollCloudIncoming();await settle()

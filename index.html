@@ -4033,7 +4033,7 @@
     });
     function messageStatus(m){
       if(m.confirmed==='R'||m.confirmed==='D')return '['+m.confirmed+']';
-      if(m.status==='[D]'||m.status==='[X]'||!m.status)return state.activeIsGroup?'':'[X]';
+      if(m.status==='[D]'||m.status==='[X]'||!m.status)return state.activeIsGroup?'Di grup':'[X]';
       return m.status;
     }
     function renderMessages() {
