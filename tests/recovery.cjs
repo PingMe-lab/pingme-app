@@ -47,7 +47,7 @@ test('group sender outside contacts, unchanged ciphertext, edit and hidden post'
 })
 test('accepted post remains successful if sync fails, server rejection propagates',async()=>{
  let posted=0
- const ctx=setup(extract('async function changeGroup(','async function createNewGroup('),{P22:{seal:async()=> 'wire'},chatOp:async()=>{posted++},pushApi:async()=>{},syncRooms:async()=>{throw Error()},showToast:noop})
+ const ctx=setup(extract('async function changeGroup(','async function createNewGroup('),{P22:{seal:async()=> 'P22.{}'},chatOp:async()=>{posted++},pushApi:async()=>{},syncRooms:async()=>{throw Error()},showToast:noop})
  await ctx.changeGroup({id:1},'post',{text:'a'});assert.equal(posted,1)
  ctx.chatOp=async()=>{throw Error('rejected')}
  await assert.rejects(ctx.changeGroup({id:1},'post',{text:'b'}),/rejected/)
@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.52',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.53',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -957,4 +957,23 @@ test('cleanup isolates expired invitations from other accounts, active consent a
  ctx.sweepFamily()
  assert.equal(store.size,5)
  assert.ok(!store.has(prefix)&&!store.has(prefix+'2'))
+})
+
+test('group posts and edits never fall back to plain text, quotes or attachment metadata',async()=>{
+ const sent=[],room={shared:true,id:'room',messages:[]}
+ let wire
+ const ctx=setup(extract('async function changeGroup(','async function createNewGroup('),{
+  P22:{seal:async(g,p,required)=>{assert.equal(required,true);return wire}},
+  chatOp:async(op,data)=>sent.push(data),pushApi:async()=>{},syncRooms:async()=>{}
+ })
+ for(const op of ['post','edit']){
+  for(wire of [null,'plain']){
+   await assert.rejects(ctx.changeGroup(room,op,{text:'test',quote:'private'}),/Enkripsi grup wajib/)
+  }
+  wire='P22.{}'
+  await assert.rejects(ctx.changeGroup(room,op,{text:'test',attachment:{path:'raw'}}),/Kirim ulang/)
+  await ctx.changeGroup(room,op,{text:'test',quote:'secret',attachment:{info:{}}})
+ }
+ assert.equal(sent.length,2)
+ for(const data of sent)assert.equal(JSON.stringify(data),'{"room":"room","text":"P22.{}"}')
 })
