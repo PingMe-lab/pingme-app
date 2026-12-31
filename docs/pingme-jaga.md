@@ -11,10 +11,14 @@
 
 Akses sebelum login, Privasi dan Bantuan. Pengaturan sebelumnya dan verifikasi akun pemilik dilakukan oleh Google. PingMe tidak menyalin lokasi atau menyimpan kredensial. Pencarian mandiri melalui server PingMe belum tersedia.
 
+## V23.8.43 — Titik pribadi dan bantuan kehilangan
+
+Pemilik yang masuk memilih lokasi satu kali saat perangkat masih di tangan. Berkas .pmj menyimpan satu titik, waktu dan perkiraan akurasi. Frasa berkas terpisah dari sandi akun. Salinan disimpan dan dihapus sendiri oleh pemilik, termasuk di folder unduhan, perangkat lain dan cadangan. Tidak ada penyimpanan titik ini di server PingMe. Membuka berkas tidak memerlukan login. Koordinat diteruskan ke Google Maps hanya jika tautan dipilih. Google menangani lokasi perangkat terkini, dering, penguncian dan pesan layar kunci melalui Hub Pencari.
+
 ## Antrean yang belum selesai
 
 - [ ] Uji akses dari APK dan perangkat pinjaman menggunakan HP dan akun uji milik sendiri.
-- [ ] V23.8.43 — Lokasi terakhir yang disetujui, bunyikan HP dan mode kehilangan. Tentukan masa simpan dan penghapusan.
+- [ ] Uji penyimpanan dan pembukaan berkas lintas HP serta dering dan mode kehilangan di perangkat uji.
 - [ ] V23.8.44 — Permudah undangan, pencabutan izin keluarga dan SOS tanpa mengirim lokasi otomatis.
 - [ ] V23.8.45 — Audit privasi, penyimpanan dan akses data, lalu lengkapi hasil uji fisik berikut.
 

@@ -225,7 +225,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.42</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.43</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -679,7 +679,7 @@
   </div>
   <template id="pingme-policy">
     <article class="space-y-3 text-sm leading-relaxed text-slate-200">
-      <p class="text-xs text-slate-400">PingMe · 29 Desember 2026 · Q’DD (Q’yuz Digital Developer)</p>
+      <p class="text-xs text-slate-400">PingMe · 31 Desember 2026 · Q’DD (Q’yuz Digital Developer)</p>
       <h2 class="text-lg font-bold text-emerald-300">Kebijakan privasi</h2>
       <p>Anda bisa menghubungi keluarga dan teman dengan PIN tanpa mendaftarkan nomor telepon. Sebelum berbagi, periksa siapa yang bisa melihat kiriman Anda.</p>
       <details open><summary>Akun, kontak dan perangkat</summary>
@@ -705,6 +705,7 @@
         <p><b>Permintaan pindah perangkat · paling lama 10 menit.</b> Waktu persetujuan bisa lebih singkat jika sesi masuk sudah berjalan beberapa menit. Permintaan yang kedaluwarsa dibersihkan saat proses perpindahan berikutnya. Kedaluwarsa tidak menghapus akun atau riwayat chat Anda.</p>
         <p><b>Bantuan pendaftaran · 24 jam.</b> Permintaan bantuan pendaftaran yang melewati batas ini keluar dari daftar aktif. Pembersihan dilakukan saat layanan bantuan pendaftaran digunakan. Batas ini tidak berlaku untuk keluhan dan laporan pesan.</p>
         <p><b>Riwayat panggilan · 100 catatan terbaru di perangkat.</b> Saat daftar penuh, catatan baru menggantikan yang paling lama. Batas ini hanya untuk daftar panggilan di aplikasi.</p>
+        <p><b>Temukan HP Saya.</b> Saat Anda meminta titik pribadi, perangkat mengenkripsi satu lokasi, waktu dan perkiraan akurasi ke dalam berkas .pmj. PingMe tidak menyimpan berkas ini di server. Hapus sendiri semua salinan yang tidak dibutuhkan. Siapa pun yang memegang berkas dan frasanya dapat membukanya. Membuka titik di Google Maps mengirim koordinat ke Google. Hub Pencari Google mengelola pencarian, dering dan penguncian perangkat secara terpisah.</p>
         <p><b>PingMe Jaga.</b> Anda memilih titik atau tautan dan penerima sebelum mengirim. Lokasi sekali kirim tersimpan di chat pribadi terenkripsi. Saat berbagi langsung, hanya undangan sesi disimpan di chat. Pengiriman titik terenkripsi berhenti saat keluar dari chat. Jika Anda memilih berbagi di latar belakang pada Android, sesi dapat berlanjut saat layar terkunci atau berpindah aplikasi. Hentikan melalui notifikasi. Saat peta dibuka, OpenFreeMap menerima permintaan area peta. Penerima dapat menyimpan atau meneruskannya. Saat tautan dibuka, layanan peta menerima informasi tujuan. Undangan keluarga terenkripsi berlaku tujuh hari. Daftar keluarga disimpan di perangkat ini dan perlu disetujui kembali di perangkat baru. Keanggotaan tidak memberikan akses otomatis ke lokasi. SOS hanya dikirim ke keluarga yang Anda pilih. Lokasi sekali kirim bersifat opsional dan disimpan seperti pesan pribadi.</p>
         <p><b>Akun dan percakapan.</b> Identitas akun, riwayat PIN, pesan, grup, lampiran dan data pemulihan mendukung akses serta sinkronisasi. Belum ada batas waktu penghapusan otomatis yang berlaku untuk semuanya. Keluar dari akun atau memilih Hapus untukku tidak menghapus data server.</p>
         <p><b>Transaksi dan penanganan laporan.</b> Pesanan, bukti pembayaran, laporan, peringatan dan keberatan dapat tetap tersimpan setelah perkara selesai untuk pemeriksaan atau penyelesaian sengketa. Belum ada jadwal penghapusan otomatis untuk kategori ini.</p>
@@ -988,18 +989,44 @@
 
   <!-- AI PINGME -->
   <dialog id="find-phone" aria-labelledby="find-title" style="margin:auto;width:min(92vw,410px);max-height:88dvh;overflow:auto;border:1px solid #334155;border-radius:22px;padding:20px;color:#f8fafc;background:#101b30">
-    <form method="dialog" class="space-y-4 text-sm leading-relaxed">
+    <div class="space-y-4 text-sm leading-relaxed">
       <div class="flex items-center justify-between gap-2">
         <h2 id="find-title" class="font-bold text-xl">Temukan HP Saya</h2>
-        <button autofocus class="p-2 text-emerald-200 font-bold">Tutup</button>
+        <button type="button" onclick="this.closest('dialog').close()" autofocus class="p-2 text-emerald-200 font-bold">Tutup</button>
       </div>
-      <p>Untuk Android milik Anda. Google memeriksa akun pemilik dan menampilkan perangkat yang tersedia. PingMe tidak meminta sandi Google, membaca posisi HP, atau mencari orang lewat PIN.</p>
+      <p>Untuk Android milik Anda. Google memeriksa akun pemilik dan menampilkan perangkat yang tersedia. PingMe tidak meminta sandi Google atau mencari orang lewat PIN.</p>
       <section class="space-y-3 rounded-xl bg-slate-800 p-4">
         <h3 class="text-emerald-300 font-bold">HP saya hilang</h3>
-        <p>Masuk di Google dengan akun yang ada di HP yang hilang. Pilih HP yang sesuai. Jika tersedia, lihat lokasi, putar suara atau tandai sebagai hilang.</p>
+        <p>Masuk ke Google dengan akun di HP yang hilang. Pilih perangkat yang benar, lalu pilih tindakan di Google.</p>
+        <details><summary class="cursor-pointer font-bold py-2">📍 Lokasi terakhir</summary><p>Periksa waktu di peta. Jika HP offline, Google mungkin menampilkan lokasi terakhir yang tersedia. Untuk membuka titik yang Anda simpan sendiri, pilih Buka berkas di bawah.</p></details>
+        <details><summary class="cursor-pointer font-bold py-2">🔔 Bunyikan HP</summary><p>Jika HP ada di sekitar Anda, pilih Putar suara di Hub Pencari. HP dapat berdering hingga lima menit meskipun dalam mode senyap.</p></details>
+        <details><summary class="cursor-pointer font-bold py-2">🔒 Mode kehilangan</summary>
+          <p>Pilih Tandai hilang di Google. Tambahkan kontak alternatif dan pesan untuk layar kunci, lalu konfirmasi di Google. Jangan sertakan sandi, PIN atau alamat rumah.</p>
+          <p class="mt-2 text-emerald-200" id="finder-text">HP ini hilang. Mohon hubungi kontak yang tertera di layar agar saya bisa mengambilnya. Terima kasih.</p>
+          <button type="button" class="underline py-2" onclick="copyText(byId('finder-text').textContent,'Pesan disalin. Tempelkan di Hub Pencari.')">Salin pesan untuk penemu</button>
+        </details>
         <p class="text-amber-200">Meminjam perangkat? Buka jendela samaran, kunjungi android.com/find lalu tutup jendela setelah selesai.</p>
         <a class="block rounded-xl p-3 bg-emerald-400 text-slate-950 text-center font-bold" href="https://www.android.com/find/" target="_blank" rel="noopener noreferrer" onclick="if(nativeEntry())this.target='_self'">Buka Hub Pencari Google ↗</a>
         <button type="button" class="w-full text-emerald-200 py-2" onclick="copyText('https://www.android.com/find/','Tautan Hub Pencari disalin.')">Salin tautan untuk perangkat lain</button>
+      </section>
+      <section class="space-y-3 rounded-xl border border-slate-600 p-3">
+        <h3 class="text-emerald-200 font-bold">Titik pribadi PingMe</h3>
+        <p>Simpan satu lokasi sebelum HP hilang. Titik ini tidak diperbarui otomatis. Tidak ada salinan di server PingMe.</p>
+        <div class="flex gap-2">
+          <button type="button" class="flex-1 py-3 rounded-xl bg-slate-800" onclick="pointMode('open')">Buka berkas</button>
+          <button type="button" id="point-create" class="flex-1 py-3 rounded-xl bg-emerald-900" onclick="pointMode('save')">Simpan titik</button>
+        </div>
+        <div hidden id="point-controls" class="space-y-3">
+          <p id="point-how"></p>
+          <input id="point-file" aria-label="Berkas lokasi PingMe" type="file" class="block w-full text-xs" onchange="clearPointResult()">
+          <input id="point-secret" type="password" autocomplete="new-password" maxlength="128" aria-label="Frasa rahasia berkas" placeholder="Frasa rahasia berkas" class="block w-full rounded-xl p-3 bg-slate-950" oninput="clearPointResult()">
+          <input id="point-repeat" type="password" autocomplete="new-password" maxlength="128" aria-label="Ulangi frasa" placeholder="Ulangi frasa" class="block w-full rounded-xl p-3 bg-slate-950" oninput="clearPointResult()">
+          <button type="button" id="point-go" onclick="runPoint()" class="w-full rounded-xl bg-emerald-400 text-slate-950 font-bold p-3"></button>
+          <p id="point-status" role="status" class="text-emerald-200 break-words"></p>
+          <a hidden id="point-link" class="block p-3 rounded-xl text-center underline bg-slate-800" rel="noopener noreferrer" onclick="if(!this.hasAttribute('download')&&nativeEntry())this.target='_self'"></a>
+          <button type="button" class="w-full py-2 text-slate-300" onclick="pointMode('')">Bersihkan tampilan</button>
+        </div>
+        <p class="text-xs text-slate-300">Berkas tetap ada sampai Anda menghapusnya dari penyimpanan dan cadangan. Tutup panel untuk membersihkan tampilan.</p>
       </section>
       <details class="rounded-xl border border-slate-600 p-3 space-y-3">
         <summary class="font-bold text-emerald-200 cursor-pointer">Siapkan HP sebelum hilang</summary>
@@ -1008,7 +1035,7 @@
         <p>3. Buka Hub Pencari dan pastikan HP Anda terdaftar. Hasil bergantung pada setelan, daya dan koneksi HP.</p>
         <a class="block underline text-emerald-300" href="https://support.google.com/android/answer/3265955?hl=id" target="_blank" rel="noopener noreferrer" onclick="if(nativeEntry())this.target='_self'">Panduan persiapan Google ↗</a>
       </details>
-    </form>
+    </div>
   </dialog>
   <div id="ai-modal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
     <div class="bg-slate-900 border border-indigo-500/40 rounded-3xl w-full max-w-sm p-5 space-y-3">
@@ -8197,8 +8224,95 @@
     function showFindPhone(){
       const panel=byId('find-phone');
       if(panel.open)return;
-      panel.querySelector('details').open=false;
+      for(const item of panel.querySelectorAll('details'))item.open=false;
+      byId('point-create').hidden=!account?.uid;
+      pointMode('');
+      panel.onclose=()=>pointMode('');
       panel.showModal();panel.scrollTop=0;
+    }
+    async function pointKey(secret,salt){
+      const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),'PBKDF2',false,['deriveKey']);
+      return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+    }
+    function pointValid(p){
+      return p&&Number.isFinite(p.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180&&
+        Number.isFinite(p.accuracy)&&p.accuracy>=0&&Number.isSafeInteger(p.at)&&p.at>0&&p.at<=Date.now()+60000;
+    }
+    async function packPoint(p,secret){
+      if(!pointValid(p)||Math.abs(Date.now()-p.at)>60000||secret.trim().length<12)throw Error();
+      const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+      const key=await pointKey(secret,salt);
+      const bytes=new TextEncoder().encode(JSON.stringify([p.lat,p.lon,p.accuracy,p.at]));
+      const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes);
+      return new Blob(['PMJ1',salt,iv,cipher],{type:'application/octet-stream'});
+    }
+    async function unpackPoint(file,secret){
+      if(!file||file.size<49||file.size>1024||secret.trim().length<12)throw Error();
+      const b=new Uint8Array(await file.arrayBuffer());
+      if(new TextDecoder().decode(b.slice(0,4))!=='PMJ1')throw Error();
+      const key=await pointKey(secret,b.slice(4,20));
+      const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(20,32)},key,b.slice(32));
+      const [lat,lon,accuracy,at]=JSON.parse(new TextDecoder().decode(raw));
+      const p={lat,lon,accuracy,at};
+      if(!pointValid(p))throw Error();
+      return p;
+    }
+    function clearPointResult(){
+      const panel=byId('find-phone'),a=byId('point-link');
+      panel.pointJob=null;
+      clearTimeout(panel.pointTimer);
+      if(panel.pointUrl)URL.revokeObjectURL(panel.pointUrl);
+      panel.pointUrl=null;a.hidden=true;a.textContent='';
+      for(const k of ['href','target','download'])a.removeAttribute(k);
+      byId('point-go').disabled=false;byId('point-status').textContent='';
+    }
+    function pointMode(mode){
+      clearPointResult();
+      const saving=mode==='save',panel=byId('find-phone');
+      if(saving&&!account)mode='';
+      panel.pointMode=mode;
+      for(const id of ['point-file','point-secret','point-repeat'])byId(id).value='';
+      byId('point-controls').hidden=!mode;
+      byId('point-file').hidden=saving;byId('point-repeat').hidden=!saving;
+      byId('point-how').textContent=saving?'Buat frasa khusus minimal 12 karakter. Jangan gunakan sandi akun. Frasa tidak dapat dipulihkan. Tombol di bawah meminta posisi HP satu kali.':'Pilih berkas .pmj yang pernah disimpan dan masukkan frasa berkas. Tidak perlu login atau izin GPS.';
+      byId('point-go').textContent=saving?'Ambil lokasi dan enkripsi':'Buka titik tersimpan';
+    }
+    async function runPoint(){
+      const panel=byId('find-phone'),saving=panel.pointMode==='save',owner=account?.uid;
+      if(!panel.open||!panel.pointMode||panel.pointJob||saving&&!owner)return;
+      clearPointResult();
+      const status=byId('point-status'),a=byId('point-link'),secret=byId('point-secret').value,file=byId('point-file').files[0];
+      if(!saving&&!file){status.textContent='Pilih berkas lokasi dahulu.';return;}
+      if(secret.trim().length<12||saving&&secret!==byId('point-repeat').value){status.textContent='Gunakan minimal 12 karakter dan pastikan frasa cocok.';return;}
+      const job=panel.pointJob={};
+      const valid=()=>panel.open&&panel.pointJob===job&&account?.uid===owner;
+      byId('point-go').disabled=true;
+      byId('point-secret').value='';byId('point-repeat').value='';
+      status.textContent=saving?'Mencari posisi HP…':'Membuka berkas…';
+      try{
+        let p;
+        if(saving){
+          const pos=await new Promise((yes,no)=>navigator.geolocation.getCurrentPosition(yes,no,{maximumAge:0,timeout:20000,enableHighAccuracy:true}));
+          if(!valid())return;
+          p={lat:pos.coords.latitude,lon:pos.coords.longitude,accuracy:pos.coords.accuracy,at:Math.trunc(pos.timestamp)};
+          const blob=await packPoint(p,secret);
+          if(!valid())return;
+          a.download='PingMe-titik-'+p.at+'.pmj';a.href=panel.pointUrl=URL.createObjectURL(blob);
+          a.textContent='Unduh berkas terenkripsi';
+        }else{
+          p=await unpackPoint(file,secret);
+          if(!valid())return;
+          a.href='https://www.google.com/maps?q='+p.lat.toFixed(5)+','+p.lon.toFixed(5);
+          a.target='_blank';a.textContent='Bagikan titik ke Google Maps dan buka ↗';
+        }
+        status.textContent='Titik pada '+new Date(p.at).toLocaleString('id-ID')+' · ±'+Math.ceil(p.accuracy)+' m. '+(saving?'Unduh lalu simpan di tempat pribadi yang bisa diakses dari perangkat lain. Simpan frasa terpisah.':'Ini titik lama, bukan posisi terkini. Tampilan dibersihkan dalam 2 menit.');
+        a.hidden=false;
+        if(!saving)panel.pointTimer=setTimeout(()=>pointMode(''),120000);
+      }catch{
+        if(valid())status.textContent=saving?'Belum tersimpan. Periksa izin lokasi dan coba lagi.':'Tidak dapat dibuka. Periksa berkas dan frasa rahasia.';
+      }finally{
+        if(panel.pointJob===job){panel.pointJob=null;byId('point-go').disabled=false;}
+      }
     }
     function initGuide(){
       if(byId('help-picks').childElementCount)return;
@@ -8235,14 +8349,14 @@
       if(/speaker|spiker|speker|pengeras suara|telinga|earpiece|headset/.test(q))return result('Saat telepon suara, APK Android 23.0.18 memilih speaker telinga jika tersedia dan tidak ada headset aktif. Ketuk pilihan keluaran suara untuk beralih antara Telinga, Speaker dan Otomatis. Panggilan video memakai pengeras suara jika tidak ada headset. Jika menu belum muncul, buka Privasi → Tentang PingMe dan periksa pembaruan komponen Android. Di web, keluaran mengikuti perangkat.');
       if(/\bsos\b|darurat|minta tolong|minta bantuan keluarga/.test(q))return result('Buka Obrolan → SOS. Pilih keluarga yang sudah menerima undangan. Lokasi sekali kirim bersifat opsional. Tahan tombol 3 detik. Lepaskan lebih awal untuk batal. Periksa hasil tiap penerima. Diterima server belum berarti dibaca. SOS ini hanya menghubungi keluarga dan memerlukan internet.','sos');
       if(/tanpa izin|lacak.*(pakai|lewat|dengan) pin/.test(q))return result('PingMe tidak mencari HP lewat PIN. Untuk berbagi lokasi keluarga, minta persetujuan di Keluarga Terpercaya.');
-      if(/temukan (hp|ponsel|perangkat)|hub pencari|find (my|hub)|(?:hp|ponsel|handphone|perangkat)(?: saya| yang|ku)? (hilang|dicuri|ketinggalan)|kehilangan (hp|ponsel)|lacak hp saya|bunyikan hp/.test(q))return result('Pilih Temukan HP Saya dari halaman awal atau Privasi. Buka Hub Pencari Google dengan akun yang digunakan di HP Android Anda. PingMe tidak meminta sandi Google atau melacak lewat PIN.','find');
+      if(/lokasi terakhir|titik pribadi|berkas lokasi|mode kehilangan|tandai hilang|putar suara|temukan (hp|ponsel|perangkat)|hub pencari|find (my|hub)|(?:hp|ponsel|handphone|perangkat)(?: saya| yang|ku)? (hilang|dicuri|ketinggalan)|kehilangan (hp|ponsel)|lacak hp saya|bunyikan hp/.test(q))return result('Pilih Temukan HP Saya dari halaman awal atau Privasi. Buka Hub Pencari Google dengan akun yang digunakan di HP Android Anda. Untuk titik pribadi yang sudah disimpan, pilih Buka berkas dan gunakan frasa khusus berkas. Bunyikan HP dan Tandai hilang dilakukan di Google.','find');
       if(sleep&&(place||/^(keluarga|lokasi)$/.test(context)&&!/telepon|panggilan|dering/.test(q)))return result(guideSleep,'lokasi');
       if(/keluarga|undang.*terpercaya/.test(q)&&!/lihat lokasi|peta/.test(q))return result(guideFamily,'keluarga');
       if(/peta|lihat lokasi|melihat posisi/.test(q))return result('Pada pesan lokasi, ketuk tautan titik. Untuk sesi aktif, ketuk Lihat lokasi langsung → Peta layar penuh. Cubit peta atau gunakan + dan −. Jika titik hilang, periksa waktu pembaruan dan minta pengirim memastikan sesi masih aktif.','lokasi');
       if(place||context==='keluarga'&&/cara(nya)?|minta|bagikan|izin/.test(q))return result(guideLive,'lokasi');
       if(/versi|pembaruan|perbarui|update|upgrade|terbaru/.test(q)&&!/status|produk|profil/.test(q)){
         const features=/fitur|apa saja|apa yang baru|perubahan/.test(q);
-        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?window.pmGuideNotes?window.pmGuideNotes+' ':'Temukan HP Saya membuka Hub Pencari Google dari halaman awal dan Privasi. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
+        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?window.pmGuideNotes?window.pmGuideNotes+' ':'Temukan HP Saya menyediakan berkas titik pribadi terenkripsi dan panduan mode kehilangan. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
       }
       if(creator&&!/grup|kanal|iklan|status/.test(q))return result((/apa itu pingme|apa fungsi pingme/.test(q)?guideAbout+'\n\n':'')+byId('about-creator').textContent,'about',link);
       if(register&&!/ulang konfirmasi|lupa|gagal|tidak masuk/.test(q))return result(guideRegister,'register',true);
