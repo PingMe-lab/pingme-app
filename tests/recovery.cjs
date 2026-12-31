@@ -54,7 +54,7 @@ test('accepted post remains successful if sync fails, server rejection propagate
 })
 test('push wakeups during polling coalesce into a follow-up fetch',async()=>{
  let jobs=[],polls=0
- const ctx=setup(extract('let pollPending=','} finally {\n        polling=false;')+extract('} finally {\n        polling=false;','\n    }\n')+'\n}',{polling:false,inboxRows:async()=>{polls++;return []},setTimeout:fn=>jobs.push(fn)})
+ const ctx=setup(extract('function dmKey(','} finally {\n        polling=false;')+extract('} finally {\n        polling=false;','\n    }\n')+'\n}',{polling:false,inboxRows:async()=>{polls++;return []},setTimeout:fn=>jobs.push(fn)})
  await Promise.all([ctx.pollCloudIncoming(),ctx.pollCloudIncoming(true),ctx.pollCloudIncoming(true)])
  assert.equal(jobs.length,1);jobs[0]();assert.equal(polls,2)
  ctx.account=null;await ctx.pollCloudIncoming();assert.equal(polls,2)
@@ -327,7 +327,7 @@ function jagaFixture(){
  const elements={},sent=[],callbacks=[],item={pin:'peer',contactPin:'123456',name:'Teman',messages:[]}
  const byId=id=>elements[id]??={removeAttribute(k){delete this[k]},style:{},classList:{add:noop},showModal(){this.open=true},close(){this.open=false},value:''}
  const ctx=setup(extract('let jagaDraft=', 'function toggleAttachDrawer(')+extract('function destination(', 'function recipientLabel(')+extract('async function dmWire(', 'async function dmSend('),{
-   byId,blockOp:async()=>false,nativeEntry:()=>false,roomVersion:1,mayPost:()=>true,currentChat:()=>item,
+   window:{addEventListener:noop},familyGet:()=>null,byId,blockOp:async()=>false,nativeEntry:()=>false,roomVersion:1,mayPost:()=>true,currentChat:()=>item,
    navigator:{geolocation:{getCurrentPosition:(ok,fail,options)=>callbacks.push({ok,fail,options})}},
    resolveContact:async()=>({pin:item.pin,contact_pin:item.contactPin}),showToast:noop,
    setupJob:null,setupFailures:0,P22:{seal:async(i,p,required)=>required?'P22.test':null},
@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.44',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.45',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -723,4 +723,87 @@ test('family request needs matching active membership, fresh timestamp and priva
  assert.ok(valid({}))
  for(const patch of [{mine:true},{encrypted:false},{familyToken:cid},{sentAt:Date.now()-86400001},{sentAt:Date.now()+90000}])assert.ok(!valid(patch))
  a.ctx.state.activeIsGroup=true;assert.ok(!valid({}))
+})
+
+const dmSource=extract('function dmKey(', 'function updateAppBadgeCount(')+extract('function messageStatus(', 'function renderMessages(')
+test('private delivery waits for recipient storage, matches only its peer and key, never downgrades R',async()=>{
+ const keys=[crypto.randomUUID(),crypto.randomUUID()]
+ const a={pin:'A',messages:[]},b={pin:'B',messages:keys.map(clientKey=>({mine:true,clientKey,status:'[X]'}))}
+ const mailbox=[],sent=[]
+ function device(peer){
+  const ctx=setup(dmSource,{polling:false,processSignals:noop,seenIds:new Set(),earlySignals:new Set(),storedMetadata:noop,
+   boundedSend:f=>f(),saveState:()=>true,notifyMessage:noop,showToast:assert.fail,
+   inboxRows:async()=>mailbox.splice(0),cloudSendRow:async(...args)=>{sent.push(args);return true}})
+  ctx.state.myPin='SELF';ctx.state.contacts=[peer]
+  return ctx
+ }
+ const sender=device(b),receiver=device(a),status=()=>b.messages.map(sender.messageStatus)
+ assert.deepEqual(status(),['[X]','[X]'])
+ assert.equal(sender.messageStatus({status:'[D]'}),'[X]')
+ mailbox.push({id:1,sender_pin:'A',text:'test',client_key:keys[0],created_at:new Date().toISOString()})
+ receiver.saveState=()=>false
+ await receiver.pollCloudIncoming();await settle()
+ assert.equal(sent.length,0)
+ receiver.saveState=()=>true
+ await receiver.flushDmAcks()
+ assert.equal(sent.length,1)
+ assert.equal(sent[0][0],'A')
+ assert.equal(sent[0][1],'__CHANGE__')
+ const ack=JSON.parse(sent[0][3])
+ assert.deepEqual(ack,{op:'dm_ack',level:'D',keys:[keys[0]]})
+ const deliver=async(id,pin,evt,text='__CHANGE__')=>{
+  mailbox.push({sender_pin:pin,id,text,created_at:new Date().toISOString(),extra_html:JSON.stringify(evt)})
+  await sender.pollCloudIncoming()
+ }
+ await deliver(1,'C',ack)
+ assert.deepEqual(status(),['[X]','[X]'])
+ await deliver(2,'B',ack)
+ assert.deepEqual(status(),['[D]','[X]'])
+ await deliver(3,'B',null,'__RECEIPT_READ__')
+ assert.deepEqual(status(),['[D]','[X]'])
+ await deliver(4,'B',{...ack,level:'R'})
+ await deliver(5,'B',ack)
+ assert.deepEqual(status(),['[R]','[X]'])
+ assert.equal(sent.length,1)
+})
+test('private read requires visible readable matching bubble, failed acknowledgments retry',async()=>{
+ const c={pin:'B',messages:[1,2,3].map(cloudId=>({cloudId,clientKey:crypto.randomUUID(),awaitView:true}))}
+ c.messages[2].unreadable=true
+ const els=c.messages.map((m,i)=>({dataset:{readIndex:i,cloud:String(m.cloudId)}}))
+ let online=false
+ const sent=[]
+ const ctx=setup(dmSource+extract('async function recordViews()', 'let viewTimer'),{
+  currentChat:()=>c,checkingViews:false,navigator:{onLine:true},onScreen:el=>el!==els[1],saveState:()=>true,
+  byId:id=>({classList:{contains:()=>id==='status-viewer-modal'},querySelectorAll:()=>els}),
+  boundedSend:f=>f(),cloudSendRow:async(...args)=>{sent.push(JSON.parse(args[3]));return online}
+ })
+ ctx.state.contacts=[c];ctx.document.hidden=true
+ await ctx.recordViews();assert.equal(sent.length,0)
+ ctx.document.hidden=false;await ctx.recordViews();await settle()
+ assert.equal(c.messages[0].pendingAck,'R')
+ online=true;await ctx.flushDmAcks()
+ assert.equal(sent.length,2)
+ assert.deepEqual(sent[1],{op:'dm_ack',level:'R',keys:[c.messages[0].clientKey]})
+ assert.equal(c.messages[0].pendingAck,undefined)
+})
+test('cross-tab family removal stops live GPS before a late fix, even before storage event dispatch',async()=>{
+ for(const dispatch of [true,false]){
+  const a=familyFixture(),b=sessionFixture()
+  await a.send('invite');a.receive('accept',a.get().token)
+  Object.assign(b.ctx,{familyGet:a.ctx.familyGet,familyKey:a.ctx.familyKey})
+  b.ctx.openJaga();b.callbacks.at(-1).ok({...fix,timestamp:Date.now()})
+  b.byId('jaga-duration').value='15'
+  await b.ctx.sendJaga();b.channel.ready('SUBSCRIBED');await settle()
+  assert.equal(b.events.length,1)
+  vm.runInNewContext('liveJaga.next=0',b.ctx)
+  b.timers[0]()
+  const late=b.callbacks.at(-1)
+  await a.send('remove')
+  assert.equal(a.get(),null)
+  if(dispatch)b.ctx.familyStorageChanged({key:a.ctx.familyKey('peer'),newValue:null})
+  late.ok({...fix,timestamp:Date.now()});await settle()
+  b.timers[0]();await settle()
+  assert.equal(b.events.length,1)
+  assert.equal(vm.runInNewContext('liveJaga',b.ctx),null)
+ }
 })
