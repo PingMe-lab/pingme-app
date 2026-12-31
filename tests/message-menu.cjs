@@ -60,6 +60,7 @@ async function run(){
     assert.equal(actions.filter(x=>x==='Tindakan pesan').length,1)
     assert.equal(actions.includes('Dibaca oleh'),group&&i===0)
     assert.equal(actions.includes('Laporkan pesan'),i===1)
+    assert.equal(actions.includes('Balas dengan stiker'),i===1)
     await arrow.press('Enter')
     assert.deepEqual(await take(),actions)
    }
@@ -210,6 +211,57 @@ async function run(){
   assert.equal(await policy.locator('#amanah li').count(),10)
   assert.equal(await policy.locator('#retensi').count(),0)
   assert.ok(await policy.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  const st=await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:320,height:650}})
+  st.setDefaultTimeout(5000)
+  st.on('pageerror',e=>errors.push(e.message))
+  await st.route('https://sticker.test/**',r=>r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width, initial-scale=1"><style>*{box-sizing:border-box}'+extract('#sticker-drawer{','#app-shell:has(')+'</style><div id="attach-drawer"></div><input id="chat-input" value="Draf">'+extract('<dialog id="sticker-drawer"','<div hidden id="record-panel">')}))
+  await st.goto('https://sticker.test/')
+  await st.addScriptTag({content:[
+    'const byId=id=>document.getElementById(id),state={myPin:"me",activeChatId:"peer"},account={uid:"user"},item={name:"Teman",pin:"peer",messages:[{text:"Halo!",author:"peer"}]},roomVersion=0,currentChat=()=>item,mayPost=()=>true,showToast=()=>{},nameOf=()=>"Teman",sent=[];',
+    'const sendAttachment=async(file,kind,title,draft,route)=>{sent.push({name:file.name,size:file.size,quote:route.stickerQuote,kind,title});return true};',
+    extract('var historyHandle,','function storageNote('),
+    extract('function destination(', 'async function verifiedDestination('),
+    extract('async function readPhoto(file)', 'async function productDetail('),
+    extract('const stickerPacks=', 'let viewerTimer;')
+  ].join('\n')})
+  await st.evaluate(()=>toggleStickerDrawer(item.messages[0]))
+  for(const label of ['Salam','Jawaban','Ekspresi','Dukungan']){
+    await st.getByRole('button',{name:label,exact:true}).tap()
+    assert.equal(await st.locator('#st-grid canvas').count(),16)
+  }
+  await st.locator('#st-grid button').first().tap()
+  await st.tap('#st-send')
+  await st.waitForFunction(()=>sent.length===1)
+  assert.equal(await st.evaluate(()=>sent[0].quote),'Halo!')
+  assert.equal(await st.inputValue('#chat-input'),'Draf')
+  const data=await st.evaluate(()=>{
+    item.id='room';item.shared=true;state.activeChatId='room'
+    toggleStickerDrawer(item.messages[0])
+    const c=document.createElement('canvas');c.width=640;c.height=320
+    const g=c.getContext('2d');g.fillStyle='orange';g.fillRect(0,0,640,320)
+    return c.toDataURL().split(',')[1]
+  })
+  await st.setInputFiles('#st-file',{name:'sample.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')})
+  await st.fill('#st-label','Mantap!')
+  await st.selectOption('#st-shape','box')
+  assert.ok(await st.evaluate(()=>{
+    const c=stickerPad.getContext('2d')
+    return c.getImageData(0,0,1,1).data[3]===0&&c.getImageData(192,160,1,1).data[3]===255&&byId('sticker-drawer').scrollWidth<=byId('sticker-drawer').clientWidth
+  }))
+  await st.tap('#st-save')
+  await st.waitForFunction(()=>byId('st-save').hidden)
+  await st.tap('#st-send')
+  await st.waitForFunction(()=>sent.length===2)
+  assert.ok(await st.evaluate(()=>sent[1].quote==='Teman · Halo!'&&sent[1].size>200&&sent[1].kind==='image'))
+  await st.evaluate(()=>toggleStickerDrawer(item.messages[0]))
+  await st.getByText('Milik saya',{exact:true}).tap()
+  await st.waitForFunction(()=>byId('st-grid').querySelector('img')?.naturalWidth===384)
+  await st.tap('#st-grid button')
+  await st.evaluate(()=>{item.messages[0].text='[Pesan dihapus]';return sendSticker()})
+  assert.equal(await st.evaluate(()=>sent.length),2)
+  await st.evaluate(()=>{closeStickers();account.uid='other';toggleStickerDrawer();return stickerTab(4)})
+  assert.equal(await st.locator('#st-grid img').count(),0)
+  await st.close()
   assert.deepEqual(errors,[])
   console.log('Direct and group menu checks passed')
  }finally{await browser.close()}
