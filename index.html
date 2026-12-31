@@ -261,7 +261,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.51</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.52</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -2935,7 +2935,7 @@
         }
         if(state.needsBackup||state.restoreNeeded)completeSetup();
         if(!item){
-          const box=guidePage('HP ini sudah siap','Pesan pribadi baru otomatis terenkripsi jika kedua akun sudah siap. Cari tanda 🔒. Untuk grup, admin mengaktifkannya lewat Lindungi obrolan.','✓ PIN '+myNumber());
+          const box=guidePage('HP ini sudah siap','Pesan pribadi baru otomatis terenkripsi jika kedua akun sudah siap. Cari tanda 🔒. Grup otomatis dilindungi saat kunci semua anggota siap. Tidak perlu saling menyimpan kontak.','✓ PIN '+myNumber());
           void offerRenewal(box);
           primary(box,'Buka daftar obrolan',()=>{finishGuide();switchTab('chats')});
           if(typeof device.backup==='string'&&device.backup.length>0&&device.backup.length<6000){
@@ -2970,21 +2970,20 @@
           }
         }
         if(!relevant())return;
-        const canLock=!item.shared||isAdmin(item);
-        if(r.locked){
+        if(r.locked&&!pending.length){
           const box=guidePage('Enkripsi sudah aktif','Pesan baru bertanda 🔒 dilindungi. Pesan lama tetap seperti semula. Bot tidak membalas pesan terenkripsi.',item.name);
           primary(box,'Kembali ke obrolan',finishGuide);qrOptions(box,unverified);void securityBar(item);return;
         }
-        if(pending.length||!canLock){
-          const box=guidePage(pending.length?'HP ini sudah siap':'Menunggu admin grup',pending.length?'Sekarang buka obrolan ini di HP '+pending.join(', ')+'. Ketuk “Lindungi obrolan” lalu ikuti panduan di sana.':'Minta admin grup mengetuk “Lindungi obrolan” lalu mengaktifkan enkripsi.',item.name);
-          shopText(box,'Halaman ini akan diperbarui otomatis. Obrolan belum terenkripsi.');
+        if(pending.length){
+          const box=guidePage('Menunggu kunci obrolan','Minta '+pending.join(', ')+' membuka PingMe dengan internet aktif. Jika masih tertunda, periksa Privasi → Keamanan obrolan di HP tersebut.',item.name);
+          shopText(box,item.shared?'Tidak perlu saling menyimpan kontak. Pengiriman grup ditunda hingga semua kunci siap. Setelah itu, kirim ulang pesan Anda.':'Halaman ini akan diperbarui otomatis. Obrolan belum terenkripsi.');
           primary(box,'Periksa lagi',()=>threadSettings(item));
           const watch=async()=>{
             if(!relevant())return;
             try{
               const next=await P22.status(item);
               if(!relevant())return;
-              if(next.locked||next.members.filter(pin=>!next.keys[pin]).length!==pending.length)return threadSettings(item);
+              if(next.members.filter(pin=>!next.keys[pin]).length!==pending.length)return threadSettings(item);
             }catch(_){}
             if(relevant())guideTimer=setTimeout(watch,5000);
           };
@@ -3024,6 +3023,10 @@
       try{
         const r=await P22.status(item);
         if(currentChat()!==item)return;
+        if(item.shared&&r.pending.length){
+          btn.textContent='Menunggu kunci · '+r.pending.length+' anggota · Lihat';
+          return;
+        }
         btn.textContent=r.locked?'🔒 Pesan baru terenkripsi':!item.shared&&r.keys[state.myPin]?'Belum terenkripsi · Menunggu teman':'Lindungi obrolan';
         if(r.locked)await P22.load();
       }catch(_){if(currentChat()===item)btn.textContent='Ketuk untuk memeriksa keamanan';}
@@ -4359,7 +4362,8 @@
         try{await changeGroup(item,'post',{text,quote});}catch(error){
           if(!input.value&&!forwarded&&currentChat()===item)input.value=text;
           if(error.code==='KEY_CHANGED'&&currentChat()===item)return threadSettings(item);
-          showToast('Pesan grup gagal. Periksa izin dan koneksi.');
+          if(error.code==='GROUP_PENDING'&&currentChat()===item)return threadSettings(item);
+          showToast('Pesan grup gagal. Periksa keamanan obrolan, izin dan koneksi.');
         }
         return;
       }
@@ -4794,6 +4798,7 @@
           if(setupJob)await setupJob.promise;
           if(!group&&(setupFailures||state.restoreNeeded))throw Error('Periksa kunci obrolan');
           const thread=await P22.status(item);
+          if(item.shared&&(!thread.locked||thread.pending?.length))throw Object.assign(Error('Menunggu kunci anggota. Ketuk keamanan grup untuk melihat rinciannya.'),{code:'GROUP_PENDING'});
           let uploadFile=file;
           if(thread.locked){
             await P22.load();
@@ -4831,7 +4836,9 @@
           item.messages=item.messages.filter(m=>m!==msg);
           draft.error=msg.securityError?'Keamanan obrolan belum siap. Periksa kunci di Privasi.':err.message==='upload'?'Unggah foto gagal. Periksa jaringan, lalu coba lagi.':'Pengiriman belum dikonfirmasi. Periksa jaringan, lalu coba lagi.';
         }
-        fileNote(draft?.error||(err.message==='upload'?'Unggah gagal. ':'Pengiriman gagal. ')+'Periksa koneksi lalu pilih berkas kembali.');
+        if(err.code==='GROUP_PENDING'&&draft)draft.error=err.message;
+        if(err.code==='GROUP_PENDING')fileNote(err.message);
+        else fileNote(draft?.error||(err.message==='upload'?'Unggah gagal. ':'Pengiriman gagal. ')+'Periksa koneksi lalu pilih berkas kembali.');
       }
       saveState();
       if (id===state.activeChatId) renderMessages();
@@ -8119,8 +8126,10 @@
     }
     async function changeGroup(g,op,values={},route){
       if(op==='post'||op==='edit'){
+        if(typeof setupJob!=='undefined'&&setupJob)await setupJob.promise;
         const old=op==='edit'?g.messages.find(m=>m.postId===values.id):null;
-        const wire=await P22.seal(g,{id:crypto.randomUUID(),text:values.text,quote:values.quote||old?.replyText||'',edit:values.id,file:values.attachment},!!old?.encrypted||!!values.attachment?.info);
+        const wire=await P22.seal(g,{id:crypto.randomUUID(),text:values.text,quote:values.quote||old?.replyText||'',edit:values.id,file:values.attachment},true);
+        if(!wire)throw Error('Enkripsi grup wajib.');
         if(wire&&values.attachment&&!values.attachment.info)throw Error('Kirim ulang');
         if(wire)values={text:wire,id:values.id};
       }
@@ -8179,7 +8188,7 @@
     async function addMemberToActiveGroup(){
       const g=currentRoom(),input=byId('add-member-pin-input');
       try{const {pin}=await resolveContact(input.value.trim());await changeGroup(g,'add',{peer:pin});input.value='';}
-      catch(e){showToast(e.message==='Member needs key'?'Calon anggota harus mendaftarkan kunci di Privasi.':'PIN tidak ditemukan atau Anda bukan admin.');}
+      catch(e){showToast(e.message==='Member needs key'?'Minta calon anggota membuka PingMe agar kunci disiapkan otomatis, lalu tambahkan lagi. Tidak perlu berteman.':'PIN tidak ditemukan atau Anda bukan admin.');}
     }
     async function updateGroupLogo(e){
       const g=currentRoom(),file=e.target.files?.[0];e.target.value='';
@@ -9257,7 +9266,7 @@
         [/konfirmasi|verifikasi email|email.*tidak|email.*belum/i,'Periksa Kotak Masuk dan Spam untuk email terbaru. Jika belum ada, gunakan Kirim ulang konfirmasi setelah jeda. Jika masih gagal pilih Hubungi Admin PingMe dari bantuan di halaman masuk.'],
         [/kanal/i,'Kanal → + Kanal untuk pengumuman publik. Buka kanal sendiri, tulis pesan atau pilih foto lalu Terbitkan siaran. Gunakan Ikuti dan Salin tautan untuk kanal lain. Identitas pengikut disembunyikan.'],
         [/kembali|keluar.*(room|chat|obrolan)/i,'Gunakan tombol atau gestur Kembali HP. Di laptop tekan Esc. Anda juga dapat memilih Daftar obrolan melalui menu ⋮.'],
-        [/enkripsi|e2ee|kunci pemulihan/i,'Setelah kedua akun menyimpan cadangan kunci, pesan pribadi baru otomatis terenkripsi. Untuk grup, admin memilih Lindungi obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
+        [/enkripsi|e2ee|kunci pemulihan/i,'Pesan pribadi otomatis terenkripsi saat kedua kunci siap. Grup memakai E2EE otomatis meski anggota belum berteman. Jika kunci belum siap, buka PingMe di HP anggota yang ditunjuk dan periksa Privasi → Keamanan obrolan. Hanya pesan baru bertanda 🔒 yang terenkripsi. Bot tidak membalas pesan terenkripsi.'],
         [/pin cantik/i,'Buka Etalase → PIN cantik. Pilih 6 angka dan cek email. Selama kuota tersedia, 100 akun pertama dapat satu PIN gratis. Setelah habis, bayar Rp10.000 dan unggah struk.'],
         [/admin.*(iklan|etalase|rekening)|rekening.*admin/i,'Akun admin iklan yang ditunjuk masuk seperti biasa, lalu buka Privasi → Pusat Admin. Cocokkan referensi dengan mutasi bank sebelum menyetujui pesanan.'],
         [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk dan harga. Tambahkan hingga 5 foto, satu per satu atau sekaligus jika tersedia. Foto pertama menjadi sampul. Ketuk Tayangkan. Untuk menambah foto pada iklan lama, pilih Edit iklan lalu Simpan perubahan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
@@ -9668,7 +9677,7 @@
           }
           void pollCloudIncoming(true);void flushQueue(true);if(currentChat())void securityBar(currentChat());
         };
-        setInterval(()=>{const item=currentChat();if(!document.hidden&&item&&!item.id&&!item.secured)void securityBar(item);},20000);
+        setInterval(()=>{const item=currentChat();if(!document.hidden&&item&&(!item.id&&!item.secured||item.shared&&byId('secure-thread').textContent.startsWith('Menunggu kunci')))void securityBar(item);},20000);
         for(const ev of ['online','pageshow','focus'])window.addEventListener(ev,wake);
         document.addEventListener('visibilitychange',wake);
         void flushQueue(true);setInterval(()=>flushQueue(),4000);

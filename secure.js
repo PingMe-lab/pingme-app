@@ -157,7 +157,13 @@ async function verify(raw){
 async function status(item,op='status'){
   let r=await api(op,item.shared?{room:item.id}:{peer:item.pin})
   validate(r?.target===target(item.pin,item.shared?item.id:null)&&Array.isArray(r.members))
-  // Apply automatic protection to direct messages only. Group consent stays with admins.
+  if(item.shared){
+    const members=[...r.members].sort()
+    validate(members.includes(state.myPin)&&new Set(members).size===members.length&&
+      JSON.stringify(members)===JSON.stringify([...item.members].sort()),'Anggota berubah. Sinkronkan grup dahulu.')
+    r.pending=members.filter(pin=>!r.keys?.[pin]?.ex||!r.keys[pin].sig)
+    validate(r.locked,'Perlindungan grup belum terkonfirmasi.')
+  }
   if(!item.shared&&!r.locked&&r.keys?.[state.myPin]&&r.keys?.[item.pin]){
     const device=await load()
     validate(await fp(device.bundle)===await fp(r.keys[state.myPin]))
@@ -171,7 +177,8 @@ async function status(item,op='status'){
 }
 async function seal(item,payload,required=false){
   const r=await status(item)
-  if(!r.locked){validate(!required);return null}
+  if(item.shared&&r.pending?.length)throw Object.assign(Error('Menunggu kunci anggota grup.'),{code:'GROUP_PENDING'})
+  if(!r.locked){validate(!item.shared&&!required);return null}
   const device=await load()
   const members=[...r.members].sort()
   validate(members.includes(state.myPin)&&new Set(members).size===members.length)
