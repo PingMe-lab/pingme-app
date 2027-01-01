@@ -7,12 +7,13 @@ const html = fs.readFileSync('index.html','utf8')
 const bundle22=require('../build.cjs')()
 const messages = [], errors = []
 const alice = 'PM-111111111111', bob = 'PM-222222222222'
-async function device(browser,pin) {
+async function device(browser,pin,css) {
   const ctx = await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}})
   await ctx.route('**/*', route => {
     const req = route.request()
     const u = new URL(req.url())
     if (u.href === 'https://pingme.test/') return route.fulfill({contentType:'text/html',body:html})
+    if(css&&u.pathname==='/app.css')return route.fulfill({contentType:'text/css',body:css})
     if(u.pathname==='/pingme.mp3')return route.fulfill({contentType:'audio/mpeg',body:fs.readFileSync('android/res/raw/pingme.mp3')})
     if(u.pathname==='/secure.js')return route.fulfill({contentType:'text/javascript',body:bundle22})
     if(u.pathname.endsWith('/jsQR.js')) return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('node_modules/jsqr/dist/jsQR.js')})
@@ -78,6 +79,56 @@ async function media(page,mode){
     return inbound.some(s=>s.kind==='audio'&&s.packetsReceived>3) &&
       (mode==='voice'||inbound.some(s=>s.kind==='video'&&s.framesDecoded>1))
   },mode,{timeout:30000})
+}
+async function groupCalls(browser,A,B){
+    const charlie='PM-333333333333',C=await device(browser,charlie)
+    const group={id:'ff226017-9c53-493a-b9e5-aac168ad5cdd',name:'Tiga anggota',members:[alice,bob,charlie],admins:[alice],shared:true,messages:[],rev:1,unread:0}
+    const all=[A,B,C]
+    for(const p of all)await p.evaluate(g=>{
+      if(state.activeChatId)closeChatRoom()
+      state.groups=[g];openChatRoom(g.id,true)
+    },group)
+    assert.equal(await C.evaluate(g=>groupValid(g,g.members[0],[...g.members,'PM-999999999999']),group),false)
+    for(const mode of ['voice','video']){
+      await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
+      await A.locator('#start-group-call').click()
+      await Promise.all([B,C].map(async p=>{
+        await p.locator('#incoming-call-banner button').first().click()
+      }))
+      await Promise.all(all.map(p=>verifyMedia(p,async mode=>{
+        if(!call?.links||call.links.size!==2)return false
+        for(const l of call.links.values()){
+          if(l.pc.connectionState!=='connected')return false
+          const rows=[...(await l.pc.getStats()).values()].filter(s=>s.type==='inbound-rtp')
+          if(!rows.some(s=>s.kind==='audio'&&s.packetsReceived>3))return false
+          if(mode==='video'&&!rows.some(s=>s.kind==='video'&&s.framesDecoded>1))return false
+        }
+        return true
+      },mode,{timeout:40000})))
+      for(const p of all){
+        const status=await p.evaluate(()=>[call.links.size,!!call.connectedAt,state.callRecords?.find(r=>r.id===call.id)?.result])
+        console.log('group progress',mode,all.indexOf(p),status)
+        assert.deepEqual(status,[2,true,'Terhubung'])
+      }
+      await B.locator('#conference-mic').click()
+      assert.equal(await B.evaluate(()=>call.stream.getAudioTracks()[0].enabled),false)
+      if(mode==='video'){
+        await C.locator('#conference-camera').click()
+        assert.equal(await C.evaluate(()=>call.stream.getVideoTracks()[0].enabled),false)
+      }
+      await C.locator('#conference-leave').click()
+      await B.waitForFunction(()=>call?.links.size===1)
+      await A.locator('#conference-leave').click()
+      for(const p of all)await p.waitForFunction(()=>!call&&testPeers.every(pc=>pc.connectionState==='closed'))
+      for(const p of all){
+        const row=await p.evaluate(()=>state.callRecords[0])
+        assert.equal(row.outgoing,p===A)
+        assert.equal(row.groupName,group.name)
+        assert.equal(row.result,'Terhubung',mode+' user '+all.indexOf(p)+' got '+row.result)
+        assert.equal(row.mode,mode)
+      }
+      console.log('PASS 3-way '+mode+', real inbound RTP on all six links, controls, participant leave and host hangup')
+    }
 }
 async function main(){
   const browser=await chromium.launch({channel:'chrome',headless:true,args:[
@@ -195,54 +246,7 @@ async function main(){
       await B.locator('#call-modal [onclick="rejectOrEndCall()"]').click()
       for(const p of [A,B]) await p.waitForFunction(()=>testPeers.at(-1).connectionState==='closed')
     }
-    const charlie='PM-333333333333',C=await device(browser,charlie)
-    const group={id:'ff226017-9c53-493a-b9e5-aac168ad5cdd',name:'Tiga anggota',members:[alice,bob,charlie],admins:[alice],shared:true,messages:[],rev:1,unread:0}
-    const all=[A,B,C]
-    for(const p of all)await p.evaluate(g=>{
-      if(state.activeChatId)closeChatRoom()
-      state.groups=[g];openChatRoom(g.id,true)
-    },group)
-    assert.equal(await C.evaluate(g=>groupValid(g,g.members[0],[...g.members,'PM-999999999999']),group),false)
-    for(const mode of ['voice','video']){
-      await A.locator('[onclick="startCall(\''+mode+'\')"]').click()
-      await A.locator('#start-group-call').click()
-      await Promise.all([B,C].map(async p=>{
-        await p.locator('#incoming-call-banner button').first().click()
-      }))
-      await Promise.all(all.map(p=>verifyMedia(p,async mode=>{
-        if(!call?.links||call.links.size!==2)return false
-        for(const l of call.links.values()){
-          if(l.pc.connectionState!=='connected')return false
-          const rows=[...(await l.pc.getStats()).values()].filter(s=>s.type==='inbound-rtp')
-          if(!rows.some(s=>s.kind==='audio'&&s.packetsReceived>3))return false
-          if(mode==='video'&&!rows.some(s=>s.kind==='video'&&s.framesDecoded>1))return false
-        }
-        return true
-      },mode,{timeout:40000})))
-      for(const p of all){
-        const status=await p.evaluate(()=>[call.links.size,!!call.connectedAt,state.callRecords?.find(r=>r.id===call.id)?.result])
-        console.log('group progress',mode,all.indexOf(p),status)
-        assert.deepEqual(status,[2,true,'Terhubung'])
-      }
-      await B.locator('#conference-mic').click()
-      assert.equal(await B.evaluate(()=>call.stream.getAudioTracks()[0].enabled),false)
-      if(mode==='video'){
-        await C.locator('#conference-camera').click()
-        assert.equal(await C.evaluate(()=>call.stream.getVideoTracks()[0].enabled),false)
-      }
-      await C.locator('#conference-leave').click()
-      await B.waitForFunction(()=>call?.links.size===1)
-      await A.locator('#conference-leave').click()
-      for(const p of all)await p.waitForFunction(()=>!call&&testPeers.every(pc=>pc.connectionState==='closed'))
-      for(const p of all){
-        const row=await p.evaluate(()=>state.callRecords[0])
-        assert.equal(row.outgoing,p===A)
-        assert.equal(row.groupName,group.name)
-        assert.equal(row.result,'Terhubung',mode+' user '+all.indexOf(p)+' got '+row.result)
-        assert.equal(row.mode,mode)
-      }
-      console.log('PASS 3-way '+mode+', real inbound RTP on all six links, controls, participant leave and host hangup')
-    }
+    await groupCalls(browser,A,B)
     await A.evaluate(async()=>{
       closeChatRoom()
       const canvas=document.createElement('canvas')
@@ -293,4 +297,5 @@ async function main(){
     assert.deepEqual(errors,[])
   } finally {await browser.close()}
 }
-main().catch(e=>{console.error(e);process.exitCode=1})
+module.exports={device,media,groupCalls,alice,bob,errors}
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1})

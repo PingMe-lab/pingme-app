@@ -72,6 +72,29 @@
     #chat-messages .sticker-art .message-time{position:static;background:transparent;text-align:right;color:#b5c5da}
     #chat-messages .sticker-art [data-message-menu]{right:-9px;top:-6px;border-radius:50%;background:#1e293be6;width:31px;height:31px}
     #app-shell:has(#chat-room-view:not(.hidden)) > :is(header,nav){display:none!important}
+    #call-modal:not(.video-full){background:radial-gradient(ellipse at 50% 36%,#164d4c,#091526 65%);overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 14px calc(22px + env(safe-area-inset-bottom));gap:14px}
+    #call-modal:not(.video-full) #call-peer-name{font-size:1.6rem;overflow-wrap:anywhere}
+    #call-duration{font:600 18px/1.6 monospace;color:#82f5d2}
+    #call-modal:not(.video-full) #call-stage{background:none;border:none;flex:1 0 140px;overflow:visible}
+    #voice-avatar{width:min(66vw,34dvh,300px);height:auto;aspect-ratio:1;font-size:3rem;box-shadow:0 0 0 6px #ffffff10,0 0 0 14px #ffffff06}
+    #call-modal:not(.video-full) #call-panel{display:grid;grid-template-columns:repeat(3,1fr);width:min(100%,390px);margin:0 auto;padding:0;gap:10px}
+    .video-full .voice-only,#call-output:not([hidden]) + #call-system{display:none}
+    #call-modal:not(.video-full) #call-panel button{font-weight:600;line-height:1.25}
+    #call-panel svg{display:block;width:23px;height:23px;margin:0 auto 5px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .video-full #call-panel svg,#call-mute[aria-pressed=false] .muted-line{display:none}
+    #call-panel select option{color:white;background:#172538}
+    #call-modal:not(.video-full) #call-panel>*{min-width:0;width:100%;height:72px;border-radius:21px;padding:4px;color:white;font-size:12px;background:#ffffff15;text-align:center}
+    #call-panel button:disabled{opacity:.45}
+    #call-modal:not(.video-full) #call-panel #call-end{background:#e33654}
+    #call-modal:not(.video-full) #call-panel #call-mute[aria-pressed=true]{background:#116b63}
+    #call-modal:not(.video-full) #call-play{grid-column:1/-1}
+    #call-return{position:fixed;top:calc(60px + env(safe-area-inset-top));right:12px;z-index:60;padding:12px 16px;border-radius:24px;background:#06765f;color:white;box-shadow:0 4px 16px #0004}
+    @media (orientation:landscape) and (max-height:500px){
+      #call-modal:not(.video-full):not(.hidden){display:grid!important;grid-template-columns:2fr 3fr;grid-template-rows:auto 1fr;align-items:center;padding-block:8px;gap:6px}
+      #call-modal:not(.video-full) #call-panel{grid-column:2;grid-row:1/3}
+      #call-modal:not(.video-full)>div:first-child{padding-top:0}
+      #call-modal:not(.video-full) #call-stage{height:auto}
+    }
     #call-modal.video-full{padding:0;background:#020617;isolation:isolate;overflow:hidden}
     #call-modal.video-full #call-stage{position:absolute;inset:0;width:100%;height:100%;max-width:none;border:0;border-radius:0;background:black}
     #call-modal.video-full #call-remote-video{width:100%;height:100%;object-fit:cover}
@@ -261,7 +284,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.58</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.59</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -1066,10 +1089,12 @@
       <button id="conference-leave" class="p-3 rounded-xl bg-rose-600" onclick="rejectOrEndCall()">Keluar</button>
     </div>
   </section>
+  <button hidden id="call-return" onclick="showVoiceCall()">☎ Kembali ke telepon</button>
   <div id="call-modal" class="hidden fixed inset-0 bg-slate-950/95 z-50 flex-col justify-between p-6 text-center">
     <div class="space-y-1 pt-4">
       <div id="call-mode-badge" class="text-[11px] font-bold text-emerald-400 uppercase tracking-widest">Panggilan suara</div>
       <h3 id="call-peer-name" class="text-lg font-black text-white">Lawan Bicara</h3>
+      <div hidden id="call-duration"></div>
       <p id="call-status-text" class="text-xs text-slate-400">Menghubungkan...</p><button hidden type="button" id="call-wait-audio" onclick="retryRingback()" class="rounded-xl px-3 py-2 text-xs text-emerald-200 bg-slate-900/90" style="pointer-events:auto">🔊 Pulihkan nada tunggu</button>
     </div>
     <div id="call-stage" class="relative w-full max-w-xs mx-auto h-64 bg-slate-900 rounded-3xl border border-slate-800 overflow-hidden flex items-center justify-center">
@@ -1078,9 +1103,12 @@
       <video id="call-local-video" autoplay playsinline muted class="w-24 h-32 object-cover rounded-2xl border-2 border-emerald-400 absolute bottom-3 right-3 bg-black"></video>
       <audio id="call-remote-audio" autoplay playsinline></audio>
     </div>
-    <div class="flex flex-wrap items-center justify-center gap-2 pb-4">
+    <div id="call-panel" class="flex flex-wrap items-center justify-center gap-2 pb-4">
       <button id="call-play" hidden onclick="playRemote()" class="p-2 text-xs text-emerald-300">Putar suara</button>
       <button hidden id="call-flip" onclick="flipCallCamera()" class="p-2 rounded-xl bg-slate-800 text-xs">Balik kamera</button>
+      <button class="voice-only" disabled title="Video belum tersedia saat panggilan suara"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3l18 18M8 5h5a2 2 0 0 1 2 2v4l6-4v10l-3-2M3 7v10a2 2 0 0 0 2 2h10"/></svg>Video</button>
+      <button class="voice-only" id="call-photo" onclick="showCallPhoto()"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="M4 18l5-5 3 3 4-5 5 6"/></svg>Foto</button>
+      <button class="voice-only" id="call-chat" onclick="chatDuringCall()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 16a3 3 0 0 1-3 3H9l-6 3V6a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3Z M8 9h8M8 13h5"/></svg>Obrolan</button>
       <select hidden id="call-output" aria-label="Keluaran suara" class="rounded-xl bg-slate-800 text-white text-xs p-2" style="max-width:9rem;min-height:44px">
         <option value="check" disabled>🔈 Suara</option>
         <option value="ear">📞 Telinga</option>
@@ -1088,8 +1116,9 @@
         <option value="system">Otomatis</option>
         <option value="headset" disabled>🎧 Headset</option>
       </select>
-      <button id="call-mute" onclick="toggleMic()" class="p-3 rounded-xl bg-slate-800 text-xs">Matikan mikrofon</button>
-      <button type="button" onclick="rejectOrEndCall()" class="px-5 py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-black cursor-pointer">📵 Akhiri</button>
+      <button class="voice-only" id="call-system" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>Audio otomatis</button>
+      <button id="call-mute" onclick="toggleMic()" class="p-3 rounded-xl bg-slate-800 text-xs"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/><path class="muted-line" d="M2 2l20 20"/></svg><span id="call-mute-label">Matikan mikrofon</span></button>
+      <button id="call-end" type="button" onclick="rejectOrEndCall()" class="px-5 py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-black cursor-pointer"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 13c4-6 16-6 20 0v4h-5l-1-4a16 16 0 0 0-8 0l-1 4H2Z"/></svg>Akhiri</button>
     </div>
   </div>
 
@@ -3912,7 +3941,9 @@
       if(menu?.open&&!menu.contains(e.target))menu.open=false;
     });
     window.addEventListener('keydown',e=>{
-      if(e.key!=='Escape'||!state.activeChatId||call||e.defaultPrevented)return;
+      if(e.key!=='Escape'||e.defaultPrevented)return;
+      if(call&&call.photoViewer===lightboxSeq){closeModal('image-viewer-modal');return;}
+      if(!state.activeChatId||call)return;
       if(!byId('image-viewer-modal').classList.contains('hidden')){closeModal('image-viewer-modal');return;}
       if(photoDraft){if(!photoDraft.busy)discardPhoto();return;}
       if(byId('room-options').open){byId('room-options').open=false;return;}
@@ -3968,6 +3999,10 @@
       leaveRoom();switchTab('chats');return true;
     }
     window.pmAndroidBack=()=>{
+      if(call&&call.photoViewer===lightboxSeq){closeModal('image-viewer-modal');return true;}
+      if(call&&!byId('call-return').hidden&&!document.querySelector('dialog[open], [id$="-modal"]:not(.hidden)')){
+        showVoiceCall();return true;
+      }
       if(byId('portrait-editor')?.open){byId('portrait-editor').close('cancel');return true;}
       if(byId('find-phone')?.open){byId('find-phone').close();return true;}
       if(byId('peta')?.open){closePeta();return true;}
@@ -7346,6 +7381,14 @@
     function markConnected(c){
       if(c!==call||c.connectedAt)return;
       stopRingback(c);c.connectedAt=Date.now();
+      if(!c.room&&c.mode!=='video'){
+        const timer=byId('call-duration');
+        const update=()=>{
+          const seconds=Math.floor((Date.now()-c.connectedAt)/1000);
+          timer.textContent=[Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+        };
+        timer.hidden=false;update();c.durationInterval=setInterval(update,1000);
+      }
       recordCall(c,false,'Terhubung');
     }
     function noteConnection(c,pc){
@@ -7511,6 +7554,23 @@
       }
     });
 
+    function showCallPhoto(){
+      const src=byId('voice-avatar').querySelector('img')?.src;
+      if(!call||call.room||call.mode==='video'||!src)return;
+      openPortrait(call.peer,src);
+      call.photoViewer=lightboxSeq;
+    }
+    function chatDuringCall(){
+      if(!call||call.room||call.mode==='video')return;
+      openChatRoom(call.peer,false);
+      if(state.activeChatId!==call.peer||state.activeIsGroup)return;
+      closeModal('call-modal');
+      byId('call-return').hidden=false;
+    }
+    function showVoiceCall(){
+      byId('call-return').hidden=true;
+      if(call&&!call.room&&call.mode!=='video')openModal('call-modal');
+    }
     let call = null;
     const $call = id => document.getElementById(id);
     function callAudio(c,mode){
@@ -7562,6 +7622,10 @@
       if(c.links)for(const link of c.links.values())noteConnection(c,link.pc);
       const result=callOutcome(c);recordCall(c,result==='Tak terjawab',result);
       const missed=inform&&!c.offer&&c.sent&&c.phase==='waiting';
+      clearInterval(c.durationInterval);
+      byId('call-duration').hidden=true;
+      byId('call-return').hidden=true;
+      if(c.photoViewer===lightboxSeq)closeModal('image-viewer-modal');
       closeCallAudio(c);stopRingback(c);stopRing(c);call = null;
       clearTimeout(c.timer);
       clearTimeout(c.disconnect);clearTimeout(c.fastPoll);
@@ -7723,11 +7787,23 @@
       $call('call-local-video').hidden = !video;
       $call('call-remote-video').hidden=!video;
       const avatar=$call('voice-avatar');
+      byId('call-chat').disabled=!state.contacts.some(x=>x.pin===c.peer);
+      byId('call-mute').setAttribute('aria-pressed','false');
+      byId('call-mute').disabled=true;
       avatar.hidden=video;
       avatar.textContent=peerLabel(c.peer).slice(0,2).toUpperCase();
       const photo=state.contacts.find(x=>x.pin===c.peer)?.photo;
-      if(!video&&photo){const img=new Image();img.src=photo;img.className='w-full h-full object-cover';avatar.replaceChildren(img);}
-      $call('call-mute').textContent = 'Matikan mikrofon';
+      byId('call-photo').disabled=true;
+      if(!video&&photo){
+        const img=new Image();
+        img.onload=()=>{
+          if(call!==c)return;
+          avatar.replaceChildren(img);
+          byId('call-photo').disabled=false;
+        };
+        img.className='w-full h-full object-cover';img.src=photo;
+      }
+      $call('call-mute-label').textContent = 'Matikan mikrofon';
       $call('call-play').hidden = true;
       $call('call-modal').classList.toggle('video-full',video);
       openModal('call-modal');
@@ -7735,7 +7811,9 @@
         const network=c.network||callNetwork();
         const stream = await speechCapture(video);
         if (call !== c) { stream.getTracks().forEach(t => t.stop()); return; }
-        c.stream = stream;openCallAudio(c);
+        c.stream = stream;
+        byId('call-mute').disabled=!stream.getAudioTracks().length;
+        openCallAudio(c);
         if (video) $call('call-local-video').srcObject = stream;
         const iceServers=await network;
         if (call!==c) return;
@@ -8056,7 +8134,8 @@
       const track = call?.stream?.getAudioTracks()[0];
       if (!track) return;
       track.enabled = !track.enabled;
-      $call('call-mute').textContent = track.enabled ? 'Matikan mikrofon' : 'Aktifkan mikrofon';
+      byId('call-mute').setAttribute('aria-pressed',String(!track.enabled));
+      $call('call-mute-label').textContent = track.enabled ? 'Matikan mikrofon' : 'Aktifkan mikrofon';
     }
     async function playRemote() {
       const c = call;
