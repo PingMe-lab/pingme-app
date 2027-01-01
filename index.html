@@ -261,7 +261,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.56</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.57</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -398,7 +398,7 @@
           <label class="block text-[11px] text-slate-400">Bio Singkat</label>
           <input id="profile-bio-input" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
           <label class="block text-[11px] text-slate-400">Ganti Foto Profil</label>
-          <p class="text-xs text-slate-400">Pilih foto asli. Foto dipotong persegi dari tengah hingga 1440 × 1440 piksel. Untuk memperjelas foto lama, pilih ulang dari galeri.</p>
+          <p class="text-xs text-slate-400">Pilih foto asli, geser dan atur ukurannya, lalu ketuk Simpan foto. Gunakan Foto utuh agar seluruh gambar terlihat.</p>
           <input type="file" accept="image/*" onchange="updateMyProfilePhoto(event)" class="text-xs text-slate-300" />
           <button type="button" onclick="saveMyProfile()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">💾 Simpan Profil</button>
         </details>
@@ -979,6 +979,30 @@
     </form>
   </div>
   <!-- LIGHTBOX GAMBAR -->
+  <dialog id="portrait-editor" aria-labelledby="portrait-title" class="bg-slate-900 text-slate-100 rounded-3xl border border-slate-700 p-4" style="margin:auto;width:min(94vw,410px);max-height:94dvh;overflow:auto;overscroll-behavior:contain">
+    <div class="flex items-center gap-3">
+      <div class="flex-1">
+        <h2 id="portrait-title" class="font-bold text-lg">Atur foto profil</h2>
+        <p class="text-xs text-slate-300">Geser foto untuk mengatur posisi. Cubit atau gunakan penggeser untuk mengubah ukuran.</p>
+      </div>
+      <canvas id="portrait-mini" width="144" height="144" aria-label="Pratinjau bulat di obrolan" class="w-14 h-14 shrink-0 rounded-full border-2 border-emerald-400"></canvas>
+    </div>
+    <canvas id="portrait-stage" width="640" height="640" tabindex="0" aria-label="Geser foto dengan jari atau tombol panah" class="block rounded-xl mx-auto my-3" style="width:min(100%,46vh);height:auto;touch-action:none;cursor:grab"></canvas>
+    <div class="flex items-center gap-3">
+      <label for="portrait-scale" class="text-xs">Ukuran</label>
+      <input type="range" id="portrait-scale" class="flex-1 min-w-0" style="accent-color:#34d399" step="any">
+      <output id="portrait-percent" class="text-xs text-emerald-300"></output>
+    </div>
+    <div class="flex gap-2 my-3 text-sm">
+      <button type="button" id="portrait-fit" class="flex-1 bg-slate-800 rounded-xl py-2">Foto utuh</button>
+      <button type="button" id="portrait-fill" class="flex-1 bg-slate-800 rounded-xl py-2">Penuhi bingkai</button>
+    </div>
+    <p id="portrait-note" role="status" class="text-xs text-amber-200"></p>
+    <div class="flex gap-2 mt-3">
+      <button type="button" id="portrait-cancel" class="px-5 py-3 bg-slate-800 rounded-xl">Batal</button>
+      <button type="button" id="portrait-save" class="flex-1 bg-emerald-400 text-slate-950 font-bold rounded-xl py-3">Simpan foto</button>
+    </div>
+  </dialog>
   <div id="image-viewer-modal" role="dialog" aria-modal="true" aria-label="Foto atau video layar penuh" class="hidden fixed inset-0 z-[60]">
     <div id="lightbox-stage"><img id="lightbox-img" alt="Foto"></div>
     <video id="lightbox-video" hidden controls playsinline preload="metadata"></video>
@@ -3943,6 +3967,7 @@
       leaveRoom();switchTab('chats');return true;
     }
     window.pmAndroidBack=()=>{
+      if(byId('portrait-editor')?.open){byId('portrait-editor').close('cancel');return true;}
       if(byId('find-phone')?.open){byId('find-phone').close();return true;}
       if(byId('peta')?.open){closePeta();return true;}
       if(roomBack())return true;
@@ -8267,17 +8292,12 @@
         return c.toDataURL('image/jpeg',0.75);
       }finally{URL.revokeObjectURL(image.src);}
     }
-    function squarePortrait(img,size,maxChars){
-      const side=Math.min(img.width,img.height);
-      if(!side)throw Error('Foto kosong');
+    function squarePortrait(frame,size,maxChars){
       const canvas=document.createElement('canvas');
-      let edge=Math.min(side,size);
+      let edge=Math.min(Math.max(1,Math.round(1/frame.scale)),size);
       while(edge>0){
         canvas.width=canvas.height=edge;
-        const ctx=canvas.getContext('2d');
-        ctx.fillStyle='#fff';ctx.fillRect(0,0,edge,edge);
-        ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-        ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,edge,edge);
+        drawPortrait(canvas,frame);
         for(const quality of [.94,.88,.82]){
           const jpeg=canvas.toDataURL('image/jpeg',quality);
           if(jpeg.startsWith('data:image/jpeg;base64,')&&jpeg.length<=maxChars)return jpeg;
@@ -8285,6 +8305,82 @@
         edge=Math.floor(edge*.85);
       }
       throw Error('Foto terlalu besar');
+    }
+    function drawPortrait(canvas,{img,x,y,scale}){
+      const ctx=canvas.getContext('2d'),edge=canvas.width;
+      const w=img.width*scale,h=img.height*scale;
+      ctx.fillStyle='#101b2d';ctx.fillRect(0,0,edge,edge);
+      ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+      ctx.drawImage(img,(x-w/2)*edge,(y-h/2)*edge,w*edge,h*edge);
+    }
+    function positionPortrait(img){
+      const dlg=byId('portrait-editor'),pad=byId('portrait-stage'),mini=byId('portrait-mini'),slider=byId('portrait-scale');
+      const fit=.98/Math.hypot(img.width,img.height),fill=1/Math.min(img.width,img.height);
+      if(!Number.isFinite(fill)||dlg.open)throw Error('Foto tidak tersedia');
+      const frame={img,x:.5,y:.5,scale:fill},points=new Map();
+      const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+      slider.min=Math.log(fit/fill);slider.max=Math.log(4);
+      function paint(){
+        // Keep at least half of each shorter dimension in view.
+        const limit=n=>Math.max(.5,n*frame.scale/2);
+        const dx=limit(img.width),dy=limit(img.height);
+        frame.x=clamp(frame.x,.5-dx,.5+dx);
+        frame.y=clamp(frame.y,.5-dy,.5+dy);
+        slider.value=Math.log(frame.scale/fill);
+        byId('portrait-percent').textContent=Math.round(frame.scale/fill*100)+'%';
+        byId('portrait-note').textContent=1/frame.scale<600?'Foto bisa terlihat pecah. Kurangi perbesaran untuk hasil lebih tajam.':'';
+        drawPortrait(pad,frame);drawPortrait(mini,frame);
+      }
+      function preset(scale){
+        points.clear();Object.assign(frame,{x:.5,y:.5,scale});paint();
+      }
+      function move(from,to,factor){
+        const scale=clamp(frame.scale*factor,fit,4*fill);
+        frame.x=to.x+(frame.x-from.x)*scale/frame.scale;
+        frame.y=to.y+(frame.y-from.y)*scale/frame.scale;
+        frame.scale=scale;paint();
+      }
+      function gesture(){
+        const [a,b]=points.values();
+        return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}:a;
+      }
+      function at(e){
+        const r=pad.getBoundingClientRect();
+        return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};
+      }
+      pad.onpointerdown=e=>{
+        if(points.size>=2||e.button!==0)return;
+        pad.setPointerCapture(e.pointerId);points.set(e.pointerId,at(e));
+      };
+      pad.onpointermove=e=>{
+        if(!points.has(e.pointerId))return;
+        const before=gesture();points.set(e.pointerId,at(e));
+        const after=gesture();move(before,after,before.d?after.d/before.d:1);
+      };
+      pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>points.delete(e.pointerId);
+      pad.onkeydown=e=>{
+        const step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+        if(!step)return;
+        e.preventDefault();frame.x+=step[0]*.015;frame.y+=step[1]*.015;paint();
+      };
+      slider.oninput=()=>move({x:.5,y:.5},{x:.5,y:.5},fill*Math.exp(Number(slider.value))/frame.scale);
+      byId('portrait-fit').onclick=()=>preset(fit);
+      byId('portrait-fill').onclick=()=>preset(fill);
+      paint();
+      return new Promise(resolve=>{
+        byId('portrait-cancel').onclick=()=>dlg.close('cancel');
+        byId('portrait-save').onclick=()=>dlg.close('save');
+        dlg.returnValue='cancel';
+        dlg.onclose=()=>{
+          points.clear();
+          pad.onpointerdown=pad.onpointermove=pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=pad.onkeydown=slider.oninput=dlg.onclose=null;
+          for(const name of ['save','cancel','fit','fill'])byId('portrait-'+name).onclick=null;
+          for(const canvas of [pad,mini])canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+          resolve(dlg.returnValue==='save'?frame:null);
+        };
+        dlg.showModal();
+        dlg.scrollTop=0;
+      });
     }
     async function openPortrait(pin,preview){
       openImageLightbox(preview);
@@ -8313,8 +8409,10 @@
       try{
         img=await readPhoto(file);
         if(account!==owner)return;
-        const photo=squarePortrait(img,180,64000);
-        const hd=squarePortrait(img,1440,1200000);
+        const frame=await positionPortrait(img);
+        if(!frame||account!==owner)return;
+        const photo=squarePortrait(frame,180,64000);
+        const hd=squarePortrait(frame,1440,1200000);
         const version=owner?await rpcValue('pingme_portrait','save',{photo,hd}):null;
         if(account!==owner)return;
         if(owner&&!version)throw Error();
@@ -9451,7 +9549,7 @@
         [/edit pesan|ubah pesan|koreksi|ralat/i,'Ketuk ⌄ pada pesan teks yang Anda kirim, pilih Edit, ubah teks lalu simpan. Pesan akan ditandai diedit.'],
         [/offline|sinyal|signal|jaringan|internet|tertunda/i,'Pesan teks menunggu di perangkat saat offline. Buka kembali PingMe dengan internet aktif agar antrean dikirim. Jangan hapus data browser saat masih ada pesan tertunda.'],
         [/brankas|catatan/i,'Buka Brankas untuk mencatat. Catatan akun terverifikasi dienkripsi bersama riwayat di HP dan dapat dibaca saat akun terbuka. Jangan simpan kata sandi, OTP atau kode pemulihan.'],
-        [/profil|foto akun/i,'Ketuk foto di bagian atas atau daftar obrolan untuk memperbesar. Jika foto lama pecah, pilih ulang foto asli di Privasi → Ganti Foto Profil. Buka Privasi untuk memperbarui nama atau foto profil. Untuk mengganti nama kontak di HP Anda, pilih ⋮ → Edit nama kontak.'],
+        [/profil|foto akun/i,'Ketuk foto di bagian atas atau daftar obrolan untuk memperbesar. Jika foto lama pecah, pilih ulang foto asli di Privasi → Ganti Foto Profil. Geser atau cubit foto, periksa pratinjau bulat, lalu ketuk Simpan foto. Pilih Foto utuh agar tidak terpotong. Untuk mengganti nama kontak di HP Anda, pilih ⋮ → Edit nama kontak.'],
         [/privasi|keamanan data|data pribadi/i,'Buka Privasi → Informasi aplikasi · FAQ keamanan data. Amankan email dan perangkat. Ketuk ikon keamanan di ruang chat untuk melihat perlindungan pesan.'],
         [/voice note|pesan suara|rekam|kamera|kirim video/i,'Gunakan mikrofon di sebelah kolom pesan untuk pesan suara. Untuk foto atau video tekan + dan pilih sumber media. Izinkan kamera dan mikrofon sesuai kebutuhan.'],
         [/panggil|telepon|telpon|call|vc\b/i,'Buka percakapan dan tekan 📞 untuk suara atau 📹 untuk video. Izinkan mikrofon dan kamera. Riwayat panggilan ada di Obrolan.'],
