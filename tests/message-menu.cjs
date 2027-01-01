@@ -110,6 +110,48 @@ async function run(){
    await links.last().tap()
    assert.deepEqual(await take(),['https://www.example.org/'])
   }
+  for(const group of [false,true]){
+   await page.evaluate(g=>{
+    const box=messageList
+    box.style.cssText='height:320px;overflow-y:auto;width:335px;padding:10px'
+    setup(g)
+    item.messages=Array.from({length:40},(_,i)=>({text:'Pesan '+i,sentAt:i+1,mine:true}))
+    for(const i of [4,37])Object.assign(item.messages[i],{filePath:'image'+i,mediaType:'image'})
+    renderMessages()
+    window.gap=()=>box.scrollHeight-box.clientHeight-box.scrollTop
+    window.row=i=>box.querySelector('[data-read-index="'+i+'"]')
+    window.loadTall=async i=>{
+     const canvas=document.createElement('canvas')
+     canvas.width=220;canvas.height=460
+     const img=new Image()
+     row(i).querySelector('[data-visual]').replaceChildren(img)
+     img.src=canvas.toDataURL()
+     await img.decode()
+     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+    }
+   },group)
+   assert.ok(await page.evaluate(()=>gap()<=1))
+   const growth=await page.evaluate(async()=>{
+    const before=messageList.scrollHeight
+    await loadTall(37)
+    return messageList.scrollHeight-before
+   })
+   assert.ok(growth>25,'thumbnail must change the room height')
+   assert.ok(await page.evaluate(()=>gap()<=1),'last message after delayed image')
+   await page.evaluate(()=>{messageList.style.height='210px'})
+   await page.waitForFunction(()=>gap()<=1)
+   await page.evaluate(()=>{messageList.scrollTop+=row(17).getBoundingClientRect().top-messageList.getBoundingClientRect().top-12})
+   await page.waitForFunction(()=>!chatViewport.follow)
+   const y=await page.evaluate(()=>row(17).getBoundingClientRect().top)
+   await page.evaluate(()=>loadTall(4))
+   assert.ok(Math.abs(await page.evaluate(()=>row(17).getBoundingClientRect().top)-y)<2,'reading anchor')
+   await page.evaluate(()=>{item.messages.push({text:'Terakhir',sentAt:55});renderMessages()})
+   assert.ok(Math.abs(await page.evaluate(()=>row(17).getBoundingClientRect().top)-y)<2,'reading across refresh')
+   await page.evaluate(()=>{messageList.scrollTop=messageList.scrollHeight})
+   await page.waitForFunction(()=>chatViewport.follow)
+   await page.evaluate(()=>loadTall(37))
+   assert.ok(await page.evaluate(()=>gap()<=1),'resume following')
+  }
   const report=await browser.newPage()
   report.on('pageerror',e=>errors.push(e.message))
   await report.setContent('<div id="box"></div>')

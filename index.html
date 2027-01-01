@@ -261,7 +261,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.57</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.58</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -3925,6 +3925,7 @@
       if(byId('live-panel')&&!byId('live-panel').hidden)endLive();
       if(byId('jaga')?.open)clearJaga();
       stopChatThumbs();renderedRoom=null;
+      if(typeof releaseChatViewport==='function')releaseChatViewport();
       roomVersion++;
       saveRoomDraft();
       byId('room-options').open=false;
@@ -4043,9 +4044,7 @@
       renderChatList();
       const box=byId('chat-messages');
       if(!box||!state.activeChatId)return;
-      const bottom=box.scrollHeight-box.clientHeight-box.scrollTop,top=box.scrollTop;
       renderMessages();
-      if(bottom>40)box.scrollTop=top;
     }
     // Repair only timestamps on messages already present on this device.
     async function fillChatDates(){
@@ -4191,13 +4190,69 @@
     }
     let roomWindow=100,previousCount=0,renderedRoom=null;
     function olderMessages(){
-      const box=byId('chat-messages'),offset=box.scrollHeight-box.scrollTop;
       roomWindow+=100;renderMessages();
-      box.scrollTop=box.scrollHeight-offset;
     }
     // Touch browsers can redirect near misses to a nearby button.
     // Compare the original contact point with the actual button bounds.
     const messageList=document.getElementById('chat-messages');
+    // Follow the newest message across late media loads and keyboard resizes.
+    // While reading history, preserve the first visible bubble's screen offset.
+    let chatViewport=null;
+    function releaseChatViewport(){
+      chatViewport?.observer?.disconnect();
+      chatViewport=null;
+    }
+    function rememberChatScroll(){
+      const v=chatViewport,box=messageList;
+      if(!v||v.top===box.scrollTop||!box.clientHeight)return;
+      v.top=box.scrollTop;
+      v.follow=box.scrollHeight-box.clientHeight-v.top<=4;
+      v.anchor=null;
+      if(v.follow)return;
+      const top=box.getBoundingClientRect().top;
+      let lo=0,hi=v.bubbles.length;
+      while(lo<hi){
+        const mid=(lo+hi)>>1;
+        if(v.bubbles[mid].getBoundingClientRect().bottom<=top)lo=mid+1;
+        else hi=mid;
+      }
+      if(v.bubbles[lo]){
+        v.anchor=v.bubbles[lo];
+        v.offset=v.anchor.getBoundingClientRect().top-top;
+      }
+    }
+    function alignChatViewport(){
+      const v=chatViewport,box=messageList;
+      if(!v||renderedRoom!==v.item||!box.clientHeight)return;
+      rememberChatScroll();
+      if(v.follow)box.scrollTop=box.scrollHeight;
+      else if(v.anchor?.isConnected){
+        const delta=v.anchor.getBoundingClientRect().top-box.getBoundingClientRect().top-v.offset;
+        if(Math.abs(delta)>=1)box.scrollTop+=delta;
+      }
+      v.top=box.scrollTop;
+    }
+    function watchChatViewport(item,rows,prior){
+      const box=messageList;
+      const bubbles=Array.from(box.querySelectorAll('.message-bubble'));
+      const v=chatViewport={item,rows,bubbles,follow:!prior||prior.follow,top:box.scrollTop};
+      if(!v.follow){
+        const old=prior.rows[prior.bubbles.indexOf(prior.anchor)]?.m;
+        const i=old?rows.findIndex(({m})=>m===old||old.postId!=null&&m.postId===old.postId||old.cloudId!=null&&m.cloudId===old.cloudId):-1;
+        if(i>=0){v.anchor=bubbles[i];v.offset=prior.offset;}
+        else{box.scrollTop=prior.top;v.top=null;rememberChatScroll();}
+      }
+      alignChatViewport();
+      if(typeof ResizeObserver!=='undefined'){
+        v.observer=new ResizeObserver(()=>{if(chatViewport===v)alignChatViewport();});
+        v.observer.observe(box);
+        v.observer.observe(box.firstElementChild);
+      }
+    }
+    messageList.style.overflowAnchor='none';
+    messageList.addEventListener('scroll',rememberChatScroll,{passive:true});
+    messageList.addEventListener('load',alignChatViewport,true);
+    messageList.addEventListener('loadedmetadata',alignChatViewport,true);
     let lastMenuTouch=null;
     messageList.addEventListener('touchstart',e=>{
       const t=e.touches[0];
@@ -4304,8 +4359,10 @@
       const ordered=(item.messages||[]).map((m,idx)=>({m,idx}));
       // Keep the original indices for reply, delete, file actions and encrypted media.
       ordered.sort((a,b)=>(a.m.sentAt||0)-(b.m.sentAt||0));
-      const scrolled=renderedRoom===item&&box.scrollHeight-box.scrollTop-box.clientHeight>90;
-      const oldTop=box.scrollTop;
+      rememberChatScroll();
+      const prior=renderedRoom===item?chatViewport:null;
+      const scrolled=prior&&!prior.follow;
+      releaseChatViewport();
       if(renderedRoom!==item){renderedRoom=item;roomWindow=100}
       else if(scrolled&&ordered.length>previousCount)roomWindow+=ordered.length-previousCount;
       previousCount=ordered.length;
@@ -4322,7 +4379,7 @@
           albums.set(key,first);rows.push(first);
         }else rows.push(entry);
       }
-      box.innerHTML = more+rows.map(({m,idx,photos})=>{
+      box.innerHTML = '<div class="space-y-1">'+more+rows.map(({m,idx,photos})=>{
         const actions=m.text!=='[Pesan dihapus]'&&!m.unreadable&&!m.numberOrder&&!m.adOrder;
         const stamp=chatStamp(m.sentAt,now);
         const day=stamp?.day||'Tanggal tidak tersedia';
@@ -4365,8 +4422,8 @@
             <div class="message-time opacity-75 text-right">${escapeText(stamp?.clock || m.time || '')} ${m.mine ? escapeText(messageStatus(m)) : ''}</div>
           </div>
         </div>
-      `;}).join('');
-      box.scrollTop = scrolled?oldTop:box.scrollHeight;
+      `;}).join('')+'</div>';
+      watchChatViewport(item,rows,prior);
       clearTimeout(renderMessages.statusTimer);
       if(!state.activeIsGroup){
         const waiting=ordered.filter(({m})=>m.mine&&m.status==='[X]'&&!m.confirmed&&!m.peerResponded&&m.sentAt>Date.now()-30000);
