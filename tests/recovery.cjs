@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.65',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.66',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)
@@ -545,8 +545,8 @@ test('help covers registration, owner, latest release, downloads and family foll
  assert.match(ask('Apakah itu PingMe?').text,/PIN/)
  assert.match(ask('untuk apa fungsinya?').text,/PIN/)
  assert.match(ask('Bagaimana memulai mendaftar?').text,/email/)
- for(const q of ["Siapa pembuat dan pengembang PingMe?", "Apa itu Q'DD?", "Siapa Q’yuz?", "PingMe dibuat siapa?", "Apa itu QDD?"]){
-  assert.equal(ask(q).text,"PingMe dibuat dan dikembangkan oleh Tim Q'DD (Q'yuz Digital Developer) dengan bantuan ChatGPT.")
+ for(const q of ["Siapa pembuat dan pengembang PingMe?", "Apa itu Q'DD?", "Siapa Q’yuz?", "PingMe dibuat siapa?", "Apa itu QDD?", "Kapan PingMe didirikan?", "Di mana PingMe dibuat?", "Siapa Encep Yuyus?", "Pendiri PingMe siapa?"]){
+  assert.equal(ask(q).text,"PingMe dibuat dan didirikan oleh Encep Yuyus Syamsul Firdaus, Sarjana Sosial Islam (S.Sos.I), pada 12 Desember 2026 di Garut, Jawa Barat, Indonesia. PingMe dikembangkan oleh Tim Q'DD (Q'yuz Digital Developer) dengan bantuan teknologi ChatGPT.")
  }
  assert.ok(ask('Minta ling aplikasi PingMe').links)
  assert.match(ctx.guideApk(),/^https:\/\/pingme-app.vercel.app\/PingMe-.*apk$/)

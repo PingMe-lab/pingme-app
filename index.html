@@ -82,7 +82,7 @@
     #chat-messages .sticker-art [data-visual] img,#chat-messages .sticker-art .media-placeholder{width:min(41vw,158px);height:auto;aspect-ratio:1}
     #chat-messages .sticker-art .message-time{position:static;background:transparent;text-align:right;color:#b5c5da}
     #chat-messages .sticker-art [data-message-menu]{right:-9px;top:-6px;border-radius:50%;background:#1e293be6;width:31px;height:31px}
-    #app-shell:has(#chat-room-view:not(.hidden)) > :is(header,nav){display:none!important}
+    #app-shell:has(#chat-room-view:not(.hidden)) > :is(header,nav){display:var(--pm-in-room,none)!important}
     #call-modal:not(.video-full){background:radial-gradient(ellipse at 50% 36%,#164d4c,#091526 65%);overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 14px calc(22px + env(safe-area-inset-bottom));gap:14px}
     #call-modal:not(.video-full) #call-peer-name{font-size:1.6rem;overflow-wrap:anywhere}
     #video-invite::backdrop{background:#020617ac}
@@ -197,7 +197,7 @@
     #composer{padding-bottom:max(8px,env(safe-area-inset-bottom))}
     html.pm-android #composer{padding-block:6px}
     html.pm-android #app-shell{height:100%;height:100dvh}
-    #app-shell.in-room > :is(header,nav){display:none!important}
+    #app-shell.in-room > :is(header,nav){display:var(--pm-in-room,none)!important}
     #chat-room-view #chat-messages{min-height:0}
     #status-bar{padding:4px 5px}
     #status-bar .story-ring{width:62px;height:62px;padding:2px}
@@ -256,7 +256,7 @@
     #tab-chats{overflow-y:auto}
     #tab-chats>:not(#chat-list){flex-shrink:0}
     #chat-list{min-height:min(28dvh,180px)}
-    #search-chat{min-width:0}
+    #search-chat{min-width:0;margin-left:0}
     #chat-list .truncate.text-slate-400{font-size:var(--pm-label);line-height:1.45;color:#cbd5e1}
     #app-shell[data-size=besar] :is(#room-title,#header-name,#tab-privasi summary,#prefs-nav button,#send-chat){font-size:18px;line-height:1.35}
     #app-shell[data-size=besar] #tab-privasi :is(label,p,button,input,select,.privacy-row span),
@@ -291,7 +291,8 @@
       #tab-pintasan>button:not([hidden]){padding:12px;gap:8px}
       #tab-pintasan svg{width:38px;height:38px;padding:8px}
     }
-    #brankas{scroll-margin-top:70px}
+    #brankas,#pingme-about{scroll-margin-top:70px}
+    #pingme-about[open]>p{margin-bottom:12px}
     #vault-list{overflow-wrap:anywhere}
     #app-shell[data-size=besar] #brankas :is(textarea,#vault-list div){font-size:16px}
     #appearance{font-size:var(--pm-label);line-height:1.45}
@@ -323,6 +324,89 @@
 #photo-review #caption {grid-column:2;grid-row:5;}
 #photo-review form > div:last-child {grid-column:2;grid-row:6;}
 }
+    /* Desktop browser and installed PWA share the same room and contact list. */
+    #room-idle,.desktop-brand,.desktop-icon,.desktop-contacts{display:none}
+    @media (min-width:960px){
+      @supports selector(:has(>nav)){
+        html:not(.pm-android) #app-shell:not(.welcoming):not([hidden]):has(>nav){
+          --pm-in-room:flex;--line:rgb(148 163 184 / .16);
+          display:grid;max-width:none;min-width:0;border:0;overflow:hidden;
+          grid-template-columns:clamp(96px,8vw,122px) minmax(0,1fr) clamp(350px,29vw,450px);
+          grid-template-rows:auto auto minmax(0,1fr);
+          grid-template-areas:"ring ring ring" "nav center profile" "nav center contacts"
+        }
+        html:not(.pm-android) #app-shell:not(.welcoming)>main{display:contents}
+        #incoming-call-banner{grid-area:ring}
+        html:not(.pm-android) #app-shell>nav{
+          grid-area:nav;display:flex;flex-direction:column;justify-content:flex-start;
+          gap:6px;padding:18px 10px;overflow-y:auto;border:0;border-right:1px solid var(--line)
+        }
+        html:not(.pm-android) .desktop-brand{
+          display:grid;justify-items:center;gap:6px;margin:0 auto 20px;color:#f1f5f9;
+          font-weight:800;font-size:16px;letter-spacing:-.5px
+        }
+        html:not(.pm-android) .desktop-brand img{width:40px;height:40px}
+        html:not(.pm-android) .nav-btn{
+          min-height:68px;flex:none;gap:7px;color:#b0bfd1;
+          border:1px solid transparent;border-radius:15px;transition:background-color .15s
+        }
+        html:not(.pm-android) .nav-btn>span:first-child{position:relative;font-size:0}
+        html:not(.pm-android) .nav-btn>span:last-child{margin-top:0;font-size:13px}
+        html:not(.pm-android) .nav-btn .settings-cog{display:none}
+        html:not(.pm-android) .nav-btn .desktop-icon{
+          display:block;width:24px;height:24px;fill:none;stroke:currentColor;
+          stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round
+        }
+        html:not(.pm-android) .nav-btn:hover{background:var(--pm-tint);color:white}
+        html:not(.pm-android) .nav-btn[aria-current=page]{
+          background:#34d39918;color:#5eeac0;border-color:#34d39938
+        }
+        html:not(.pm-android) #app-shell>header{
+          grid-area:profile;min-height:69px;border-bottom:1px solid var(--line);border-left:1px solid var(--line);
+          padding:12px 14px;gap:6px;min-width:0
+        }
+        html:not(.pm-android) #app-shell>header>div:first-child>div{margin-left:9px}
+        html:not(.pm-android) #app-shell>header>div:last-child button{padding:8px}
+        html:not(.pm-android) #app-shell>header>div:last-child button span:first-child{display:none}
+        html:not(.pm-android) #app-shell>header>div:last-child button span:last-child{margin-left:0}
+        html:not(.pm-android) #cloud-badge{font-size:8px;padding:2px 4px}
+        html:not(.pm-android) #tab-chats{
+          grid-area:contacts;min-width:0;display:flex!important;border-left:1px solid var(--line)
+        }
+        html:not(.pm-android) #tab-chats>div:first-child{background:var(--pm-panel);padding:14px 16px 10px}
+        html:not(.pm-android) .contact-tools{
+          display:grid;grid-template-columns:1fr auto auto;gap:10px 8px;padding:12px 16px;
+          border-block:1px solid var(--line);background:var(--pm-panel)
+        }
+        html:not(.pm-android) #tab-chats .contact-tools>*{margin-left:0}
+        html:not(.pm-android) .desktop-contacts{display:block;font-size:var(--pm-label);font-weight:700}
+        html:not(.pm-android) #search-chat{grid-row:2;grid-column:1/-1;width:100%;font-size:var(--pm-label);background:var(--pm-bg)}
+        html:not(.pm-android) :is(#search-chat,#chat-input):focus{border-color:#34d399}
+        html:not(.pm-android) #chat-list [data-chat]{min-height:76px;gap:4px}
+        html:not(.pm-android) #chat-list [data-chat]:hover{background:#94a3b814}
+        html:not(.pm-android) #app-shell.in-room #chat-list [aria-current=true]{
+          background:#34d3991a;box-shadow:inset 3px 0 #34d399
+        }
+        html:not(.pm-android) #app-shell>main>:not(#tab-chats){grid-area:center;min-width:0;min-height:0}
+        html:not(.pm-android) #app-shell>main>section:not(#tab-chats){padding:clamp(16px,2.2vw,36px)}
+        html:not(.pm-android) #app-shell>main>#tab-privasi{padding-top:16px}
+        html:not(.pm-android) #privacy-body>button:not([hidden]){padding-inline:16px}
+        html:not(.pm-android) #app-shell:not(.in-room) #tab-chats:not(.hidden)+#room-idle{
+          display:grid;place-items:center;overflow:auto;padding:32px;text-align:center;
+          background:radial-gradient(ellipse at 50% 40%,#14b8a613,transparent 65%),var(--pm-bg)
+        }
+        #room-idle svg{display:block;margin:auto;width:min(270px,38vh);max-width:100%}
+        #room-idle h2{font-size:clamp(26px,2.45vw,40px);font-weight:800;letter-spacing:-.04em}
+        #room-idle p{margin:10px auto 0;max-width:35ch;color:#b3c5da;font-size:var(--pm-chat);line-height:1.6}
+        html:not(.pm-android) #chat-room-view{position:relative;inset:auto;overflow:hidden}
+        html:not(.pm-android) #room-head{padding:12px 18px;gap:12px;border-color:var(--line)}
+        html:not(.pm-android) #chat-messages{padding:18px clamp(18px,2.5vw,52px)}
+        html:not(.pm-android) #chat-messages .message-bubble:not(.media-only){max-width:min(78%,68ch)}
+        html:not(.pm-android) #app-shell #composer{padding:14px 18px;column-gap:4px;border-color:var(--line)}
+        html:not(.pm-android) #composer button{min-width:42px;min-height:42px}
+        html:not(.pm-android) #send-chat{padding-inline:21px}
+      }
+    }
 </style>
 <link rel="stylesheet" href="/maplibre-gl.css">
 </head>
@@ -388,14 +472,15 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.65</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.66</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
         </div>
 
-        <div class="px-3 py-2.5 border-b border-slate-800/80 flex items-center space-x-2 shrink-0 bg-slate-950/40">
-          <input id="search-chat" type="text" oninput="scheduleList()" placeholder="Cari nama, PIN, atau grup..." class="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+        <div class="contact-tools px-3 py-2.5 border-b border-slate-800/80 flex items-center space-x-2 shrink-0 bg-slate-950/40">
+          <h2 class="desktop-contacts">Kontak dan grup</h2>
+          <input id="search-chat" aria-label="Cari nama, PIN, atau grup" type="text" oninput="scheduleList()" placeholder="Cari nama, PIN, atau grup..." class="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
           <button type="button" onclick="openAddPinModal()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-xl shrink-0 shadow cursor-pointer">+ PIN</button>
           <button type="button" onclick="openNewGroupModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs px-3 py-2 rounded-xl border border-slate-700 shrink-0 cursor-pointer">+ Grup</button>
         </div>
@@ -426,6 +511,27 @@
         <button hidden id="desk-notice" onclick="deskScreen()" class="text-left truncate bg-emerald-950 text-emerald-200 p-3 text-xs font-bold"></button>
         <button hidden id="help-inbox" class="bg-indigo-950 text-indigo-100 p-3 text-xs font-bold" onclick="openHelpInbox()"></button>
         <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
+      </section>
+
+      <section id="room-idle" aria-labelledby="idle-title">
+        <div>
+          <svg viewBox="0 0 270 208" aria-hidden="true">
+            <defs>
+              <linearGradient id="idle-bubble" x2="1" y2="1"><stop stop-color="#66f6ca"/><stop offset="1" stop-color="#0ba78f"/></linearGradient>
+            </defs>
+            <g fill="none" stroke="#54daba" stroke-opacity=".16">
+              <circle cx="135" cy="105" r="102" stroke-dasharray="3 6"/>
+              <circle cx="135" cy="105" r="81" fill="#34d399" fill-opacity=".04"/>
+            </g>
+            <path d="M113 82h76a23 23 0 0 1 23 23v31a23 23 0 0 1-23 23h-2v20l-27-20h-47a23 23 0 0 1-23-23v-31a23 23 0 0 1 23-23Z" fill="var(--pm-tint)" stroke="#729cb2" stroke-width="2"/>
+            <path d="M83 46h68a26 26 0 0 1 26 26v34a26 26 0 0 1-26 26h-45l-31 23v-24a26 26 0 0 1-18-25V72a26 26 0 0 1 26-26Z" fill="url(#idle-bubble)"/>
+            <g fill="#063c3b"><circle cx="91" cy="90" r="6"/><circle cx="117" cy="90" r="6"/><circle cx="143" cy="90" r="6"/></g>
+            <path d="M186 49q10 4 12 15m-7-27q15 6 19 23" fill="none" stroke="#66f6ca" stroke-width="4" stroke-linecap="round"/>
+            <path d="M41 47l3 9 9 3-9 3-3 9-3-9-9-3 9-3zm187 97 2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="#7ee7d0"/>
+          </svg>
+          <h2 id="idle-title">PingMe</h2>
+          <p>Pilih kontak atau grup di sebelah kanan untuk mulai mengobrol.</p>
+        </div>
       </section>
 
       <!-- TAB 2: ETALASE -->
@@ -714,7 +820,7 @@
         <button type="button" id="admin-access" hidden onclick="openAdminServerModal()" class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold py-3 rounded-2xl cursor-pointer">⚙️ Pusat Admin · Pembayaran</button>
         <details id="pingme-about" class="rounded-2xl bg-slate-900 p-4 text-sm">
           <summary>Tentang PingMe</summary>
-          <p id="about-creator" class="text-sm leading-relaxed text-slate-200">PingMe dibuat dan dikembangkan oleh Tim Q'DD (Q'yuz Digital Developer) dengan bantuan ChatGPT.</p>
+          <p id="about-creator" class="text-sm leading-relaxed text-slate-200">PingMe dibuat dan didirikan oleh Encep Yuyus Syamsul Firdaus, Sarjana Sosial Islam (S.Sos.I), pada 12 Desember 2026 di Garut, Jawa Barat, Indonesia. PingMe dikembangkan oleh Tim Q'DD (Q'yuz Digital Developer) dengan bantuan teknologi ChatGPT.</p>
           <p class="text-emerald-300 font-bold">PingMe — Menghubungkan, Menjaga, dan Melindungi. ❤️</p>
           <div class="space-y-3">
             <b id="about-version" class="text-lg text-white"></b>
@@ -740,7 +846,7 @@
         </div>
         <details id="security-faq" class="rounded-2xl p-4 bg-slate-900 border border-slate-700 text-xs space-y-3 leading-relaxed">
           <summary class="font-bold text-emerald-300 cursor-pointer py-1">Informasi aplikasi · FAQ keamanan data</summary>
-          <p class="rounded-xl px-3 py-3 bg-slate-950 text-emerald-300 font-semibold">Developer PingMe : Q'DD (Q'yuz Digital Developer) 2026</p>
+          <p class="rounded-xl px-3 py-3 bg-slate-950 text-emerald-300 font-semibold">Pengembang PingMe · Tim Q'DD (Q'yuz Digital Developer)</p>
           <p><b>Data apa yang dipakai?</b><br>Email untuk verifikasi dan pemulihan. PIN publik, nama dan foto untuk mengenali akun. Pesan, lampiran, keanggotaan grup dan pesanan disimpan agar layanan berfungsi. PingMe menggunakan Vercel untuk aplikasi web dan Supabase untuk akun dan penyimpanan.</p>
           <p><b>Siapa yang dapat membaca chat?</b><br>Untuk akun terverifikasi, aturan akses membatasi percakapan pribadi dan berkas privat pada peserta terkait. Anggota yang baru bergabung atau masuk kembali hanya menerima pesan sejak bergabung terakhir kali. Koneksi ke server memakai HTTPS. Jika kedua akun siap, enkripsi chat pribadi aktif otomatis. Admin mengaktifkan enkripsi grup. Hanya pesan baru bertanda 🔒 yang memakai enkripsi ujung ke ujung, termasuk isi lampiran. Pesan lama, chat biasa, status, panggilan dan transaksi tidak dilindungi fitur ini. Server mengetahui peserta, waktu, ukuran berkas dan keanggotaan. Perangkat menyimpan salinan terbaca. Cadangan kunci yang bocor bersama kodenya bisa membuka riwayat. Verifikasi QR untuk memeriksa identitas. Fitur ini belum diaudit secara independen.</p>
           <p><b>Siapa yang melihat identitas saya?</b><br>PIN adalah alamat kontak. Foto profil dapat terlihat oleh lawan chat dan anggota grup. Status baru terlihat selama 24 jam bagi kontak yang saling berkirim pesan dan anggota grup yang sama. Orang yang melihat dapat menyimpan salinan. Berakhirnya tampilan tidak menjamin semua salinan langsung terhapus.</p>
@@ -876,26 +982,27 @@
 
     </main>
 
-    <!-- BILAH NAVIGASI BAWAH -->
-    <nav class="bg-slate-900 border-t border-slate-800 px-2 py-2 grid grid-cols-5 gap-1 shrink-0">
-      <button type="button" data-tab="chats" onclick="switchTab('chats')" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-emerald-400 cursor-pointer">
-        <span class="relative text-lg leading-none">💬<span hidden id="message-count" class="absolute -right-4 -top-1 bg-emerald-400 text-slate-950 rounded-full text-[10px] font-bold px-1.5 py-0.5"></span></span>
+    <!-- NAVIGASI UTAMA -->
+    <nav aria-label="Menu utama" class="bg-slate-900 border-t border-slate-800 px-2 py-2 grid grid-cols-5 gap-1 shrink-0">
+      <div class="desktop-brand"><img src="/pingme-192.png" loading="lazy" alt="">PingMe</div>
+      <button type="button" data-tab="chats" aria-current="page" onclick="switchTab('chats')" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-emerald-400 cursor-pointer">
+        <span class="relative text-lg leading-none">💬<svg viewBox="0 0 24 24" aria-hidden="true" class="desktop-icon"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-5 4v-4a3 3 0 0 1-2-3V7a3 3 0 0 1 3-3Z"/><path d="M8 11h.01M12 11h.01M16 11h.01" stroke-width="2.8"/></svg><span hidden id="message-count" class="absolute -right-4 -top-1 bg-emerald-400 text-slate-950 rounded-full text-[10px] font-bold px-1.5 py-0.5"></span></span>
         <span class="text-[11px] font-bold mt-1">Obrolan</span>
       </button>
       <button type="button" data-tab="etalase" onclick="switchTab('etalase')" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer">
-        <span class="text-lg leading-none">🏪</span>
+        <span class="text-lg leading-none">🏪<svg viewBox="0 0 24 24" aria-hidden="true" class="desktop-icon"><path d="M4 10v10h16V10M5 4h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM9 20v-5h6v5"/></svg></span>
         <span class="text-[11px] font-bold mt-1">Etalase</span>
       </button>
       <button type="button" data-tab="kanal" onclick="switchTab('kanal')" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer">
-        <span class="text-lg leading-none">📡</span>
+        <span class="text-lg leading-none">📡<svg viewBox="0 0 24 24" aria-hidden="true" class="desktop-icon"><circle cx="12" cy="10" r="2"/><path d="M12 12v9M8 6a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 3a10 10 0 0 0 0 14M19 3a10 10 0 0 1 0 14"/></svg></span>
         <span class="text-[11px] font-bold mt-1">Kanal</span>
       </button>
       <button type="button" data-tab="pintasan" onclick="switchTab('pintasan')" aria-controls="tab-pintasan" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer">
-        <span class="relative text-lg leading-none"><span aria-hidden="true">🧭</span><span hidden id="call-count" class="absolute -right-3 -top-1 bg-rose-600 text-white rounded-full text-[10px] font-bold px-1.5 py-0.5"></span></span>
+        <span class="relative text-lg leading-none"><span aria-hidden="true">🧭<svg viewBox="0 0 24 24" aria-hidden="true" class="desktop-icon"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><path d="M17.5 3v7M14 6.5h7"/></svg></span><span hidden id="call-count" class="absolute -right-3 -top-1 bg-rose-600 text-white rounded-full text-[10px] font-bold px-1.5 py-0.5"></span></span>
         <span class="text-[11px] font-bold mt-1">Pintasan</span>
       </button>
       <button type="button" data-tab="privasi" onclick="switchTab('privasi')" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer">
-        <span class="text-lg leading-none">🛡️</span>
+        <span class="text-lg leading-none">🛡️<svg viewBox="0 0 24 24" aria-hidden="true" class="desktop-icon"><path d="M12 2 3.5 5v6c0 5 3.5 8 8.5 11 5-3 8.5-6 8.5-11V5Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span>
         <span class="text-[11px] font-bold mt-1">Privasi<span class="settings-cog" aria-hidden="true"> ⚙</span></span>
       </button>
     </nav>
@@ -2709,6 +2816,8 @@
       const activeSec = document.getElementById('tab-' + tabName);
       if (activeSec) { activeSec.classList.remove('hidden'); activeSec.classList.add('flex'); }
       document.querySelectorAll('.nav-btn').forEach(btn => {
+        if(btn.dataset.tab===tabName)btn.setAttribute('aria-current','page');
+        else btn.removeAttribute('aria-current');
         btn.className = btn.dataset.tab === tabName
           ? 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl bg-slate-800 text-emerald-400 cursor-pointer'
           : 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer';
@@ -4100,7 +4209,10 @@
     }
     function openChatRoom(id, isGroup) {
       if(!(isGroup?state.groups.some(g=>g.id===id):state.contacts.some(c=>c.pin===id)))return;
+      // The web sidebar can open a conversation from any tab.
+      if(byId('tab-chats').classList.contains('hidden'))switchTab('chats');
       if(state.activeChatId!==id||state.activeIsGroup!==!!isGroup){
+        byId('attach-drawer').classList.add('hidden');
         endLive();roomVersion++;
         saveRoomDraft();byId('chat-input').value=roomDrafts.get(id)||'';
         cancelVoice();cancelReply();clearProduct();
@@ -4170,6 +4282,7 @@
       state.activeChatId=null;state.activeIsGroup=false;
       byId('chat-room-view').classList.add('hidden');
       byId('app-shell').classList.remove('in-room');
+      byId('chat-list')?.querySelector('[aria-current=true]')?.removeAttribute('aria-current');
     }
     function closeChatRoom(){
       leaveRoom();switchTab('chats');
@@ -10696,7 +10809,7 @@
     }
     function initGuide(){
       if(byId('help-picks').childElementCount)return;
-      for(const title of ['Apa itu PingMe?','Pintasan','Ganti tema','Bot Otomatis PIN','Ukuran tulisan','Lokasi grup','Tempel gambar','Edit gambar','Baris baru','Cara daftar','Link aplikasi','Pembuat PingMe','Fitur terbaru','Keluarga Terpercaya','Lokasi langsung','Lokasi saat layar mati','Temukan HP Saya','SOS','Riwayat panggilan','Sinkronkan grup','Pindah HP','Lupa sandi','Notifikasi','Kontak dan QR','Pesan suara','Album foto','Salin pesan','Grup','Panggilan grup','Status','Kanal','Brankas','Etalase','PIN cantik','Enkripsi','Blokir','Laporkan pesan','Privasi']){
+      for(const title of ['Apa itu PingMe?','Pintasan','Ganti tema','Bot Otomatis PIN','Ukuran tulisan','Lokasi grup','Tempel gambar','Edit gambar','Baris baru','Cara daftar','Link aplikasi','Pembuat PingMe','Tampilan laptop','Fitur terbaru','Keluarga Terpercaya','Lokasi langsung','Lokasi saat layar mati','Temukan HP Saya','SOS','Riwayat panggilan','Sinkronkan grup','Pindah HP','Lupa sandi','Notifikasi','Kontak dan QR','Pesan suara','Album foto','Salin pesan','Grup','Panggilan grup','Status','Kanal','Brankas','Etalase','PIN cantik','Enkripsi','Blokir','Laporkan pesan','Privasi']){
         const pick=document.createElement('button');
         pick.type='button';pick.textContent=title;pick.className='shrink-0 rounded-xl p-2 bg-slate-800 text-xs text-emerald-200';
         pick.onclick=()=>askPingMeAI(null,title);byId('help-picks').append(pick);
@@ -10751,8 +10864,10 @@
         return result('Buka Pintasan → Sinkronkan grup. Tunggu sampai jumlah grup bersama muncul. Jika gagal, periksa internet dan ketuk lagi. Kembali ke Obrolan untuk melihat grup. Kosongkan kolom pencarian jika daftar masih tersaring.','pintasan');
       if(/brankas|catatan (?:pribadi|lokal)|^catatan$|(?:buat|simpan|tambah|buka|lihat) catatan/.test(q))
         return result('Buka Privasi → Brankas. Ketuk Brankas untuk melihat catatan atau isi judul dan catatan, lalu pilih Simpan ke Brankas. Catatan akun terverifikasi dienkripsi bersama riwayat di perangkat dan bisa dibaca saat akun terbuka. Jangan simpan sandi, OTP atau kode pemulihan.','brankas');
+      if(/(?:tampilan|navigasi|menu|kontak|obrolan|chat|layar|kolom).*(?:laptop|komputer|desktop|pwa|web)|(?:laptop|komputer|desktop|pwa|web).*(?:tampilan|navigasi|kontak|obrolan|chat|layar|kolom)|tiga kolom|3 kolom/.test(q))
+        return result('Di web atau PWA dengan jendela selebar 960 piksel atau lebih, menu ada di kiri, obrolan di tengah, serta kontak dan grup di kanan. Pilih kontak untuk membuka percakapan. Perlebar jendela jika menu masih di bawah. APK Android tetap memakai navigasi bawah.');
       if(/pintasan|navigasi bawah|menu bawah|navigator/.test(q))
-        return result('Ketuk Pintasan di antara Kanal dan Privasi pada menu bawah. Di sana ada SOS Keluarga, Riwayat panggilan dan Sinkronkan grup. Untuk catatan pribadi, buka Privasi → Brankas.','pintasan');
+        return result('Pilih Pintasan di antara Kanal dan Privasi. Menu ada di kiri pada web layar lebar dan di bawah pada layar kecil atau APK. Di sana ada SOS Keluarga, Riwayat panggilan dan Sinkronkan grup. Untuk catatan pribadi, buka Privasi → Brankas.','pintasan');
       if(/(?:riwayat|pesan lama|chat lama|pesan sebelumnya).*(?:grup|anggota baru)|(?:grup|anggota baru).*(?:riwayat|pesan lama|chat lama|pesan sebelumnya)/.test(q))
         return result('Anggota yang masuk atau bergabung kembali hanya menerima pesan grup sejak terakhir bergabung. Pesan sebelumnya tetap ada bagi anggota yang sudah berhak melihatnya.');
       if(/(lokasi|peta|jaga).*grup|grup.*(lokasi|peta|jaga)/.test(q)||context==='lokasi-grup'&&/layar|berhenti|terkunci|izin|berapa lama/.test(q))
@@ -10761,9 +10876,12 @@
       const faq=deskFAQ.find(t=>guideNormalize(t.q)===q);
       const place=/lokasi|posisi|keluarga|gps|peta|pingme jaga|live location|melacak|lacak/.test(q);
       const sleep=/mati|tidur|terkunci|dikunci|layar padam|latar belakang|tertutup|hilang|terhenti|background|minimize|terputus/.test(q);
-      const creator=/\bq *d *d\b|\bq *yuz\b|dibikin siapa|dibuat siapa|dikembangkan siapa|siapa tim pingme|pembuat|pengembang|pendiri|penggagas|pemilik|ciptaan|pencipta|owner|developer|dibuat oleh|dikembangkan oleh|siapa.*(membuat|buat|bikin|mengembangkan|mendirikan|punya|dibalik|di balik)|karya siapa|chatgpt/.test(q);
+      const founding=/\bencep yuyus\b|syamsul firdaus|(?:sejarah|asal usul|berdirinya|asal mula) pingme|didirikan|pendirian|pingme (?:dibuat|berdiri|berasal|diciptakan|lahir|didirikan)|(?:dibuat|berdiri|lahir|diciptakan).*pingme|^kapan dibuat$/.test(q);
+      const creator=/tentang pingme|\bq *d *d\b|\bq *yuz\b|dibikin siapa|dibuat siapa|dikembangkan siapa|siapa tim pingme|pembuat|pengembang|pendiri|penggagas|pemilik|ciptaan|pencipta|owner|developer|dibuat oleh|dikembangkan oleh|siapa.*(membuat|buat|bikin|mengembangkan|mendirikan|punya|dibalik|di balik)|karya siapa|chatgpt/.test(q);
       const link=/link|download|unduh|instal|pasang apk|alamat web|situs resmi/.test(q)&&!/iklan|produk|kanal|video|foto|dokumen|berkas|file|verifikasi|sandi|password|pemulihan|email|cadangan/.test(q);
       const register=/mendaftar|pendaftaran|daftar (akun|baru|di pingme|pingme)|buat akun|bikin akun|registrasi|mulai menggunakan|cara daftar|^daftar$|daftarnya/.test(q);
+      if((founding||context==='about'&&/^(kapan|di mana|dimana|siapa|tahun berapa|tanggal berapa)(?:nya)?(?: saja)?$/.test(q))&&!/grup|kanal|iklan|status/.test(q))
+        return result(byId('about-creator').textContent,'about',link);
       if(/hemat baterai|baterai|boros|posisi gagal/.test(q))return result('Di chat pribadi pilih + → Lokasi saya → Langsung, lalu centang Hemat baterai saat chat terbuka. Pembaruan sekitar 45 detik sekali bisa kurang akurat. Mode layar mati memakai pengaturan GPS Android sendiri. Jika posisi tidak terkirim selama 2 menit, sesi berhenti. Periksa izin dan jaringan sebelum memulai lagi.');
       if(/speaker|spiker|speker|pengeras suara|telinga|earpiece|headset/.test(q))return result('Saat telepon suara, APK Android 23.0.18 memilih speaker telinga jika tersedia dan tidak ada headset aktif. Ketuk pilihan keluaran suara untuk beralih antara Telinga, Speaker dan Otomatis. Panggilan video memakai pengeras suara jika tidak ada headset. Jika menu belum muncul, buka Privasi → Tentang PingMe dan periksa pembaruan komponen Android. Di web, keluaran mengikuti perangkat.');
       if(/tanpa izin|lacak.*(pakai|lewat|dengan) pin/.test(q))return result('PingMe tidak mencari HP lewat PIN. Untuk berbagi lokasi keluarga, minta persetujuan di Keluarga Terpercaya.');
@@ -10774,12 +10892,13 @@
       if(place||context==='keluarga'&&/cara(nya)?|minta|bagikan|izin/.test(q))return result(guideLive,'lokasi');
       if(/versi|pembaruan|perbarui|update|upgrade|terbaru|fitur baru|apa yang baru/.test(q)&&!/status|produk|profil/.test(q)){
         const features=/fitur|apa saja|apa yang baru|perubahan/.test(q);
-        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?(window.pmGuideNotes||'Pintasan berisi SOS Keluarga, Riwayat panggilan dan Sinkronkan grup. Brankas ada di Privasi.')+' Bot Otomatis PIN ada di Pengaturan. Anda juga bisa mengganti tema, memperbesar tulisan, mengedit gambar dan berbagi lokasi di grup. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
+        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?(window.pmGuideNotes||'Web dan PWA di layar lebar memakai tiga kolom. Buka Privasi → Tentang PingMe untuk mengenal pendiri dan tim pengembang.')+' Bot Otomatis PIN ada di Pengaturan. Anda juga bisa mengganti tema, memperbesar tulisan, mengedit gambar dan berbagi lokasi di grup. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
       }
-      if(creator&&!/grup|kanal|iklan|status/.test(q))return result((/apa itu pingme|apa fungsi pingme/.test(q)?guideAbout+'\n\n':'')+byId('about-creator').textContent,'about',link);
+      if(creator&&!/grup|kanal|iklan|status/.test(q))
+        return result((/apa itu pingme|apa fungsi pingme|tentang pingme/.test(q)?guideAbout+'\n\n':'')+byId('about-creator').textContent,'about',link);
       if(register&&!/ulang konfirmasi|lupa|gagal|tidak masuk/.test(q))return result(guideRegister,'register',true);
       if(link)return result('Ini tautan resmi PingMe. Bagikan tautan web untuk semua perangkat, atau unduh APK untuk Android.','download',true);
-      if(/apa(kah)? (itu )?(aplikasi )?pingme|pingme (itu apa|untuk apa|adalah|apa)|untuk apa|fungsi(nya)?( pingme| aplikasi ini)?$|tujuan pingme|tentang pingme|modul|fitur|keunggulan|apa saja|^pingme$|tanpa nomor/.test(q)&&!/(grup|kanal|status|brankas|etalase|notifikasi|bot|pin cantik|blokir|enkripsi|panggilan|kamera|pesan)/.test(q))return result(guideAbout,'about',true);
+      if(/apa(kah)? (itu )?(aplikasi )?pingme|pingme (itu apa|untuk apa|adalah|apa)|untuk apa|fungsi(nya)?( pingme| aplikasi ini)?$|tujuan pingme|tentang pingme|modul|fitur|keunggulan|apa saja|^pingme$|tanpa nomor/.test(q)&&!/(grup|kanal|status|brankas|etalase|notifikasi|bot|pin cantik|blokir|enkripsi|panggilan|kamera|pesan)/.test(q))return result(guideAbout+'\n\n'+byId('about-creator').textContent,'about',true);
       if(/hubungi admin|keluhan|komplain|pengaduan|bantuan admin|admin pusat|layanan informasi/.test(q)&&!/lupa|sandi/.test(q))return result('Pilih FAQ dan keluhan · AdminPingMe di bawah ini. Setelah masuk, Anda juga bisa membuka Privasi → Layanan informasi. Sertakan kendala dan versi PingMe. Jangan kirim kata sandi, OTP atau kunci pemulihan.');
       if(/blokir/.test(q))return result('Buka chat pribadi → ⋮ → Blokir / buka blokir. Daftarnya ada di Privasi → Kontak diblokir. Riwayat lama tetap ada. Grup bersama tidak ikut diblokir.');
       if(/lapor|pelanggaran|penipuan|spam|peringatan/.test(q))return result('Ketuk ⌄ pada pesan yang diterima → Laporkan pesan. Periksa bukti dan alasan sebelum mengirim. Untuk melihat peringatan atau mengajukan keberatan, buka Privasi → Pesan resmi Admin PingMe.');
@@ -11004,7 +11123,9 @@
         const lastMsg = item.latest ? (item.latest.text || '📎 Media') : (item.isGroup ? 'Grup PIN aktif' : 'PIN: ' + labelPin(item));
         const badge = item.unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px]">${Number(item.unread)}</span>` : '';
         return `
-          <div data-chat="${escapeText(id)}" onclick="openChatRoom(this.dataset.chat, ${item.isGroup})" class="px-4 py-3 hover:bg-slate-800/60 flex items-center justify-between cursor-pointer transition">
+          <div data-chat="${escapeText(id)}" aria-current="${state.activeChatId===id&&state.activeIsGroup===item.isGroup}" tabindex="0"
+               onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();this.click()}"
+               onclick="openChatRoom(this.dataset.chat, ${item.isGroup})" class="px-4 py-3 hover:bg-slate-800/60 flex items-center justify-between cursor-pointer transition">
             <div class="flex items-center space-x-3 min-w-0">
               <div class="w-11 h-11 rounded-2xl ${item.isGroup ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'} font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden">
                 ${item.photo ? `<button type="button" aria-label="Lihat foto ${escapeText(item.name)}" class="w-full h-full" data-peer="${item.isGroup?'':escapeText(item.pin)}" onclick="event.stopPropagation();openPortrait(this.dataset.peer,this.firstElementChild.src)"><img alt="" src="${escapeText(item.photo)}" class="w-full h-full object-cover" /></button>` : (item.isGroup ? '👥' : escapeText((item.name || 'P').slice(0, 2).toUpperCase()))}

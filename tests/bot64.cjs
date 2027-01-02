@@ -5,7 +5,7 @@ const assert=require('node:assert/strict')
 const css=require('node:fs').readFileSync('public/app.css','utf8')
 const html=require('node:fs').readFileSync('index.html','utf8')
 async function guide(){
-  const ctx={account:null,window:{},deskFAQ:[],URL,byId:()=>({textContent:'PingMe v23.8.65',getAttribute:()=>'/PingMe-23.0.18.apk'})}
+  const ctx={account:null,window:{},deskFAQ:[],URL,byId:()=>({textContent:'PingMe v23.8.66',getAttribute:()=>'/PingMe-23.0.18.apk'})}
   require('node:vm').runInNewContext(html.slice(html.indexOf('function initGuide()'),html.indexOf('function renderHeader()')),ctx)
   const ask=(q,topic)=>ctx.guideAnswer(q,topic).text
   for(const [q,re] of [
