@@ -104,7 +104,7 @@ async function run(){
     await A.click('#choose-location')
     await A.waitForSelector('#jaga-send:enabled')
     assert.match(await A.innerText('#jaga-to'),/Keluarga · 2 anggota/)
-    assert.equal(await A.isVisible('#jaga-mode'),false)
+    assert.equal(await A.isVisible('#jaga-mode'),true)
   }
   await preview()
   assert.equal(await A.evaluate(()=>posts.length),1)
