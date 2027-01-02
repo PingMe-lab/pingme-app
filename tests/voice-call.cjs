@@ -3,6 +3,77 @@ const assert=require('node:assert/strict')
 const {chromium}=require('playwright-core')
 const {device,media,groupCalls,alice,bob,errors}=require('./browser.cjs')
 const css=require('node:fs').readFileSync('public/app.css','utf8')
+async function sendPicture(A,B,label,retry=false){
+  const data=await A.evaluate(text=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=140;canvas.height=80
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='#5cc9cc';ctx.fillRect(0,0,140,80)
+    ctx.fillStyle='black';ctx.fillText(text,10,35)
+    return canvas.toDataURL().split(',')[1]
+  },label)
+  const [picker]=await Promise.all([A.waitForEvent('filechooser'),A.click('#call-photo')])
+  await picker.setFiles({name:'tes.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')})
+  await A.waitForSelector('#confirm-photo:enabled')
+  assert.equal(await A.inputValue('#caption'),'')
+  assert.match(await A.innerText('#photo-to'),/Bob/)
+  await A.fill('#caption',label)
+  if(retry){
+    await A.evaluate(()=>window.failUpload=true)
+    await A.click('#confirm-photo')
+    await A.waitForFunction(()=>byId('photo-result').textContent.includes('Unggah foto gagal'))
+    assert.equal(await A.inputValue('#caption'),label)
+    await A.evaluate(()=>window.failUpload=false)
+  }
+  await A.click('#confirm-photo')
+  await A.waitForSelector('#photo-review',{state:'hidden'})
+  assert(await A.isVisible('#call-modal'))
+  assert.equal(await A.inputValue('#chat-input'),'Draf tes')
+  await B.waitForFunction(text=>currentChat().messages.some(m=>!m.mine&&m.text.includes(text)&&m.cryptoFile),label)
+  const received=await B.evaluate(async text=>{
+    const m=currentChat().messages.find(m=>!m.mine&&m.text.includes(text))
+    const {data}=await client().storage.from(fileBucket).download(m.filePath)
+    const file=await P22.reveal(data,m.filePath,m.cryptoFile)
+    const img=await createImageBitmap(file)
+    return [img.width,img.height,(await asData(file)).split(',')[1]]
+  },label)
+  assert.deepEqual(received,[140,80,data])
+  console.log('PASS received and decoded image with caption',label)
+}
+async function switchVideo(A,B){
+  for(const p of [A,B]){
+    await p.waitForSelector('#call-video:enabled')
+    await p.evaluate(()=>{window.firstCall=call.id;window.firstMic=call.stream.getAudioTracks()[0]})
+  }
+  await A.click('#call-video')
+  await B.click('#video-cancel')
+  await A.waitForFunction(()=>!call.switching)
+  for(const p of [A,B])assert(await p.evaluate(()=>!call.stream.getVideoTracks().length&&call.pc.connectionState==='connected'))
+  await B.evaluate(()=>{
+    navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError')}
+  })
+  await A.click('#call-video')
+  await B.click('#video-accept')
+  await A.waitForFunction(()=>!call.switching)
+  await B.evaluate(()=>{delete navigator.mediaDevices.getUserMedia})
+  await A.click('#call-mute')
+  await B.click('#call-video')
+  await A.click('#video-accept')
+  for(const p of [A,B]){
+    await p.waitForFunction(()=>call.mode==='video'&&byId('call-remote-video').videoWidth>0)
+    assert(await p.evaluate(()=>call.id===firstCall&&call.stream.getAudioTracks()[0]===firstMic&&testPeers.length===1))
+  }
+  assert.equal(await A.evaluate(()=>firstMic.enabled),false)
+  await A.click('#call-mute')
+  await Promise.all([media(A,'video'),media(B,'video')])
+  await sendPicture(A,B,'Video aktif')
+  await A.click('#call-voice')
+  for(const p of [A,B]){
+    await p.waitForFunction(()=>call.mode==='voice'&&!call.switching)
+    assert(await p.evaluate(()=>call.id===firstCall&&!call.stream.getVideoTracks().length&&firstMic.readyState==='live'&&!byId('call-remote-audio').paused))
+  }
+  console.log('PASS reject, camera denial, upgrade both streams, mute preserved and back to voice')
+}
 async function main(){
   const browser=await chromium.launch({channel:'chrome',args:[
     '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream',
@@ -12,6 +83,7 @@ async function main(){
     const A=await device(browser,alice,css), B=await device(browser,bob,css)
     for(const [p,pin,name] of [[A,bob,'Bob'],[B,alice,'Alice']]){
       p.setDefaultTimeout(12000)
+      assert(await p.evaluate(()=>prepareNewAccount()))
       await p.evaluate(({pin,name})=>{
         const photo=name==='Bob'?document.createElement('canvas').toDataURL():''
         state.contacts.push({pin,name,photo,unread:0,messages:[]})
@@ -33,8 +105,9 @@ async function main(){
       if(mode==='voice'){
         await A.waitForFunction(()=>byId('call-duration').textContent>='00:01'&&!byId('call-duration').hidden)
         await A.waitForSelector('#voice-avatar img')
-        assert(await A.isDisabled('#call-panel .voice-only[title]'))
-        assert(await B.isDisabled('#call-photo'))
+        await A.waitForSelector('#call-video:enabled')
+        assert(await B.isDisabled('#voice-avatar'))
+        assert(await B.isEnabled('#call-photo'))
         assert.equal(await B.innerText('#voice-avatar'),'AL')
         assert(await B.isVisible('#call-system'))
         assert(!await B.isVisible('#call-output'))
@@ -46,7 +119,7 @@ async function main(){
           assert.equal(boxes[0].y,boxes[2].y)
           assert(boxes[3].y>boxes[2].y)
         }
-        await A.click('#call-photo')
+        await A.click('#voice-avatar')
         assert(await A.isVisible('#lightbox-img'))
         await A.keyboard.press('Escape')
         assert(!await A.isVisible('#image-viewer-modal'))
@@ -67,6 +140,8 @@ async function main(){
           assert(await p.isVisible('#call-modal'))
           assert.equal(await p.inputValue('#chat-input'),'Draf tes')
         }
+        await sendPicture(A,B,'Telepon aktif',true)
+        await switchVideo(A,B)
         await A.click('#call-chat')
         console.log('PASS layout, avatar, duration, audio controls, chat and return')
       }else{

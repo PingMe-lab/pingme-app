@@ -5,7 +5,7 @@ const fs = require('node:fs')
 const assert = require('node:assert/strict')
 const html = fs.readFileSync('index.html','utf8')
 const bundle22=require('../build.cjs')()
-const messages = [], errors = []
+const messages = [], errors = [],keys={},files=new Map()
 const alice = 'PM-111111111111', bob = 'PM-222222222222'
 async function device(browser,pin,css) {
   const ctx = await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}})
@@ -29,16 +29,48 @@ async function device(browser,pin,css) {
       return route.fulfill({status:201,headers,body:''})
     }
     assert.equal(u.searchParams.get('receiver_pin'),'eq.'+pin)
-    const cursor = Number(u.searchParams.get('id').slice(3))
+    const cursor = Number((u.searchParams.get('id')||'gt.0').slice(3))
     return route.fulfill({headers,json:messages.filter(m=>m.receiver_pin===pin && m.id>cursor).slice(0,50)})
   })
+  await ctx.exposeFunction('testStorage',(path,bytes)=>{
+    const [owner,receiver]=path.split('/')
+    if(bytes){
+      assert.equal(owner,pin)
+      assert(!files.has(path))
+      files.set(path,bytes)
+    }else{
+      assert([owner,receiver].includes(pin))
+      return files.get(path)
+    }
+  })
+  await ctx.exposeFunction('testKeys',async(op,data)=>{
+    if(op==='register'){keys[pin]=data.bundle;return true}
+    if(op==='key')return keys[data.peer||pin]||null
+    const members=[pin,data.peer].sort()
+    return {members,target:members.join(':'),keys,locked:true}
+  })
   await ctx.addInitScript(pin=>{
+    const backup=new Map()
     localStorage.setItem('pingme_verified_mode','1')
     const user={id:pin,email_confirmed_at:'2026-01-01'}
     window.supabase={createClient:()=>({
+      storage:{from:()=>({
+        upload:async(path,blob)=>{
+          if(window.failUpload)return {error:'test offline'}
+          await testStorage(path,Array.from(new Uint8Array(await blob.arrayBuffer())))
+          return {data:{path}}
+        },
+        download:async path=>({data:new Blob([new Uint8Array(await testStorage(path))])})
+      })},
       rpc:async(name,args)=> {
         if(name==='pingme_chat'&&args.op==='sync')return {data:Object.keys(args.data).map(id=>({id}))}
-        if(name==='pingme_secure')return {data:{target:[pin,args.data.peer].sort().join(':'),members:[pin,args.data.peer],keys:{},locked:false}}
+        if(name==='pingme_secure')return {data:await testKeys(args.op,args.data)}
+        if(name==='pingme_handoff')return {data:[]}
+        if(name==='pingme_portable'){
+          if(args.op==='put'){const id=crypto.randomUUID();backup.set(id,args.data.sealed);return {data:id}}
+          if(args.op==='get')return {data:backup.get(args.data.id)}
+          if(args.op==='public_key')return {data:await testKeys('key',{})}
+        }
         if(name!=='pingme_contact') return {data:true}
         const n=args.code.startsWith('PM-')?args.code.slice(3,9):args.code
         return {data:{pin:'PM-'+n+n,contact_pin:n}}

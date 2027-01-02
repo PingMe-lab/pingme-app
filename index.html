@@ -74,6 +74,7 @@
     #app-shell:has(#chat-room-view:not(.hidden)) > :is(header,nav){display:none!important}
     #call-modal:not(.video-full){background:radial-gradient(ellipse at 50% 36%,#164d4c,#091526 65%);overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 14px calc(22px + env(safe-area-inset-bottom));gap:14px}
     #call-modal:not(.video-full) #call-peer-name{font-size:1.6rem;overflow-wrap:anywhere}
+    #video-invite::backdrop{background:#020617ac}
     #call-duration{font:600 18px/1.6 monospace;color:#82f5d2}
     #call-modal:not(.video-full) #call-stage{background:none;border:none;flex:1 0 140px;overflow:visible}
     #voice-avatar{width:min(66vw,34dvh,300px);height:auto;aspect-ratio:1;font-size:3rem;box-shadow:0 0 0 6px #ffffff10,0 0 0 14px #ffffff06}
@@ -284,7 +285,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.59</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.60</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -1089,6 +1090,13 @@
       <button id="conference-leave" class="p-3 rounded-xl bg-rose-600" onclick="rejectOrEndCall()">Keluar</button>
     </div>
   </section>
+  <dialog id="video-invite" aria-labelledby="video-prompt" class="m-auto w-80 max-w-[92vw] rounded-3xl bg-slate-900 p-5 text-white">
+    <p id="video-prompt" role="status" class="mb-4 break-words text-center"></p>
+    <div class="flex gap-3">
+      <button id="video-cancel" autofocus onclick="stopSwitch(call)" class="flex-1 rounded-xl bg-slate-700 p-3">Tolak</button>
+      <button id="video-accept" onclick="prepareCamera(call,call.switching)" class="flex-1 rounded-xl bg-emerald-400 p-3 font-bold text-slate-950">Terima</button>
+    </div>
+  </dialog>
   <button hidden id="call-return" onclick="showVoiceCall()">☎ Kembali ke telepon</button>
   <div id="call-modal" class="hidden fixed inset-0 bg-slate-950/95 z-50 flex-col justify-between p-6 text-center">
     <div class="space-y-1 pt-4">
@@ -1098,7 +1106,7 @@
       <p id="call-status-text" class="text-xs text-slate-400">Menghubungkan...</p><button hidden type="button" id="call-wait-audio" onclick="retryRingback()" class="rounded-xl px-3 py-2 text-xs text-emerald-200 bg-slate-900/90" style="pointer-events:auto">🔊 Pulihkan nada tunggu</button>
     </div>
     <div id="call-stage" class="relative w-full max-w-xs mx-auto h-64 bg-slate-900 rounded-3xl border border-slate-800 overflow-hidden flex items-center justify-center">
-      <div id="voice-avatar" hidden class="w-32 h-32 rounded-full bg-emerald-700 text-white text-4xl font-bold flex items-center justify-center overflow-hidden"></div>
+      <button id="voice-avatar" type="button" onclick="showCallPhoto()" aria-label="Lihat foto profil" disabled hidden class="w-32 h-32 rounded-full bg-emerald-700 text-white text-4xl font-bold flex items-center justify-center overflow-hidden"></button>
       <video id="call-remote-video" autoplay playsinline class="w-full h-full object-cover"></video>
       <video id="call-local-video" autoplay playsinline muted class="w-24 h-32 object-cover rounded-2xl border-2 border-emerald-400 absolute bottom-3 right-3 bg-black"></video>
       <audio id="call-remote-audio" autoplay playsinline></audio>
@@ -1106,8 +1114,9 @@
     <div id="call-panel" class="flex flex-wrap items-center justify-center gap-2 pb-4">
       <button id="call-play" hidden onclick="playRemote()" class="p-2 text-xs text-emerald-300">Putar suara</button>
       <button hidden id="call-flip" onclick="flipCallCamera()" class="p-2 rounded-xl bg-slate-800 text-xs">Balik kamera</button>
-      <button class="voice-only" disabled title="Video belum tersedia saat panggilan suara"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3l18 18M8 5h5a2 2 0 0 1 2 2v4l6-4v10l-3-2M3 7v10a2 2 0 0 0 2 2h10"/></svg>Video</button>
-      <button class="voice-only" id="call-photo" onclick="showCallPhoto()"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="M4 18l5-5 3 3 4-5 5 6"/></svg>Foto</button>
+      <button hidden id="call-voice" onclick="stopSwitch(call)" class="p-2 rounded-xl bg-slate-800 text-xs">Kembali ke suara</button>
+      <button class="voice-only" id="call-video" disabled onclick="beginSwitch(call,crypto.randomUUID(),false)"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="13" height="14" rx="3"/><path d="M15 10l7-4v12l-7-4Z"/></svg>Video</button>
+      <button id="call-photo" class="p-2 rounded-xl bg-slate-800 text-xs" onclick="callImage()"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="M4 18l5-5 3 3 4-5 5 6"/></svg>Kirim gambar</button>
       <button class="voice-only" id="call-chat" onclick="chatDuringCall()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 16a3 3 0 0 1-3 3H9l-6 3V6a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3Z M8 9h8M8 13h5"/></svg>Obrolan</button>
       <select hidden id="call-output" aria-label="Keluaran suara" class="rounded-xl bg-slate-800 text-white text-xs p-2" style="max-width:9rem;min-height:44px">
         <option value="check" disabled>🔈 Suara</option>
@@ -3942,6 +3951,7 @@
     });
     window.addEventListener('keydown',e=>{
       if(e.key!=='Escape'||e.defaultPrevented)return;
+      if(call&&photoDraft?.route.callId&&!photoDraft.busy&&!document.querySelector('dialog[open]')){discardPhoto();return;}
       if(call&&call.photoViewer===lightboxSeq){closeModal('image-viewer-modal');return;}
       if(!state.activeChatId||call)return;
       if(!byId('image-viewer-modal').classList.contains('hidden')){closeModal('image-viewer-modal');return;}
@@ -3999,6 +4009,7 @@
       leaveRoom();switchTab('chats');return true;
     }
     window.pmAndroidBack=()=>{
+      if(call?.switching&&byId('video-invite').open){stopSwitch(call);return true;}
       if(call&&call.photoViewer===lightboxSeq){closeModal('image-viewer-modal');return true;}
       if(call&&!byId('call-return').hidden&&!document.querySelector('dialog[open], [id$="-modal"]:not(.hidden)')){
         showVoiceCall();return true;
@@ -4543,9 +4554,10 @@
       clearTimeout(fileNote.timer);
       if(text) fileNote.timer=setTimeout(()=>{note.hidden=true;},10000);
     }
-    function chooseAttachment(kind){
+    function chooseAttachment(kind,callId){
       const input=document.getElementById('pick-'+kind);
       input.destination=destination();
+      if(callId&&input.destination)input.destination.callId=callId;
       if(!sameDestination(input.destination))return fileNote('Pilih chat terlebih dahulu.');
       input.value='';
       fileNote('Pilih berkas dari perangkat. Jika pemilih tidak muncul, buka PingMe di Chrome.');
@@ -4572,7 +4584,7 @@
       if(!currentChat()||file.size>25*1024*1024)return fileNote('Pilih gambar maksimal 25 MB.');
       discardPhoto();byId('attach-drawer').classList.add('hidden');
       const src=URL.createObjectURL(file);
-      const original=byId('chat-input').value;
+      const original=route.callId?'':byId('chat-input').value;
       photoDraft={route,file,title,src,target:currentChat(),original,carry:original.length<=1000};
       byId('photo-cancel').disabled=false;
       byId('photo-add').disabled=false;
@@ -4652,6 +4664,7 @@
           const input=byId('chat-input');
           if(d.carry&&currentChat()===d.target&&input.value===d.original){input.value='';roomDrafts.delete(state.activeChatId);}
           discardPhoto();
+          if(d.route.callId)showToast('Gambar terkirim ke '+d.route.name+'.');
         }else note.textContent=(d.sentCount||0)+' dari '+(d.batchTotal||1)+' foto terkirim. '+(d.error||'Tekan Coba lagi untuk melanjutkan foto yang belum terkirim.');
       }catch{if(d===photoDraft)note.textContent=(d.sentCount||0)+' foto berhasil dikirim. Periksa koneksi dan coba lagi untuk sisanya.';}
       finally{
@@ -4662,6 +4675,9 @@
     function sendMediaFile(e,type) {
       const route=e.target.destination;
       delete e.target.destination;
+      if(route?.callId&&(call?.id!==route.callId||call.peer!==route.id||!sameDestination(route))){
+        e.target.value='';return showToast('Panggilan atau tujuan berubah. Gambar tidak dikirim.');
+      }
       if(!sameDestination(route)){e.target.value='';return fileNote('Chat berubah. Berkas tidak dikirim.');}
       const files=Array.from(e.target.files||[]),file=files[0];
       e.target.value='';
@@ -7554,6 +7570,130 @@
       }
     });
 
+    // Negotiate a spare video track without opening either camera. Keep audio on
+    // the original stream and exchange consent only on this call's data channel.
+    function bindVideoControl(c,channel){
+      if(call!==c||c.control||channel.label!=='pingme-video-1'){channel.close();return;}
+      c.control=channel;
+      const hello=()=>{
+        if(call===c&&c.cameraSlot?.currentDirection==='sendrecv')channel.send('hello');
+      };
+      if(channel.readyState==='open')hello();else channel.onopen=hello;
+      channel.onclose=()=>{
+        if(call!==c)return;
+        byId('call-video').disabled=true;
+        stopSwitch(c,false);
+      };
+      channel.onmessage=({data})=>{
+        if(call!==c||typeof data!=='string'||data.length>64)return;
+        if(data==='hello'&&c.cameraSlot?.currentDirection==='sendrecv'){
+          byId('call-video').disabled=false;return;
+        }
+        const [action,id]=data.split(':');
+        if(!/^[0-9a-f-]{36}$/.test(id)||byId('call-video').disabled)return;
+        const s=c.switching;
+        if(action==='ask'){
+          if(s||document.hidden||photoDraft||document.querySelector('dialog[open]')){
+            channel.send('stop:'+id);return;
+          }
+          beginSwitch(c,id,true);
+        }else if(s&&s.id===id){
+          if(action==='stop')stopSwitch(c,false);
+          if(action==='yes'&&s.phase==='waiting')prepareCamera(c,s);
+          if(action==='ready'&&s.phase==='preparing'){
+            s.peerReady=true;
+            activateVideo(c,s);
+          }
+        }
+      };
+    }
+    function beginSwitch(c,id,incoming){
+      if(!c||c.switching||c.control?.readyState!=='open')return;
+      const s=c.switching={id,phase:incoming?'incoming':'waiting'};
+      const dlg=byId('video-invite');
+      byId('video-prompt').textContent=incoming?peerLabel(c.peer)+' ingin beralih ke video. Aktifkan kamera Anda?':'Menunggu persetujuan '+peerLabel(c.peer)+'…';
+      byId('video-accept').hidden=!incoming;
+      byId('video-cancel').textContent=incoming?'Tolak':'Batal';
+      dlg.oncancel=e=>{e.preventDefault();stopSwitch(c);};
+      dlg.showModal();
+      s.timer=setTimeout(()=>{if(c.switching===s)stopSwitch(c);},30000);
+      if(!incoming)c.control.send('ask:'+id);
+    }
+    async function prepareCamera(c,s){
+      if(call!==c||!s||!['incoming','waiting'].includes(s.phase))return;
+      const incoming=s.phase==='incoming';
+      s.phase='preparing';
+      byId('video-prompt').textContent='Menyiapkan kamera kedua pihak…';
+      byId('video-accept').hidden=true;
+      byId('video-cancel').textContent='Batal';
+      try{
+        if(incoming)c.control.send('yes:'+s.id);
+        const camera=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'user'}}});
+        const track=camera.getVideoTracks()[0];
+        if(call!==c||c.switching!==s){camera.getTracks().forEach(t=>t.stop());return;}
+        if(!track||track.readyState!=='live')throw Error();
+        track.enabled=false;
+        s.track=track;
+        track.onended=()=>{if(c.switching===s)stopSwitch(c);};
+        await c.cameraSlot.sender.replaceTrack(track);
+        if(call!==c||c.switching!==s)return;
+        s.ready=true;
+        c.control.send('ready:'+s.id);
+        activateVideo(c,s);
+      }catch{
+        if(call===c&&c.switching===s){
+          stopSwitch(c);
+          showToast('Kamera tidak tersedia. Panggilan suara tetap aktif.');
+        }
+      }
+    }
+    function activateVideo(c,s){
+      if(!s.ready||!s.peerReady||s.phase!=='preparing')return;
+      clearTimeout(s.timer);
+      s.phase='active';
+      byId('video-invite').close();
+      if(c.photoViewer===lightboxSeq)closeModal('image-viewer-modal');
+      showVoiceCall();
+      c.stream.addTrack(s.track);
+      byId('call-local-video').srcObject=c.stream;
+      byId('call-remote-video').srcObject=new MediaStream([c.cameraSlot.receiver.track]);
+      s.track.enabled=true;
+      setCallVideo(c,true);
+    }
+    function setCallVideo(c,enabled){
+      c.mode=enabled?'video':'voice';
+      byId('call-modal').classList.toggle('video-full',enabled);
+      byId('call-mode-badge').textContent=enabled?'Panggilan video':'Panggilan suara';
+      byId('voice-avatar').hidden=enabled;
+      for(const id of ['call-local-video','call-remote-video','call-flip','call-voice'])byId(id).hidden=!enabled;
+      if(c.output)callAudio(c,c.mode);
+      if(enabled)void playRemote();
+    }
+    function stopSwitch(c,notify=true){
+      const s=c?.switching;
+      if(!s)return;
+      c.switching=null;
+      clearTimeout(s.timer);
+      byId('video-invite').close();
+      if(notify&&c.control.readyState==='open')c.control.send('stop:'+s.id);
+      if(s.track){
+        s.track.stop();
+        c.stream.removeTrack(s.track);
+        void c.cameraSlot.sender.replaceTrack(null).catch(()=>{});
+      }
+      if(s.phase==='active'){
+        byId('call-local-video').srcObject=byId('call-remote-video').srcObject=null;
+        setCallVideo(c,false);
+      }
+      if(!notify)showToast('Panggilan dilanjutkan dengan suara.');
+    }
+    function callImage(){
+      const c=call;
+      if(!c||c.room||photoDraft)return showToast('Selesaikan pratinjau sebelumnya.');
+      if(state.activeChatId!==c.peer||state.activeIsGroup)openChatRoom(c.peer,false);
+      if(currentChat()?.pin!==c.peer||state.activeIsGroup)return showToast('Kontak tidak tersedia.');
+      chooseAttachment('image',c.id);
+    }
     function showCallPhoto(){
       const src=byId('voice-avatar').querySelector('img')?.src;
       if(!call||call.room||call.mode==='video'||!src)return;
@@ -7622,6 +7762,7 @@
       if(c.links)for(const link of c.links.values())noteConnection(c,link.pc);
       const result=callOutcome(c);recordCall(c,result==='Tak terjawab',result);
       const missed=inform&&!c.offer&&c.sent&&c.phase==='waiting';
+      if(c.control){c.control.onclose=null;stopSwitch(c);c.control.close();}
       clearInterval(c.durationInterval);
       byId('call-duration').hidden=true;
       byId('call-return').hidden=true;
@@ -7731,6 +7872,7 @@
       const sender=c.pc.getSenders().find(s=>s.track===old);
       if (!sender) return;
       c.flipping=true;
+      const switching=c.switching;
       const facing=old.getSettings().facingMode || c.facing || 'user';
       old.stop();
       for (const side of [facing==='user'?'environment':'user',facing]){
@@ -7738,8 +7880,10 @@
         try {
           const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:side}},audio:false});
           track=stream.getVideoTracks()[0];
-          if (call!==c) {track.stop();return;}
+          if(call!==c||c.switching!==switching){track.stop();c.flipping=false;return;}
           await sender.replaceTrack(track);
+          if(call!==c||c.switching!==switching){track.stop();c.flipping=false;return;}
+          if(switching){switching.track=track;track.onended=()=>{if(c.switching===switching)stopSwitch(c);};}
           c.stream.removeTrack(old);c.stream.addTrack(track);
           c.facing=track.getSettings().facingMode || side;
           $call('call-local-video').srcObject=c.stream;
@@ -7749,6 +7893,7 @@
         } catch (_) { track?.stop(); }
       }
       c.flipping=false;
+      if(switching&&c.switching===switching)stopSwitch(c);
       showToast('Video tidak tersedia. Suara tetap aktif.');
     }
     async function callNetwork(){
@@ -7793,13 +7938,16 @@
       avatar.hidden=video;
       avatar.textContent=peerLabel(c.peer).slice(0,2).toUpperCase();
       const photo=state.contacts.find(x=>x.pin===c.peer)?.photo;
-      byId('call-photo').disabled=true;
+      byId('call-photo').disabled=byId('call-chat').disabled;
+      byId('call-video').disabled=true;
+      byId('call-voice').hidden=true;
+      avatar.disabled=true;
       if(!video&&photo){
         const img=new Image();
         img.onload=()=>{
           if(call!==c)return;
           avatar.replaceChildren(img);
-          byId('call-photo').disabled=false;
+          avatar.disabled=false;
         };
         img.className='w-full h-full object-cover';img.src=photo;
       }
@@ -7819,10 +7967,18 @@
         if (call!==c) return;
         const pc = c.pc = new RTCPeerConnection({iceServers});
         stream.getTracks().forEach(t => pc.addTrack(t,stream));
+        if(!video&&pc.addTransceiver&&pc.createDataChannel){
+          if(c.offer)pc.ondatachannel=e=>bindVideoControl(c,e.channel);
+          else{
+            c.cameraSlot=pc.addTransceiver('video',{direction:'sendrecv'});
+            bindVideoControl(c,pc.createDataChannel('pingme-video-1'));
+          }
+        }
         pc.oniceconnectionstatechange=()=>noteConnection(c,pc);
         pc.ontrack = event => {
           event.track.addEventListener?.('unmute',()=>{noteConnection(c,pc);if(call===c&&event.track.kind==='audio')void playRemote()},{once:true});
           if (call !== c) return;
+          if(!video&&event.track.kind==='video')return;
           const remote = $call(video ? 'call-remote-video' : 'call-remote-audio');
           if (!remote.srcObject) remote.srcObject = new MediaStream();
           remote.srcObject.addTrack(event.track);
@@ -7841,7 +7997,13 @@
             c.disconnect = setTimeout(() => finishCall(c,'Koneksi terputus.',true),10000);
           } else if (pc.connectionState === 'failed') finishCall(c,'Sambungan gagal. Coba lagi melalui Wi-Fi atau data seluler lain.',true);
         };
-        if (c.offer) await applyRemote(c,c.offer);
+        if(c.offer){
+          await applyRemote(c,c.offer);
+          if(!video&&pc.getTransceivers){
+            c.cameraSlot=pc.getTransceivers().find(t=>t.receiver.track.kind==='video');
+            if(c.cameraSlot)c.cameraSlot.direction='sendrecv';
+          }
+        }
         await pc.setLocalDescription(c.offer ? await pc.createAnswer() : await pc.createOffer());
         // Include early local candidates in the SDP, then trickle later candidates.
         if (pc.iceGatheringState !== 'complete') await new Promise(resolve => {
@@ -8141,7 +8303,9 @@
       const c = call;
       if (!c) return;
       try {
-        await $call(c.mode === 'video' ? 'call-remote-video' : 'call-remote-audio').play();
+        const players=[c.mode==='video'?'call-remote-video':'call-remote-audio'];
+        if(c.switching?.phase==='active')players.push('call-remote-audio');
+        await Promise.all(players.map(id=>$call(id).play()));
         if (call === c) $call('call-play').hidden = true;
       } catch (_) { if (call === c) $call('call-play').hidden = false; }
     }
