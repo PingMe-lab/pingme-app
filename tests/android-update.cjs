@@ -184,20 +184,20 @@ async function run(){
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23019,version:'23.0.18',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.61',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.62',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.61')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.62')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
    assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.18'))
    assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.18'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.62',notes:['Perubahan uji']},current))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.63',notes:['Perubahan uji']},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
    assert.equal(await page.locator('#update-notes').textContent(),'Perubahan uji')
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.62 tersedia')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.63 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){

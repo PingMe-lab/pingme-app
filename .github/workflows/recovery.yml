@@ -1,7 +1,7 @@
 name: PingMe recovery tests
 on:
   push:
-    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819','test/links-23820','test/android-23821','test/android-23822','test/version-23823','test/report-23824','test/block-23825','test/warnings-23826','test/privacy-23827','test/auto-23828','test/amanah-23829','test/notify-23830','test/privacy-23831','test/resume-23832','test/call-23833','test/jaga-23834','test/gps-23835','test/live-23836','test/family-23837','test/help-23838','test/guide-23839','test/audio-23840','test/jaga-23841','test/find-23842','test/find-23843','test/family-23844','test/receipts-23845','test/receipts-23846','test/map-23847','test/media-23848','test/audio-23849','test/stickers-23850','test/privacy-23851','test/group-23852','test/lock-23853','test/audit-23854','test/channel-23855','test/profile-23856','test/crop-23857','test/scroll-23858','test/call-23859','test/call-23860','test/paste-23861']
+    branches: ['test/pin-sync-23813','test/activity-23814','test/message-menu-23815','test/media-calls-23816','test/ringback-23817','test/notification-setup-23818','test/share-23819','test/links-23820','test/android-23821','test/android-23822','test/version-23823','test/report-23824','test/block-23825','test/warnings-23826','test/privacy-23827','test/auto-23828','test/amanah-23829','test/notify-23830','test/privacy-23831','test/resume-23832','test/call-23833','test/jaga-23834','test/gps-23835','test/live-23836','test/family-23837','test/help-23838','test/guide-23839','test/audio-23840','test/jaga-23841','test/find-23842','test/find-23843','test/family-23844','test/receipts-23845','test/receipts-23846','test/map-23847','test/media-23848','test/audio-23849','test/stickers-23850','test/privacy-23851','test/group-23852','test/lock-23853','test/audit-23854','test/channel-23855','test/profile-23856','test/crop-23857','test/scroll-23858','test/call-23859','test/call-23860','test/paste-23861','test/chat-23862']
 permissions:
   contents: read
 jobs:
@@ -41,6 +41,14 @@ jobs:
       - name: Test receipt permissions with isolated PostgreSQL fixtures
         run: |
           sudo systemctl start postgresql
+          sed '/^-- ORIGINAL/{
+            r supabase/migrations/20261220192000_conversations.sql
+            d
+          }
+          /^-- MIGRATION/{
+            r supabase/migrations/20270102080000_group_history_cutoff.sql
+            d
+          }' tests/group62.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1
           sed '/^-- MIGRATION/{
             r supabase/migrations/20270101070000_profile_hd.sql
             d
@@ -75,6 +83,7 @@ jobs:
           }' tests/media16.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1
       - run: npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
       - run: node build.cjs
+      - run: node tests/chat62.cjs
       - run: node tests/paste-image.cjs
       - run: node tests/voice-call.cjs
       - run: node tests/portrait56.cjs

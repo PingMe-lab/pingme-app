@@ -108,6 +108,8 @@
     #status-creator-modal>div,#status-viewer-modal{overflow:auto;max-height:96dvh}
     #status-creator-modal button{min-height:40px}
     #room-head{position:relative;z-index:4;padding-top:max(8px,env(safe-area-inset-top))}
+    #chat-input{resize:none;field-sizing:content;min-height:42px;max-height:min(8.5em,30dvh);overflow-y:auto}
+    #send-chat{min-height:42px;font-size:15px}
     #room-title,#chat-input{font-size:16px;line-height:1.4}
     #chat-messages .message-bubble{position:relative;min-width:0;padding:5px 10px;font-size:15px;line-height:1.35;font-weight:500}
     #chat-messages .with-menu{padding-right:38px;min-height:38px}
@@ -223,6 +225,45 @@
     #source-code::placeholder{font-size:14px;letter-spacing:normal}
     #pair-number{overflow-wrap:anywhere;text-align:center;font-size:clamp(20px,7vw,30px);letter-spacing:.12em}
     #tab-privasi select{max-width:42vw;font-size:13px}
+    #app-shell,[data-theme="pingme"]{--pm-bg:#020617;--pm-panel:#0f172a;--pm-tint:#1e293b;--pm-chat:16px;--pm-label:14px}
+    #app-shell[data-size="kecil"]{--pm-chat:14px;--pm-label:13px}
+    #app-shell[data-size="besar"]{--pm-chat:22px;--pm-label:18px}
+    #app-shell[data-theme="rimba"],#appearance [data-theme="rimba"]{--pm-bg:#041c19;--pm-panel:#0b352e;--pm-tint:#145346}
+    #app-shell[data-theme="laut"],#appearance [data-theme="laut"]{--pm-bg:#031830;--pm-panel:#102f52;--pm-tint:#164873}
+    #app-shell[data-theme="senja"],#appearance [data-theme="senja"]{--pm-bg:#200f28;--pm-panel:#3b1e40;--pm-tint:#542851}
+    #app-shell,#app-shell>header,#app-shell>nav,#room-head,#app-shell #composer,#app-shell #tab-privasi>details{background-color:var(--pm-panel)}
+    #app-shell :is(#chat-messages,#theme-preview,#chat-list){background:linear-gradient(145deg,var(--pm-panel),var(--pm-bg)) center/cover}
+    #app-shell.has-wallpaper :is(#chat-messages,#theme-preview){background-image:linear-gradient(#02061773,#02061799),var(--pm-image)}
+    #app-shell.has-wallpaper #chat-list{background-image:linear-gradient(#020617d9,#020617d9),var(--pm-image)}
+    #chat-messages .message-bubble.bg-slate-800,#theme-preview span:first-child{background:var(--pm-tint);color:white}
+    #chat-messages .message-bubble.bg-emerald-600,#theme-preview span:last-child{background:#047457;color:white}
+    #theme-preview{border-radius:16px;padding:14px;display:grid;gap:10px}
+    #theme-preview span{max-width:90%;padding:6px 12px;border-radius:14px;justify-self:start}
+    #theme-preview span:last-child{justify-self:end}
+    #chat-messages .message-bubble,#chat-messages .media-caption,#chat-input,#theme-preview,#chat-list .truncate.text-white{font-size:var(--pm-chat);line-height:1.42}
+    #chat-list .truncate.text-slate-400{font-size:var(--pm-label);line-height:1.45;color:#cbd5e1}
+    #app-shell[data-size=besar] :is(#room-title,#header-name,#tab-privasi summary,#prefs-nav button,#send-chat){font-size:18px;line-height:1.35}
+    #app-shell[data-size=besar] #tab-privasi :is(label,p,button,input,select,.privacy-row span),
+    #app-shell[data-size=besar] :is(#attach-drawer button,#search-chat,#reply-preview-text,#room-options button){font-size:16px;line-height:1.45}
+    #app-shell[data-size=besar] #chat-messages :is(.message-time,.chat-day,.truncate,.font-bold){font-size:15px;line-height:1.35}
+    #app-shell[data-size=besar] .nav-btn>span:last-child{font-size:clamp(12px,3.55vw,15px)}
+    @media(max-width:390px){
+      #app-shell>header{padding:8px;gap:6px}
+      #app-shell>header>div:first-child>div{margin-left:8px}
+      #app-shell>header>div:first-child>div>div:first-child{flex-wrap:wrap}
+      #app-shell>header>div:last-child button{padding-inline:8px;min-height:38px}
+      #app-shell>header>div:last-child button:first-child span:first-child,.nav-btn .settings-cog{display:none}
+      #app-shell>header>div:last-child button:first-child span:last-child,#cloud-badge{margin-left:0}
+      #header-name{width:100%;line-height:1.2}
+      #app-shell>header #cloud-badge{font-size:10px;background:transparent;border:0;padding:0}
+    }
+    #appearance{font-size:var(--pm-label);line-height:1.45}
+    #appearance legend{margin:0 0 8px;font-weight:700;color:#e2e8f0}
+    #appearance button{padding:8px 3px;min-height:46px;border-radius:12px;background:#1e293b;border:1px solid #475569;font-weight:700}
+    #appearance button:focus-visible{outline:3px solid #6ee7b7;outline-offset:2px}
+    #appearance [data-theme]::before{content:'';display:inline-block;width:1.15em;height:1.15em;border-radius:50%;margin-right:7px;vertical-align:-.2em;border:1px solid #cbd5e1;background:linear-gradient(135deg,var(--pm-tint) 60%,#34d399 60%)}
+    #appearance [data-size=kecil]{font-size:14px}
+    #appearance [data-size=besar]{font-size:19px}
     </style>
 <style>
 @media (orientation: landscape) and (max-height: 600px) {
@@ -310,7 +351,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.61</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.62</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -450,6 +491,37 @@
           <p class="text-xs text-slate-400">Pilih foto asli, geser dan atur ukurannya, lalu ketuk Simpan foto. Gunakan Foto utuh agar seluruh gambar terlihat.</p>
           <input type="file" accept="image/*" onchange="updateMyProfilePhoto(event)" class="text-xs text-slate-300" />
           <button type="button" onclick="saveMyProfile()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl cursor-pointer">💾 Simpan Profil</button>
+        </details>
+
+        <details id="appearance" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <summary>Tampilan dan ukuran tulisan</summary>
+          <div id="theme-preview" aria-label="Pratinjau obrolan">
+            <span>Selamat pagi!</span>
+            <span>Sampai jumpa nanti</span>
+          </div>
+          <fieldset>
+            <legend>Ukuran tulisan</legend>
+            <div class="grid grid-cols-3 gap-1">
+              <button type="button" data-size="kecil" onclick="setLook(this)">Kecil</button>
+              <button type="button" data-size="sedang" onclick="setLook(this)">Sedang</button>
+              <button type="button" data-size="besar" onclick="setLook(this)">Besar</button>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Warna tema</legend>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" data-theme="pingme" onclick="setLook(this)">PingMe</button>
+              <button type="button" data-theme="rimba" onclick="setLook(this)">Rimba</button>
+              <button type="button" data-theme="laut" onclick="setLook(this)">Laut</button>
+              <button type="button" data-theme="senja" onclick="setLook(this)">Senja</button>
+            </div>
+          </fieldset>
+          <div class="space-y-2">
+            <input type="file" hidden id="wallpaper-file" accept="image/jpeg,image/png,image/webp" onchange="saveWallpaper(this.files[0]);this.value=''">
+            <button type="button" id="choose-wallpaper" onclick="byId('wallpaper-file').click()" class="w-full text-emerald-200">Pilih gambar latar chat</button>
+            <button type="button" id="remove-wallpaper" hidden onclick="saveWallpaper(null)" class="w-full">Hapus gambar latar</button>
+            <p class="text-slate-300">Tampilan tersimpan di perangkat ini. Hanya Anda yang melihat gambar latar.</p>
+          </div>
         </details>
 
         <details id="sounds" ontoggle="if(this.open)prepareSound()" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
@@ -626,7 +698,7 @@
           <summary class="font-bold text-emerald-300 cursor-pointer py-1">Informasi aplikasi · FAQ keamanan data</summary>
           <p class="rounded-xl px-3 py-3 bg-slate-950 text-emerald-300 font-semibold">Developer PingMe : Q'DD (Q'yuz Digital Developer) 2026</p>
           <p><b>Data apa yang dipakai?</b><br>Email untuk verifikasi dan pemulihan. PIN publik, nama dan foto untuk mengenali akun. Pesan, lampiran, keanggotaan grup dan pesanan disimpan agar layanan berfungsi. PingMe menggunakan Vercel untuk aplikasi web dan Supabase untuk akun dan penyimpanan.</p>
-          <p><b>Siapa yang dapat membaca chat?</b><br>Untuk akun terverifikasi, aturan akses membatasi percakapan pribadi dan berkas privat pada peserta terkait. Pesan grup dibagikan kepada anggota. Koneksi ke server memakai HTTPS. Jika kedua akun siap, enkripsi chat pribadi aktif otomatis. Admin mengaktifkan enkripsi grup. Hanya pesan baru bertanda 🔒 yang memakai enkripsi ujung ke ujung, termasuk isi lampiran. Pesan lama, chat biasa, status, panggilan dan transaksi tidak dilindungi fitur ini. Server mengetahui peserta, waktu, ukuran berkas dan keanggotaan. Perangkat menyimpan salinan terbaca. Cadangan kunci yang bocor bersama kodenya bisa membuka riwayat. Verifikasi QR untuk memeriksa identitas. Fitur ini belum diaudit secara independen.</p>
+          <p><b>Siapa yang dapat membaca chat?</b><br>Untuk akun terverifikasi, aturan akses membatasi percakapan pribadi dan berkas privat pada peserta terkait. Anggota yang baru bergabung atau masuk kembali hanya menerima pesan sejak bergabung terakhir kali. Koneksi ke server memakai HTTPS. Jika kedua akun siap, enkripsi chat pribadi aktif otomatis. Admin mengaktifkan enkripsi grup. Hanya pesan baru bertanda 🔒 yang memakai enkripsi ujung ke ujung, termasuk isi lampiran. Pesan lama, chat biasa, status, panggilan dan transaksi tidak dilindungi fitur ini. Server mengetahui peserta, waktu, ukuran berkas dan keanggotaan. Perangkat menyimpan salinan terbaca. Cadangan kunci yang bocor bersama kodenya bisa membuka riwayat. Verifikasi QR untuk memeriksa identitas. Fitur ini belum diaudit secara independen.</p>
           <p><b>Siapa yang melihat identitas saya?</b><br>PIN adalah alamat kontak. Foto profil dapat terlihat oleh lawan chat dan anggota grup. Status baru terlihat selama 24 jam bagi kontak yang saling berkirim pesan dan anggota grup yang sama. Orang yang melihat dapat menyimpan salinan. Berakhirnya tampilan tidak menjamin semua salinan langsung terhapus.</p>
           <p><b>Bagaimana dengan pembayaran?</b><br>Produk dan PIN penjual dapat dilihat pengguna terverifikasi. Pemesan dan admin dapat memeriksa struk. Admin juga melihat email pesanan PIN cantik. Tutupi informasi lain yang tidak diperlukan pada struk.</p>
           <p><b>Apakah keluar menghapus data?</b><br>Riwayat, pesan tertunda dan catatan Brankas dapat tertinggal di perangkat. Riwayat akun terverifikasi dienkripsi saat disimpan. Kuncinya ada di perangkat yang sama. Hapus untukku hanya menghapus salinan lokal. Menghapus data situs dapat menghilangkan pesan yang belum dikirim. Kunci layar dan jangan simpan rahasia di Brankas.</p>
@@ -752,8 +824,8 @@
         <form id="composer" onsubmit="sendTextMessage(event)" class="p-2 bg-slate-900 border-t border-slate-800 flex items-center space-x-1.5 shrink-0">
           <button type="button" onclick="toggleAttachDrawer()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-base flex items-center justify-center shrink-0 cursor-pointer">+</button>
           <button id="btn-voice-note" type="button" onclick="toggleVoiceNote()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center justify-center shrink-0 cursor-pointer">🎙️</button>
-          <input id="chat-input" aria-label="Ketik pesan atau tempel gambar" onpaste="pasteChatImage(event)" onbeforeinput="if(event.inputType==='insertFromPaste'&&event.dataTransfer)pasteChatImage(event)" type="text" autocomplete="off" placeholder="Ketik pesan..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 min-w-0" />
-          <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shrink-0 cursor-pointer">➤</button>
+          <textarea rows="1" enterkeyhint="enter" id="chat-input" aria-label="Ketik pesan atau tempel gambar" onpaste="pasteChatImage(event)" onbeforeinput="if(event.inputType==='insertFromPaste'&&event.dataTransfer)pasteChatImage(event)" autocomplete="off" placeholder="Ketik pesan..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 min-w-0"></textarea>
+          <button id="send-chat" type="submit" class="px-3 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold shrink-0 cursor-pointer">Kirim</button>
         </form>
       </div>
 
@@ -779,7 +851,7 @@
       </button>
       <button type="button" data-tab="privasi" onclick="switchTab('privasi')" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer">
         <span class="text-lg leading-none">🛡️</span>
-        <span class="text-[11px] font-bold mt-1">Privasi ⚙</span>
+        <span class="text-[11px] font-bold mt-1">Privasi<span class="settings-cog" aria-hidden="true"> ⚙</span></span>
       </button>
     </nav>
 
@@ -834,7 +906,7 @@
         <p><b>Bantuan pendaftaran · 24 jam.</b> Permintaan bantuan pendaftaran yang melewati batas ini keluar dari daftar aktif. Pembersihan dilakukan saat layanan bantuan pendaftaran digunakan. Batas ini tidak berlaku untuk keluhan dan laporan pesan.</p>
         <p><b>Riwayat panggilan · 100 catatan terbaru di perangkat.</b> Saat daftar penuh, catatan baru menggantikan yang paling lama. Batas ini hanya untuk daftar panggilan di aplikasi.</p>
         <p><b>Temukan HP Saya.</b> Saat Anda meminta titik pribadi, perangkat mengenkripsi satu lokasi, waktu dan perkiraan akurasi ke dalam berkas .pmj. PingMe tidak menyimpan berkas ini di server. Hapus sendiri semua salinan yang tidak dibutuhkan. Siapa pun yang memegang berkas dan frasanya dapat membukanya. Membuka titik di Google Maps mengirim koordinat ke Google. Hub Pencari Google mengelola pencarian, dering dan penguncian perangkat secara terpisah.</p>
-        <p><b>PingMe Jaga.</b> Anda memilih titik atau tautan dan penerima sebelum mengirim. Lokasi sekali kirim tersimpan di chat pribadi terenkripsi. Saat berbagi langsung, hanya undangan sesi disimpan di chat. Lokasi penerima baru dikirim setelah ia memilih Bagikan lokasi saya juga. Pengiriman titik terenkripsi berhenti saat keluar dari chat. Jika Anda memilih berbagi di latar belakang pada Android, sesi dapat berlanjut saat layar terkunci atau berpindah aplikasi. Hentikan melalui notifikasi. Saat peta dibuka, OpenFreeMap menerima permintaan area peta. Penerima dapat menyimpan atau meneruskannya. Saat tautan dibuka, layanan peta menerima informasi tujuan. Undangan keluarga terenkripsi berlaku tujuh hari. Daftar keluarga disimpan di perangkat ini dan perlu disetujui kembali di perangkat baru. Keanggotaan tidak memberikan akses otomatis ke lokasi. SOS hanya dikirim ke keluarga yang Anda pilih. Lokasi sekali kirim bersifat opsional dan disimpan seperti pesan pribadi.</p>
+        <p><b>PingMe Jaga.</b> Anda memilih titik atau tautan dan penerima sebelum mengirim. Lokasi sekali kirim tersimpan di chat pribadi atau grup terenkripsi. Di grup, semua anggota saat pengiriman dapat melihatnya. Berbagi lokasi langsung tersedia di chat pribadi. Saat berbagi langsung, hanya undangan sesi disimpan di chat. Lokasi penerima baru dikirim setelah ia memilih Bagikan lokasi saya juga. Pengiriman titik terenkripsi berhenti saat keluar dari chat. Jika Anda memilih berbagi di latar belakang pada Android, sesi dapat berlanjut saat layar terkunci atau berpindah aplikasi. Hentikan melalui notifikasi. Saat peta dibuka, OpenFreeMap menerima permintaan area peta. Penerima dapat menyimpan atau meneruskannya. Saat tautan dibuka, layanan peta menerima informasi tujuan. Undangan keluarga terenkripsi berlaku tujuh hari. Daftar keluarga disimpan di perangkat ini dan perlu disetujui kembali di perangkat baru. Keanggotaan tidak memberikan akses otomatis ke lokasi. SOS hanya dikirim ke keluarga yang Anda pilih. Lokasi sekali kirim bersifat opsional dan disimpan seperti pesan pribadi.</p>
         <p><b>Akun dan percakapan.</b> Identitas akun, riwayat PIN, pesan, grup, lampiran dan data pemulihan mendukung akses serta sinkronisasi. Belum ada batas waktu penghapusan otomatis yang berlaku untuk semuanya. Keluar dari akun atau memilih Hapus untukku tidak menghapus data server.</p>
         <p><b>Transaksi dan penanganan laporan.</b> Pesanan, bukti pembayaran, laporan, peringatan dan keberatan dapat tetap tersimpan setelah perkara selesai untuk pemeriksaan atau penyelesaian sengketa. Belum ada jadwal penghapusan otomatis untuk kategori ini.</p>
         <p><b>Jika data sudah tidak diperlukan,</b> minta peninjauan melalui Bantuan → FAQ dan keluhan → Keluhan dan jawaban saya. Sebutkan jenis data dan rentang tanggal. Admin perlu memeriksa kepemilikan, kepentingan pengguna lain dan kewajiban penyimpanan sebelum memutuskan. Permintaan tidak langsung menghapus data.</p>
@@ -4482,7 +4554,8 @@
           albums.set(key,first);rows.push(first);
         }else rows.push(entry);
       }
-      box.innerHTML = '<div class="space-y-1">'+more+rows.map(({m,idx,photos})=>{
+      const start=more||(item.shared&&item.afterPost?'<p class="rounded-xl bg-slate-900 p-2 text-center text-sm text-emerald-200">Pesan tampil sejak Anda bergabung terakhir kali.</p>':'');
+      box.innerHTML = '<div class="space-y-1">'+start+rows.map(({m,idx,photos})=>{
         const actions=m.text!=='[Pesan dihapus]'&&!m.unreadable&&!m.numberOrder&&!m.adOrder;
         const stamp=chatStamp(m.sentAt,now);
         const day=stamp?.day||'Tanggal tidak tersedia';
@@ -4553,9 +4626,9 @@
       const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
       if(item.shared){
         if(!mayPost(item))return showToast('Hanya admin yang boleh mengirim.');
-        const quote=isPing?'':state.replyTo||'';
+        const quote=isPing?'':state.replyTo||'',quoteId=state.replyPostId;
         if(!forwarded)input.value='';if(!isPing)cancelReply();
-        try{await changeGroup(item,'post',{text,quote});}catch(error){
+        try{await changeGroup(item,'post',{text,quote,quoteId});}catch(error){
           if(!input.value&&!forwarded&&currentChat()===item)input.value=text;
           if(error.code==='KEY_CHANGED'&&currentChat()===item)return threadSettings(item);
           if(error.code==='GROUP_PENDING'&&currentChat()===item)return threadSettings(item);
@@ -5988,11 +6061,14 @@
         return fn();
       });}
       if(item.shared&&m.mine&&m.postId)add('Dibaca oleh',()=>showActivity('post_readers',{room:item.id,id:m.postId}));
-      if(!m.mine&&mayPost(item))add('Balas dengan stiker',()=>toggleStickerDrawer(m));
-      if(mayPost(item))add('Balas',()=>{
+      // Avoid copying pre-join text into a new encrypted reply for the whole group.
+      const canQuote=mayPost(item)&&(!item.shared||!item.quoteAfter||m.postId>item.quoteAfter);
+      if(!m.mine&&canQuote)add('Balas dengan stiker',()=>toggleStickerDrawer(m));
+      if(canQuote)add('Balas',()=>{
         if(!state.activeIsGroup&&!m.mine&&!m.unreadable&&dmKey(m.clientKey)){
           delete m.awaitView;m.pendingAck='R';m.viewedHere=true;void flushDmAcks();
         }
+        state.replyPostId=m.postId;
         state.replyTo=(m.text||m.fileName||'Media').slice(0,500);
         byId('reply-preview-text').textContent='↩ '+state.replyTo;
         byId('reply-preview-bar').classList.remove('hidden');byId('chat-input').focus();
@@ -6033,7 +6109,7 @@
       if(recording.rec?.state==='recording')recording.rec.stop();
     }
     function cancelReply() {
-      state.replyTo = null;
+      state.replyTo = null;state.replyPostId=null;
       document.getElementById('reply-preview-bar').classList.add('hidden');
     }
 
@@ -6759,7 +6835,7 @@
     }
     function jagaPreview(note,text=''){
       jagaDraft.text=text;
-      byId('jaga-mode').hidden=!text||!jagaDraft.at;
+      byId('jaga-mode').hidden=jagaDraft.group||!text||!jagaDraft.at;
       if(!jagaDraft.at){byId('jaga-duration').value='0';liveLabel();}
       byId('jaga-note').textContent=note;
       byId('jaga-preview-map').hidden=!jagaDraft.at||!text;
@@ -6779,12 +6855,14 @@
     function openJaga(){
       byId('attach-drawer').classList.add('hidden');
       const route=destination();
-      if(!account||state.activeIsGroup||!sameDestination(route)||route.item.shared)return;
+      const group=!!state.activeIsGroup;
+      if(!account||!sameDestination(route)||group!==!!route.item.shared)return;
       if(pendingJaga)return showToast('Tunggu konfirmasi pengiriman lokasi.');
       if(liveJaga)return showToast('Tutup sesi lokasi sebelumnya dahulu.');
       byId('jaga-duration').value='0';liveLabel();
-      jagaDraft={route,request:0,familyToken:familySessionToken(route.id)};
-      byId('jaga-to').textContent='Untuk '+route.name+' · PIN '+(route.number||route.id);
+      jagaDraft={route,group,request:0,familyToken:group?null:familySessionToken(route.id)};
+      byId('jaga-title').textContent=group?'Kirim lokasi sekali ke grup':'Kirim atau berbagi lokasi';
+      byId('jaga-to').textContent=group?'Untuk grup '+route.name+' · '+route.item.members.length+' anggota':'Untuk '+route.name+' · PIN '+(route.number||route.id);
       const outdated=nativeEntry()&&!(Number(installedApk?.[2])>=23017);
       const manual=outdated||!navigator.geolocation;
       byId('jaga-update').hidden=!outdated;
@@ -6815,14 +6893,14 @@
     }
     function findJaga(){
       const d=jagaDraft;
-      if(!d||d.busy||!sameDestination(d.route)||state.activeIsGroup||document.hidden)return;
+      if(!d||d.busy||!sameDestination(d.route)||d.group!==!!state.activeIsGroup||document.hidden)return;
       const request=++d.request;
       resetPreview(d);
       byId('jaga-find').disabled=true;
       byId('jaga-other').open=false;
       byId('jaga-input').value='';
       jagaPreview('Mencari posisi HP… Jika diminta, pilih Lokasi presisi dan izinkan saat aplikasi digunakan.');
-      const valid=()=>jagaDraft===d&&request===d.request&&sameDestination(d.route)&&!state.activeIsGroup;
+      const valid=()=>jagaDraft===d&&request===d.request&&sameDestination(d.route)&&d.group===!!state.activeIsGroup;
       const fail=e=>{
         if(!valid())return;
         byId('jaga-find').disabled=false;
@@ -6843,6 +6921,26 @@
         },fail,{maximumAge:0,timeout:25000,enableHighAccuracy:true});
       }catch{fail()}
     }
+    async function sendGroupLocation(d){
+      const {route,text}=d;
+      const valid=()=>jagaDraft===d&&!document.hidden&&state.activeIsGroup&&route.item.shared&&
+        sameDestination(route)&&(!d.at||Math.abs(Date.now()-d.at)<60000);
+      d.busy=true;
+      byId('jaga-input').disabled=true;
+      byId('jaga-find').disabled=true;
+      jagaPreview('Memeriksa anggota dan enkripsi grup…');
+      try{
+        await verifiedDestination(route);
+        if(!valid())throw Error('cancel');
+        // Check again after encryption. Closing the preview cancels a pending send.
+        await changeGroup(route.item,'post',{text},route,valid);
+        if(jagaDraft===d)clearJaga();
+      }catch{
+        if(jagaDraft!==d)return;
+        clearJaga();
+        showToast('Lokasi belum terkonfirmasi. Periksa anggota, izin grup dan koneksi.');
+      }
+    }
     async function sendJaga(){
       const d=jagaDraft;
       if(!d||!d.text||d.busy||document.hidden)return;
@@ -6850,6 +6948,7 @@
         expirePreview(d);
         return;
       }
+      if(d.group)return sendGroupLocation(d);
       const route=d.route,mins=d.at?liveChoice():0;
       const saving=!!(mins&&byId('jaga-save').checked&&!byId('jaga-bg').checked);
       const until=mins?Date.now()+mins*60000:0;
@@ -6923,6 +7022,7 @@
       const author=route.item.shared&&reply?.author?nameOf(route.item,reply.author):'';
       route.sticker=true;route.source=reply;
       route.sourceText=reply?.text;
+      route.quoteId=reply?.postId||state.replyPostId;
       route.stickerQuote=reply?((author?author+' · ':'')+(reply.text||reply.fileName||'Media')).slice(0,240):String(state.replyTo||'').slice(0,240);
       byId('attach-drawer').classList.add('hidden');
       const s=stickerSession={route,key:'stickers-v1:'+route.owner,seq:0};
@@ -8725,7 +8825,7 @@
       byId('sync-sent').hidden=!!state.activeIsGroup||!account;
       byId('block-contact').hidden=!account||!!state.activeIsGroup||!verifiedPin.test(state.activeChatId);
       byId('room-family').hidden=!!state.activeIsGroup||!account;
-      byId('choose-location').hidden=!!state.activeIsGroup||!account;
+      byId('choose-location').hidden=locked||!account;
       byId('rename-contact').hidden=!!state.activeIsGroup;
       if(g){
         byId('room-title').textContent=g.name;
@@ -8801,23 +8901,42 @@
         const startedAt=Date.now();
         let groupAlert=false;
         const known=state.groups.filter(g=>g.shared);
-        const changes=await chatOp('sync',Object.fromEntries(known.map(g=>[g.id,g.rev])));
+        const changes=await chatOp('sync',Object.fromEntries(known.map(g=>[g.id,g.afterPost==null?0:g.rev])));
         if(account?.uid!==owner)return;
         if(!Array.isArray(changes))throw Error('Sync unavailable');
         const ids=new Set(changes.map(x=>x.id));
         let changed=known.some(g=>!ids.has(g.id)),active=false;
         state.groups=state.groups.filter(g=>!g.shared||ids.has(g.id));
         if(state.activeIsGroup&&!currentRoom()){closeChatRoom();closeModal('group-manage-modal');}
+        for(const g of known)if(!ids.has(g.id))roomDrafts.delete(g.id);
         for(const row of changes){
           if(!row.rev)continue;
           changed=true;
           let g=state.groups.find(x=>x.id===row.id);
           if(!g){g={id:row.id,messages:[],unread:0,shared:true};state.groups.unshift(g);}
+          // A removal and a rejoin can happen between two syncs on this device.
+          const cutoff=Number(row.after_post)||0;
+          if(cutoff>(g.afterPost||0)){
+            g.messages=g.messages.filter(m=>m.postId>cutoff);
+            g.unread=0;g.lastPushPost=cutoff;
+            roomDrafts.delete(g.id);
+            if(state.activeIsGroup&&state.activeChatId===g.id){
+              roomVersion++;cancelReply();byId('chat-input').value='';
+              if(byId('jaga').open)clearJaga();
+              closeModal('msg-actions');
+              // Discard old content in a background tab as well.
+              byId('chat-messages').replaceChildren();
+              active=true;
+            }
+          }
+          g.afterPost=cutoff;g.quoteAfter=Number(row.quote_after)||0;
+          if(g.quoteAfter&&state.activeChatId===g.id&&state.replyTo&&state.replyPostId<=g.quoteAfter)cancelReply();
           Object.assign(g,{name:row.title,photo:row.logo,members:row.members,numbers:row.numbers,admins:row.admins,creator:row.creator,locked:row.locked});
           const opened=!document.hidden&&state.activeIsGroup&&state.activeChatId===g.id;
           active ||= opened;
           const postIndexes=new Map(g.messages.map((m,i)=>[m.postId,i]));
           for(const p of row.posts){
+            if(cutoff&&!(p.id>cutoff))continue;
             g.lastPushPost=Math.max(g.lastPushPost||0,Number(p.id));
             if(g.hiddenPosts?.[p.id])continue;
             const ix=postIndexes.get(p.id)??-1;
@@ -8858,16 +8977,18 @@
       });
       return roomsQueue;
     }
-    async function changeGroup(g,op,values={},route){
+    async function changeGroup(g,op,values={},route,canSend){
       if(op==='post'||op==='edit'){
         if(typeof setupJob!=='undefined'&&setupJob)await setupJob.promise;
         const old=op==='edit'?g.messages.find(m=>m.postId===values.id):null;
-        const wire=await P22.seal(g,{id:crypto.randomUUID(),text:values.text,quote:values.quote||old?.replyText||'',edit:values.id,file:values.attachment},true);
+        const quote=values.quote||old?.replyText||'';
+        if(op==='post'&&quote&&g.quoteAfter&&!((values.quoteId||route?.quoteId)>g.quoteAfter))throw Error('Kutipan lama');
+        const wire=await P22.seal(g,{id:crypto.randomUUID(),text:values.text,quote,edit:values.id,file:values.attachment},true);
         if(typeof wire!=='string'||!wire.startsWith('P22.{'))throw Error('Enkripsi grup wajib.');
         if(values.attachment&&!values.attachment.info)throw Error('Kirim ulang');
         values={text:wire,id:values.id};
       }
-      if(route&&!sameDestination(route))throw Error('cancel');
+      if((route&&!sameDestination(route))||(canSend&&!canSend()))throw Error('cancel');
       await chatOp(op,{room:g.id,...values});
       if(op==='post'){
         void pushApi({op:'group',room:g.id}).catch(()=>{});
@@ -10149,6 +10270,9 @@
       if(/(foto|video|gambar).*(layar penuh|full layar|perbesar|fullscreen)|(layar penuh|perbesar|fullscreen).*(foto|video|gambar)/.test(q)&&!/panggilan|telepon/.test(q))return result('Ketuk foto atau tombol putar video di chat. Pilih Penuhi layar untuk mengisi layar atau Tampilkan utuh agar semua tepi terlihat. Ketuk layar untuk memunculkan tombol Simpan dan Tutup. Foto juga bisa diperbesar dengan dua jari.');
       if(/suara.*(kecil|pelan|jernih|bising|samar|berisik|gema)|peredam|kebisingan/.test(q))return result('PingMe meminta peredam bising, pengurang gema, dan volume mikrofon otomatis saat merekam dan menelepon. Dukungan tergantung HP. Coba rekam kalimat pendek, dengarkan hasilnya, lalu periksa mikrofon dan headset Bluetooth jika suara tetap kecil. Saat memutar video atau pesan suara, periksa volume media. Saat menelepon, periksa keluaran audio di layar panggilan.');
       if(/stiker|sticker|setiker/.test(q))return result('Di chat pribadi atau grup, pilih + → Stiker. Ketuk salah satu stiker lalu Kirim stiker. Untuk foto sendiri pilih Buat dari foto, geser dan perbesar fotonya, pilih bentuk dan tambahkan teks. Simpan di HP menambahkannya ke Milik saya. Untuk mengomentari pesan, ketuk panah pada pesan orang lain → Balas dengan stiker.');
+      if(/ukuran (tulisan|teks|huruf)|font|tema layar|warna tema|gambar latar|wallpaper/.test(q))return result('Pilih Privasi → Pengaturan → Tampilan dan ukuran tulisan. Pilih Kecil, Sedang, atau Besar, lalu pilih warna tema atau gambar latar chat.','tampilan');
+      if(/lokasi.*grup|grup.*lokasi/.test(q))return result('Di grup, pilih + → Lokasi saya. Periksa nama grup dan titik, lalu ketuk Kirim lokasi. Semua anggota saat itu bisa melihat titik tersebut. Lokasi langsung hanya tersedia di chat pribadi.');
+      if(/baris baru|tombol enter/.test(q))return result('Tekan Enter untuk membuat baris baru. Ketuk Kirim jika pesan sudah siap.');
       const faq=deskFAQ.find(t=>guideNormalize(t.q)===q);
       const place=/lokasi|posisi|keluarga|gps|peta|pingme jaga|live location|melacak|lacak/.test(q);
       const sleep=/mati|tidur|terkunci|dikunci|layar padam|latar belakang|tertutup|hilang|terhenti|background|minimize|terputus/.test(q);
@@ -10208,13 +10332,13 @@
         [/iklan|etalase|space|jual|produk|sewa|slot|transfer|pembayaran/i,'Buka Etalase → + Jual. Isi produk dan harga. Tambahkan hingga 5 foto, satu per satu atau sekaligus jika tersedia. Foto pertama menjadi sampul. Ketuk Tayangkan. Untuk menambah foto pada iklan lama, pilih Edit iklan lalu Simpan perubahan. Satu slot gratis. Setelah slot penuh pilih Sewa Space (Rp50.000 per 30 hari). Transfer hanya jika rekening sudah tersedia, kirim referensi serta foto struk transfer dan tunggu persetujuan admin. Cek status di Sewa Space.'],
         [/bot|otomatis|kata kunci/i,'Di Kanal → + Bot, isi kata kunci dan jawaban. Aktifkan balasan otomatis. Contoh kata harga dibalas Rp2.000 saat PingMe terbuka.'],
         [/hapus|salin|teruskan|balas pesan/i,'Ketuk ⌄ di sudut pesan, lalu pilih Salin, Balas, Teruskan atau Hapus. Hapus untukku menghilangkan salinan di perangkat ini. Hapus untuk semua tersedia untuk pengirim atau admin grup.'],
-        [/grup|admin|anggota/i,'Pilih + Grup dan centang anggota. Di Kelola, pemilik bisa menunjuk admin. Admin bisa membatasi siapa yang boleh mengirim.'],
+        [/grup|admin|anggota/i,'Pilih + Grup dan centang anggota. Di Kelola, pemilik bisa menunjuk admin. Admin bisa membatasi siapa yang boleh mengirim. Anggota baru hanya menerima pesan sejak bergabung.'],
         [/foto|berkas|file|dokumen|video kiriman|unduh/i,'Ketuk + di obrolan untuk mengirim berkas hingga 25 MB. Di HP penerima pilih Buka atau Unduh, lalu simpan.'],
         [/panggilan|telepon|dering|notifikasi/i,'Buka Privasi → Pengaturan → Suara dan notifikasi. Izinkan mikrofon untuk telepon dan kamera untuk video.'],
         [/daftar|masuk|akun|email/i,'Pilih Daftar di halaman awal, konfirmasi email lalu masuk. Gunakan Privasi untuk memindahkan akun. Satu akun aktif di satu perangkat.'],
         [/\bpin\b|kontak|teman|qr/i,'Pilih + PIN lalu isi enam angka teman atau pilih Scan QR. Tekan QR di perangkat teman untuk menampilkan kodenya.']
       ];
-      topics.push([/obrolan|chat|kirim pesan|pesan pribadi/,'Buka Obrolan, pilih kontak, ketik pesan lalu tekan panah kirim. Jika belum ada kontak, gunakan + PIN atau Scan QR. Tekan + di chat untuk lampiran dan lokasi.']);
+      topics.push([/obrolan|chat|kirim pesan|pesan pribadi/,'Buka Obrolan, pilih kontak, ketik pesan lalu ketuk Kirim. Tekan Enter untuk membuat baris baru. Jika belum ada kontak, gunakan + PIN atau Scan QR. Tekan + di chat untuk lampiran dan lokasi.']);
       const hit=topics.find(([re])=>re.test(q));
       return result(hit?.[1]||'Saya belum menemukan panduan yang cocok. Pilih topik di atas atau gunakan FAQ dan keluhan untuk bertanya kepada AdminPingMe. Jangan sertakan sandi atau kunci pemulihan.');
     }
@@ -10405,6 +10529,69 @@
       document.getElementById('vault-list').innerHTML = state.vault.map((v, i) => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between"><div><div class="text-xs font-bold text-white">${escapeText(v.title)}</div><div class="text-[11px] font-mono text-emerald-400">${escapeText(v.secret)}</div></div><button type="button" onclick="deleteVault(${i})" class="text-rose-400 text-xs font-bold cursor-pointer">🗑️</button></div>`).join('');
     }
 
+    function applyLook(){
+      const shell=byId('app-shell');
+      const prefs=state.appearance||{};
+      shell.dataset.size=prefs.size||'sedang';
+      shell.dataset.theme=prefs.theme||'pingme';
+      for(const button of byId('appearance').querySelectorAll('[data-size],[data-theme]')){
+        const key=button.dataset.size?'size':'theme';
+        button.setAttribute('aria-pressed',String(button.dataset[key]===shell.dataset[key]));
+      }
+    }
+    function setLook(button){
+      state.appearance={...state.appearance,...button.dataset};
+      applyLook();saveState();
+    }
+    function showWallpaper(src){
+      const shell=byId('app-shell');
+      shell.classList.toggle('has-wallpaper',!!src);
+      if(src)shell.style.setProperty('--pm-image','url("'+src+'")');
+      else shell.style.removeProperty('--pm-image');
+      byId('remove-wallpaper').hidden=!src;
+    }
+    // Keep the image separate so saving each incoming message stays inexpensive.
+    let wallpaperStore;
+    async function loadLook(){
+      applyLook();showWallpaper('');
+      const owner=wallpaperStore={key:'wallpaper-v1:'+(account?.uid||'guest')};
+      byId('choose-wallpaper').disabled=true;
+      try{
+        const row=await dbHistory(owner.key);
+        if(!row)return;
+        owner.revision=row.revision;
+        const src=await openRecord(owner.key,row,await historyKey(owner.key,true));
+        if(owner===wallpaperStore&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(src))showWallpaper(src);
+      }catch{if(owner===wallpaperStore)showToast('Gambar latar belum dapat dimuat.');}
+      finally{if(owner===wallpaperStore)byId('choose-wallpaper').disabled=false;}
+    }
+    async function saveWallpaper(file){
+      const owner=wallpaperStore,choose=byId('choose-wallpaper'),remove=byId('remove-wallpaper');
+      if(!owner||choose.disabled||file===undefined)return;
+      choose.disabled=remove.disabled=true;
+      try{
+        let src='';
+        if(file){
+          if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>16*1024*1024)
+            return showToast('Pilih JPG, PNG atau WebP hingga 16 MB.');
+          const img=await readPhoto(file);
+          try{
+            if(!img.width||!img.height)throw Error();
+            const ratio=Math.min(1,1440/Math.max(img.width,img.height));
+            const canvas=document.createElement('canvas');
+            canvas.width=Math.max(1,Math.round(img.width*ratio));
+            canvas.height=Math.max(1,Math.round(img.height*ratio));
+            canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+            src=canvas.toDataURL('image/jpeg',.82);
+          }finally{img.close?.();}
+        }
+        if(owner!==wallpaperStore)return;
+        await storeRecord(owner,src);
+        if(owner===wallpaperStore)showWallpaper(src);
+      }catch{if(owner===wallpaperStore)showToast('Gambar belum tersimpan. Periksa berkas dan ruang penyimpanan.');}
+      finally{if(owner===wallpaperStore)choose.disabled=remove.disabled=false;}
+    }
+
     function renderAll() {
       renderHeader();
       renderStatusBar();
@@ -10494,6 +10681,7 @@
         shell.inert = false;
       }
       showTones();
+      void loadLook();
       renderAll();
       if (!account) {
         prepareEmail();

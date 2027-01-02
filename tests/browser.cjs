@@ -219,7 +219,7 @@ async function main(){
     },bob)
     await A.locator('#chat-list > div').first().click()
     await A.locator('#chat-input').fill('Halo PingMe')
-    await A.locator('#chat-input').press('Enter')
+    await A.click('#send-chat')
     await B.getByText('Halo PingMe',{exact:true}).first().waitFor()
     await B.reload()
     await B.addStyleTag({content:'.hidden{display:none!important}'})
