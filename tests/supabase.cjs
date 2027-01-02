@@ -701,6 +701,7 @@ async function main(){
     await B.waitForFunction(id=>state.callRecords?.some(c=>c.id===id&&c.unread),missedId)
     await B.locator('#room-options summary').click()
     await B.locator('[onclick="closeChatRoom()"]').click()
+    await B.locator('[data-tab="pintasan"]').click()
     await B.locator('#missed-calls').click()
     assert(await B.evaluate(()=>state.callRecords.every(c=>!c.unread)))
     await B.evaluate(()=>closeModal('msg-actions'))

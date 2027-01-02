@@ -273,6 +273,27 @@
       #header-name{width:100%;line-height:1.2}
       #app-shell>header #cloud-badge{font-size:10px;background:transparent;border:0;padding:0}
     }
+    #tab-pintasan>button:not([hidden]){
+      display:flex;align-items:center;gap:14px;flex-shrink:0;padding:16px;text-align:left;
+      background:var(--pm-bg);border:1px solid var(--pm-tint);border-radius:18px;
+      font-size:var(--pm-label);line-height:1.4;color:#cbd5e1;--accent:#5eead4
+    }
+    #tab-pintasan #sos-open{--accent:#fda4af;border-color:#fb718566;background:linear-gradient(105deg,#be123c33,transparent),var(--pm-bg)}
+    #tab-pintasan #refresh-rooms{--accent:#93c5fd}
+    #tab-pintasan strong{display:block;color:white;font-size:calc(var(--pm-label) + 2px);margin-bottom:3px}
+    #tab-pintasan svg{flex:none;width:44px;height:44px;padding:10px;border-radius:14px;background:var(--pm-tint);stroke:var(--accent);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+    #tab-pintasan #sos-open svg{background:#9f1239;stroke:white}
+    #tab-pintasan button::after{content:'›';margin-left:auto;color:var(--accent);font-size:26px}
+    #tab-pintasan button:active:not(:disabled){border-color:var(--accent)}
+    #tab-pintasan button:disabled{opacity:.75}
+    @media(max-width:360px),(max-height:640px){
+      #tab-pintasan{padding:12px;gap:8px}
+      #tab-pintasan>button:not([hidden]){padding:12px;gap:8px}
+      #tab-pintasan svg{width:38px;height:38px;padding:8px}
+    }
+    #brankas{scroll-margin-top:70px}
+    #vault-list{overflow-wrap:anywhere}
+    #app-shell[data-size=besar] #brankas :is(textarea,#vault-list div){font-size:16px}
     #appearance{font-size:var(--pm-label);line-height:1.45}
     #appearance legend{margin:0 0 8px;font-weight:700;color:#e2e8f0}
     #appearance button{padding:8px 3px;min-height:46px;border-radius:12px;background:#1e293b;border:1px solid #475569;font-weight:700}
@@ -367,7 +388,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.64</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.65</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -398,11 +419,6 @@
             <button id="push-later" type="button" onclick="dismissPush()" class="text-slate-300 px-2 py-3">Nanti</button>
           </div>
         </div>
-        <div class="flex items-center justify-between gap-1 pr-3">
-        <button id="missed-calls" hidden type="button" onclick="openMissed()" class="text-left text-xs text-rose-300 font-bold px-4 py-2"></button>
-        <button id="sos-open" hidden type="button" onclick="sosScreen()" class="shrink-0 px-3 py-2 text-xs font-bold rounded-xl bg-rose-900 text-white">🆘 SOS</button>
-        </div>
-        <button hidden type="button" id="refresh-rooms" class="text-left text-[11px] text-emerald-300 px-4 py-2" onclick="refreshGroups(true)">↻ Sinkronkan grup</button>
         <button id="local-login" type="button" onclick="showAccountLogin()" class="mx-3 my-1 rounded-xl bg-amber-400/10 text-amber-200 text-xs py-3">Masuk atau daftar untuk terhubung dengan akun terverifikasi</button>
         <button id="finish-protection" hidden class="rounded-xl bg-amber-950 text-amber-200 text-xs p-3 mx-3 mb-2" onclick="threadSettings(null)">🔒 Enkripsi belum aktif · Aktifkan sekarang</button>
         <button hidden id="restore-suggestion" onclick="moveScreen(true)" class="text-sm text-emerald-300 p-2">Pulihkan riwayat dari berkas .pingme</button>
@@ -458,23 +474,21 @@
         <div id="channel-list" class="space-y-2.5 shrink-0"></div>
       </section>
 
-      <!-- TAB 4: BRANKAS -->
-      <section id="tab-brankas" class="hidden flex-1 min-h-0 flex-col overflow-y-auto p-4 space-y-3">
-        <div class="bg-slate-900 border border-emerald-500/30 rounded-2xl p-4 space-y-3">
-          <div class="flex items-center space-x-2">
-            <span class="text-xl">🔐</span>
-            <div>
-              <h2 class="text-sm font-extrabold text-white">Catatan lokal</h2>
-              <p class="text-[11px] text-slate-400">Catatan dapat dibaca saat akun terbuka. Jangan simpan sandi atau kode pemulihan.</p>
-            </div>
-          </div>
-          <form onsubmit="addVaultItem(event)" class="space-y-2">
-            <input id="vault-title" type="text" required placeholder="Judul catatan" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-            <textarea id="vault-secret" rows="2" required placeholder="Isi catatan..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
-            <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2 rounded-xl cursor-pointer">🔒 Simpan ke Brankas</button>
-          </form>
-        </div>
-        <div id="vault-list" class="space-y-2"></div>
+      <!-- TAB 4: PINTASAN -->
+      <section id="tab-pintasan" aria-labelledby="shortcuts-title" class="hidden flex-1 min-h-0 flex-col overflow-y-auto p-4 gap-3">
+        <h2 id="shortcuts-title" class="text-xl font-extrabold text-white">Pintasan</h2>
+        <button id="sos-open" hidden type="button" onclick="sosScreen()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18h14v3H5zM7 18v-6a5 5 0 0 1 10 0v6M12 2v2M3 5l2 2m16-2-2 2M2 12h2m16 0h2"/></svg>
+          <span><strong>SOS Keluarga</strong><span>Minta keluarga menghubungi Anda</span></span>
+        </button>
+        <button id="missed-calls" hidden type="button" onclick="openMissed()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v5h5M3 9a9 9 0 1 1 .5 7M12 7v5l3 2"/></svg>
+          <span><strong>Riwayat panggilan</strong><span id="call-summary">Panggilan suara dan video</span></span>
+        </button>
+        <button id="refresh-rooms" hidden type="button" onclick="refreshGroups(true)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4v6h-6M3 20v-6h6M4 8a9 9 0 0 1 17 2M3 14a9 9 0 0 0 17 2"/></svg>
+          <span><strong>Sinkronkan grup</strong><span id="sync-summary" role="status">Perbarui daftar grup</span></span>
+        </button>
       </section>
 
       <!-- TAB 5: PRIVASI -->
@@ -626,6 +640,16 @@
         </div>
         <div id="privacy-body" class="space-y-3">
         <button hidden type="button" id="storage-note" onclick="saveState()" aria-live="polite"></button>
+        <details id="brankas" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <summary>🔐 Brankas</summary>
+          <p class="text-sm text-slate-300">Catatan disimpan di perangkat ini dan bisa dibaca saat akun terbuka. Jangan simpan sandi atau kode pemulihan.</p>
+          <form onsubmit="addVaultItem(event)" class="space-y-2">
+            <input id="vault-title" type="text" required aria-label="Judul catatan" placeholder="Judul catatan" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
+            <textarea id="vault-secret" rows="2" required aria-label="Isi catatan" placeholder="Isi catatan…" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white"></textarea>
+            <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm py-3 rounded-xl cursor-pointer">🔒 Simpan ke Brankas</button>
+          </form>
+          <div id="vault-list" class="space-y-2"></div>
+        </details>
         <div hidden id="move-guide" class="rounded-2xl border border-emerald-800 bg-slate-900 p-4 space-y-3">
           <h2 class="font-bold text-lg text-white">Pindah perangkat</h2>
           <p class="text-sm text-emerald-200" id="transfer-origin">Akun aktif di sini</p>
@@ -866,9 +890,9 @@
         <span class="text-lg leading-none">📡</span>
         <span class="text-[11px] font-bold mt-1">Kanal</span>
       </button>
-      <button type="button" data-tab="brankas" onclick="switchTab('brankas')" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer">
-        <span class="text-lg leading-none">🔐</span>
-        <span class="text-[11px] font-bold mt-1">Brankas</span>
+      <button type="button" data-tab="pintasan" onclick="switchTab('pintasan')" aria-controls="tab-pintasan" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer">
+        <span class="relative text-lg leading-none"><span aria-hidden="true">🧭</span><span hidden id="call-count" class="absolute -right-3 -top-1 bg-rose-600 text-white rounded-full text-[10px] font-bold px-1.5 py-0.5"></span></span>
+        <span class="text-[11px] font-bold mt-1">Pintasan</span>
       </button>
       <button type="button" data-tab="privasi" onclick="switchTab('privasi')" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 cursor-pointer">
         <span class="text-lg leading-none">🛡️</span>
@@ -1873,6 +1897,7 @@
     function prefsPage(settings){
       aboutPingMe();
       byId('privacy-apk-download').hidden=!account||nativeEntry();
+      if(settings)byId('brankas').open=false;
       byId('settings-body').hidden=!settings;byId('privacy-body').hidden=settings;
       byId('privacy-tab').setAttribute?.('aria-pressed',String(!settings));
       byId('settings-tab').setAttribute?.('aria-pressed',String(settings));
@@ -2675,7 +2700,9 @@
 
     function switchTab(tabName) {
       if(state.activeChatId&&!byId('chat-room-view').classList.contains('hidden'))closeChatRoom();
-      ['chats', 'etalase', 'kanal', 'brankas', 'privasi'].forEach(t => {
+      if(tabName==='pintasan'&&!account)return showAccountLogin();
+      if(tabName!=='privasi')byId('brankas').open=false;
+      ['chats', 'etalase', 'kanal', 'pintasan', 'privasi'].forEach(t => {
         const sec = document.getElementById('tab-' + t);
         if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); }
       });
@@ -2692,6 +2719,7 @@
         document.getElementById('profile-name-input').value = state.myName || '';
         document.getElementById('profile-bio-input').value = state.myBio || '';
       }
+      if(tabName==='pintasan')activeSec.scrollTop=0;
       if(tabName==='kanal')void renderChannels();else channelEpoch++;
       if (tabName === 'etalase') {
         void loadStore();
@@ -3760,11 +3788,16 @@
         badge.title=messages+' pesan belum dibaca';
       }
       const sosButton=byId('sos-open');if(sosButton)sosButton.hidden=!account;
-      const historyButton=byId('missed-calls');
-      if(historyButton){
-        historyButton.hidden=!account;
-        if(historyButton.style)historyButton.style.color=missed.length?'#fda4af':'#99f6e4';
-        historyButton.textContent='☎ Riwayat panggilan'+(missed.length?' · '+missed.length+' tak terjawab':'');
+      const historyButton=byId('missed-calls'),summary=byId('call-summary'),count=byId('call-count');
+      if(historyButton)historyButton.hidden=!account;
+      if(summary){
+        summary.textContent=missed.length?missed.length+' panggilan tak terjawab':'Panggilan suara dan video';
+        if(summary.style)summary.style.color=missed.length?'#fda4af':'';
+      }
+      if(count){
+        count.hidden=!account||!missed.length;
+        count.textContent=missed.length?String(missed.length):'';
+        count.setAttribute?.('aria-label',missed.length+' panggilan tak terjawab');
       }
       if(account){
         const unread=(items,key)=>items.flatMap(c=>c.unread?(c.messages||[]).filter(m=>!m.mine&&m[key]).slice(-c.unread).map(m=>m[key]):[]);
@@ -9236,16 +9269,16 @@
     }
     let groupPending=false;
     async function refreshGroups(manual=false,urgent=false){
-      const btn=byId('refresh-rooms');
+      const btn=byId('refresh-rooms'),summary=byId('sync-summary');
       if(!account)return;
       if(btn.disabled){if(urgent)groupPending=true;return;}
       btn.hidden=false;btn.disabled=true;
-      if(manual){btn.textContent='Memuat grup…';byId('search-chat').value='';renderChatList();}
+      if(manual)summary.textContent='Memuat grup…';
       try{
         await syncRooms();
-        btn.textContent='↻ Sinkronkan grup · '+state.groups.filter(g=>g.shared).length+' grup bersama';
+        summary.textContent=state.groups.filter(g=>g.shared).length+' grup bersama';
         if(manual){await restoreUnread();showToast('Daftar grup diperbarui.');}
-      }catch(_){btn.textContent='Grup belum tersinkron · Ketuk untuk mencoba lagi';}
+      }catch(_){summary.textContent='Belum tersinkron. Ketuk untuk mencoba lagi.';}
       finally{btn.disabled=false;if(groupPending){groupPending=false;void refreshGroups();}}
     }
     const verifiedPosts=new WeakMap();
@@ -10663,7 +10696,7 @@
     }
     function initGuide(){
       if(byId('help-picks').childElementCount)return;
-      for(const title of ['Apa itu PingMe?','Ganti tema','Bot Otomatis PIN','Ukuran tulisan','Lokasi grup','Tempel gambar','Edit gambar','Baris baru','Cara daftar','Link aplikasi','Pembuat PingMe','Fitur terbaru','Keluarga Terpercaya','Lokasi langsung','Lokasi saat layar mati','Temukan HP Saya','SOS','Pindah HP','Lupa sandi','Notifikasi','Kontak dan QR','Pesan suara','Album foto','Salin pesan','Grup','Panggilan grup','Status','Kanal','Brankas','Etalase','PIN cantik','Enkripsi','Blokir','Laporkan pesan','Privasi']){
+      for(const title of ['Apa itu PingMe?','Pintasan','Ganti tema','Bot Otomatis PIN','Ukuran tulisan','Lokasi grup','Tempel gambar','Edit gambar','Baris baru','Cara daftar','Link aplikasi','Pembuat PingMe','Fitur terbaru','Keluarga Terpercaya','Lokasi langsung','Lokasi saat layar mati','Temukan HP Saya','SOS','Riwayat panggilan','Sinkronkan grup','Pindah HP','Lupa sandi','Notifikasi','Kontak dan QR','Pesan suara','Album foto','Salin pesan','Grup','Panggilan grup','Status','Kanal','Brankas','Etalase','PIN cantik','Enkripsi','Blokir','Laporkan pesan','Privasi']){
         const pick=document.createElement('button');
         pick.type='button';pick.textContent=title;pick.className='shrink-0 rounded-xl p-2 bg-slate-800 text-xs text-emerald-200';
         pick.onclick=()=>askPingMeAI(null,title);byId('help-picks').append(pick);
@@ -10682,7 +10715,8 @@
         .replace(/\b(group|grupnya|grub)\b/g,'grup').replace(/\b(chatbot|chatboot|boot)\b/g,'bot')
         .replace(/\b(otomatisasi|otomtis|otomais|otomats|aotomatis)\b/g,'otomatis').replace(/\b(temma|thema)\b/g,'tema')
         .replace(/\b(wpa)\b/g,'pwa').replace(/\b(notipikasi|notifkasi)\b/g,'notifikasi')
-        .replace(/\b(tlp|telp|nelpon|nelfon|vcall)\b/g,'telepon');
+        .replace(/\b(tlp|telp|nelpon|nelfon|vcall|telpon|telponan)\b/g,'telepon')
+        .replace(/\b(paggilan|panggilann)\b/g,'panggilan').replace(/\bsikron/g,'sinkron');
     }
     function guideAnswer(raw,context=''){
       const q=guideNormalize(raw);
@@ -10710,6 +10744,15 @@
         return result('Saat panggilan suara pribadi tersambung, ketuk Video. Kontak perlu mengetuk Terima. Izinkan akses kamera jika diminta. Gunakan Kirim gambar untuk mengirim foto atau Obrolan untuk menulis pesan tanpa menutup panggilan.');
       if(/turnix|terhubung langsung|jalur (telepon|panggilan)/.test(q))
         return result('PingMe memilih jalur panggilan secara otomatis. Terhubung langsung berarti perangkat saling terhubung. Terhubung lewat Turnix berarti panggilan menggunakan server penerus. Kedua status itu wajar.');
+      if(/\bsos\b|darurat|minta tolong|minta bantuan keluarga/.test(q))return result('Buka Pintasan → SOS Keluarga atau Privasi → Keluarga Terpercaya → Buka SOS keluarga. Pilih keluarga yang sudah menerima undangan. Lokasi sekali kirim bersifat opsional. Tahan tombol 3 detik. Lepaskan lebih awal untuk batal. Periksa hasil tiap penerima. Diterima server belum berarti dibaca. SOS ini hanya menghubungi keluarga dan memerlukan internet.','sos');
+      if(/(?:riwayat|log|daftar|histori|history).*(?:panggilan|telepon|call)|(?:panggilan|telepon|call).*(?:riwayat|terlewat|tidak dijawab)|tak terjawab|tidak terjawab|tidak terjangkau|missed call/.test(q))
+        return result('Buka Pintasan → Riwayat panggilan. Angka merah di Pintasan menunjukkan panggilan tak terjawab yang belum Anda lihat. Buka riwayat untuk melihat waktu, arah dan hasil panggilan. Tidak terjangkau berarti PingMe belum menerima respons perangkat tujuan.','pintasan');
+      if(/(?:sinkron|sync|muat ulang|perbarui).*grup|grup.*(?:sinkron|sync|tidak muncul|belum muncul|hilang|muat ulang)|^sinkron(?:kan|isasi)?$/.test(q))
+        return result('Buka Pintasan → Sinkronkan grup. Tunggu sampai jumlah grup bersama muncul. Jika gagal, periksa internet dan ketuk lagi. Kembali ke Obrolan untuk melihat grup. Kosongkan kolom pencarian jika daftar masih tersaring.','pintasan');
+      if(/brankas|catatan (?:pribadi|lokal)|^catatan$|(?:buat|simpan|tambah|buka|lihat) catatan/.test(q))
+        return result('Buka Privasi → Brankas. Ketuk Brankas untuk melihat catatan atau isi judul dan catatan, lalu pilih Simpan ke Brankas. Catatan akun terverifikasi dienkripsi bersama riwayat di perangkat dan bisa dibaca saat akun terbuka. Jangan simpan sandi, OTP atau kode pemulihan.','brankas');
+      if(/pintasan|navigasi bawah|menu bawah|navigator/.test(q))
+        return result('Ketuk Pintasan di antara Kanal dan Privasi pada menu bawah. Di sana ada SOS Keluarga, Riwayat panggilan dan Sinkronkan grup. Untuk catatan pribadi, buka Privasi → Brankas.','pintasan');
       if(/(?:riwayat|pesan lama|chat lama|pesan sebelumnya).*(?:grup|anggota baru)|(?:grup|anggota baru).*(?:riwayat|pesan lama|chat lama|pesan sebelumnya)/.test(q))
         return result('Anggota yang masuk atau bergabung kembali hanya menerima pesan grup sejak terakhir bergabung. Pesan sebelumnya tetap ada bagi anggota yang sudah berhak melihatnya.');
       if(/(lokasi|peta|jaga).*grup|grup.*(lokasi|peta|jaga)/.test(q)||context==='lokasi-grup'&&/layar|berhenti|terkunci|izin|berapa lama/.test(q))
@@ -10723,7 +10766,6 @@
       const register=/mendaftar|pendaftaran|daftar (akun|baru|di pingme|pingme)|buat akun|bikin akun|registrasi|mulai menggunakan|cara daftar|^daftar$|daftarnya/.test(q);
       if(/hemat baterai|baterai|boros|posisi gagal/.test(q))return result('Di chat pribadi pilih + → Lokasi saya → Langsung, lalu centang Hemat baterai saat chat terbuka. Pembaruan sekitar 45 detik sekali bisa kurang akurat. Mode layar mati memakai pengaturan GPS Android sendiri. Jika posisi tidak terkirim selama 2 menit, sesi berhenti. Periksa izin dan jaringan sebelum memulai lagi.');
       if(/speaker|spiker|speker|pengeras suara|telinga|earpiece|headset/.test(q))return result('Saat telepon suara, APK Android 23.0.18 memilih speaker telinga jika tersedia dan tidak ada headset aktif. Ketuk pilihan keluaran suara untuk beralih antara Telinga, Speaker dan Otomatis. Panggilan video memakai pengeras suara jika tidak ada headset. Jika menu belum muncul, buka Privasi → Tentang PingMe dan periksa pembaruan komponen Android. Di web, keluaran mengikuti perangkat.');
-      if(/\bsos\b|darurat|minta tolong|minta bantuan keluarga/.test(q))return result('Buka Obrolan → SOS atau Keluarga Terpercaya → Buka SOS keluarga. Pilih keluarga yang sudah menerima undangan. Lokasi sekali kirim bersifat opsional. Tahan tombol 3 detik. Lepaskan lebih awal untuk batal. Periksa hasil tiap penerima. Diterima server belum berarti dibaca. SOS ini hanya menghubungi keluarga dan memerlukan internet.','sos');
       if(/tanpa izin|lacak.*(pakai|lewat|dengan) pin/.test(q))return result('PingMe tidak mencari HP lewat PIN. Untuk berbagi lokasi keluarga, minta persetujuan di Keluarga Terpercaya.');
       if(/lokasi terakhir|titik pribadi|berkas lokasi|mode kehilangan|tandai hilang|putar suara|temukan (hp|ponsel|perangkat)|hub pencari|find (my|hub)|(?:hp|ponsel|handphone|perangkat)(?: saya| yang|ku)? (hilang|dicuri|ketinggalan)|kehilangan (hp|ponsel)|lacak hp saya|bunyikan hp/.test(q))return result('Pilih Temukan HP Saya dari halaman awal atau Privasi. Buka Hub Pencari Google dengan akun yang digunakan di HP Android Anda. Untuk titik pribadi yang sudah disimpan, pilih Buka berkas dan gunakan frasa khusus berkas. Bunyikan HP dan Tandai hilang dilakukan di Google.','find');
       if(sleep&&(place||/^(keluarga|lokasi)$/.test(context)&&!/telepon|panggilan|dering/.test(q)))return result(guideSleep,'lokasi');
@@ -10732,7 +10774,7 @@
       if(place||context==='keluarga'&&/cara(nya)?|minta|bagikan|izin/.test(q))return result(guideLive,'lokasi');
       if(/versi|pembaruan|perbarui|update|upgrade|terbaru|fitur baru|apa yang baru/.test(q)&&!/status|produk|profil/.test(q)){
         const features=/fitur|apa saja|apa yang baru|perubahan/.test(q);
-        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?(window.pmGuideNotes||'Bot Otomatis PIN ada di Pengaturan dan dapat membalas chat pribadi terenkripsi.')+' Anda juga bisa mengganti tema, memperbesar tulisan, mengedit gambar dan berbagi lokasi di grup. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
+        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?(window.pmGuideNotes||'Pintasan berisi SOS Keluarga, Riwayat panggilan dan Sinkronkan grup. Brankas ada di Privasi.')+' Bot Otomatis PIN ada di Pengaturan. Anda juga bisa mengganti tema, memperbesar tulisan, mengedit gambar dan berbagi lokasi di grup. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
       }
       if(creator&&!/grup|kanal|iklan|status/.test(q))return result((/apa itu pingme|apa fungsi pingme/.test(q)?guideAbout+'\n\n':'')+byId('about-creator').textContent,'about',link);
       if(register&&!/ulang konfirmasi|lupa|gagal|tidak masuk/.test(q))return result(guideRegister,'register',true);
@@ -10754,17 +10796,15 @@
       const topics=[
         [/^(?!.*(?:kunci pemulihan|kode pemulihan)).*(?:lupa|pas+\s*w|sandi|reset|pemulihan akun|pulihkan akun|hubungi admin)/i,'Di halaman masuk, buka Lupa kata sandi? · Bantuan admin. Isi email terdaftar lalu tekan Kirim tautan pemulihan. Buka email terbaru, cek Spam juga, lalu buat sandi baru minimal 10 karakter. Jika email belum tiba, pilih Hubungi Admin PingMe di formulir tadi. Jangan kirim sandi atau kode kepada siapa pun.'],
         [/pindah|ganti (hp|perangkat)|backup|cadang|restore|pulihkan data|43 karakter/i,'Masuk ke APK dengan akun yang sama lalu pilih Pindah dari perangkat aktif. Di PWA lama buka Privasi → Setujui perangkat baru dan masukkan 8 angka dari APK. Kontak ikut disalin. Kode panjang hanya untuk cadangan lama.'],
-        [/riwayat panggilan|log panggilan|tak terjawab|tidak terjangkau|missed call/i,'Buka Obrolan → Riwayat panggilan. Lihat arah, waktu dan hasil panggilan. Tidak terjangkau berarti PingMe belum menerima respons perangkat tujuan.'],
         [/(grup|group).*(call|tel[ep]|panggil|video)|(call|tel[ep]|panggil|video).*(grup|group)/i,'Buka grup bersama, tekan 📞 atau 📹. Pilih hingga empat anggota lalu tekan Panggil. Pengundang bisa mengakhiri untuk semua. Jika grup dibatasi, hanya admin dapat memulai.'],
         [/notifi|notif|dering|standby|tertutup|tidak bunyi|layar terkunci/i,'Buka Privasi → Pengaturan → Suara dan notifikasi. Pilih Aktifkan atau Lihat cara. Periksa izin notifikasi di HP dan di situs PingMe. Kembali ke PingMe dan pilih Tes notifikasi setelah terdaftar.'],
         [/status|story|cerita/i,'Di Obrolan tekan + Buat Status untuk membagikan teks, foto dari kamera atau video selama 24 jam kepada kontak yang saling berkirim pesan dan anggota grup bersama. Ketuk lingkaran untuk melihat, berpindah atau membalas status.'],
         [/edit pesan|ubah pesan|koreksi|ralat/i,'Ketuk ⌄ pada pesan teks yang Anda kirim, pilih Edit, ubah teks lalu simpan. Pesan akan ditandai diedit.'],
         [/offline|sinyal|signal|jaringan|internet|tertunda/i,'Pesan teks menunggu di perangkat saat offline. Buka kembali PingMe dengan internet aktif agar antrean dikirim. Jangan hapus data browser saat masih ada pesan tertunda.'],
-        [/brankas|catatan/i,'Buka Brankas untuk mencatat. Catatan akun terverifikasi dienkripsi bersama riwayat di HP dan dapat dibaca saat akun terbuka. Jangan simpan kata sandi, OTP atau kode pemulihan.'],
         [/profil|foto akun/i,'Ketuk foto di bagian atas atau daftar obrolan untuk memperbesar. Jika foto lama pecah, pilih ulang foto asli di Privasi → Pengaturan → Profil dan foto → Ganti Foto Profil. Geser atau cubit foto, periksa pratinjau bulat, lalu ketuk Simpan foto. Pilih Foto utuh agar tidak terpotong. Untuk mengganti nama kontak di HP Anda, pilih ⋮ → Edit nama kontak.'],
         [/privasi|keamanan data|data pribadi/i,'Buka Privasi → Informasi aplikasi · FAQ keamanan data. Amankan email dan perangkat. Ketuk ikon keamanan di ruang chat untuk melihat perlindungan pesan.'],
         [/voice note|pesan suara|rekam|kamera|kirim video/i,'Gunakan mikrofon di sebelah kolom pesan untuk pesan suara. Untuk foto atau video tekan + dan pilih sumber media. Izinkan kamera dan mikrofon sesuai kebutuhan.'],
-        [/panggil|telepon|telpon|call|vc\b/i,'Buka percakapan dan tekan 📞 untuk suara atau 📹 untuk video. Izinkan mikrofon dan kamera. Riwayat panggilan ada di Obrolan.'],
+        [/panggil|telepon|telpon|call|vc\b/i,'Buka percakapan dan tekan 📞 untuk suara atau 📹 untuk video. Izinkan mikrofon dan kamera. Untuk melihat riwayat, buka Pintasan → Riwayat panggilan.'],
         [/konfirmasi|verifikasi email|email.*tidak|email.*belum/i,'Periksa Kotak Masuk dan Spam untuk email terbaru. Jika belum ada, gunakan Kirim ulang konfirmasi setelah jeda. Jika masih gagal pilih Hubungi Admin PingMe dari bantuan di halaman masuk.'],
         [/kanal/i,'Pilih Kanal → Kanal Saya → Buka & kelola. Edit kanal untuk mengubah nama dan deskripsi, atau Edit siaran untuk mengubah teks dan foto. Pilih + Kanal untuk pengumuman publik. Buka kanal sendiri, tulis pesan atau pilih foto lalu Terbitkan siaran. Gunakan Ikuti dan Salin tautan untuk kanal lain. Identitas pengikut disembunyikan.'],
         [/kembali|keluar.*(room|chat|obrolan)/i,'Gunakan tombol atau gestur Kembali HP. Di laptop tekan Esc. Anda juga dapat memilih Daftar obrolan melalui menu ⋮.'],
@@ -10792,12 +10832,22 @@
       box.dataset.topic=answer.topic;
       shopText(box,q,'bg-slate-800 p-2.5 rounded-xl ml-6 break-words');
       const reply=shopText(box,answer.text,'bg-indigo-500/20 text-indigo-200 p-3 rounded-xl mr-2 whitespace-pre-wrap break-words');
-      if(account&&(answer.topic==='tampilan'||answer.topic==='bot')){
+      const destinations={pintasan:'Buka Pintasan',sos:'Buka Pintasan',brankas:'Buka Privasi',
+        bot:'Buka Bot Otomatis PIN',tampilan:'Buka pengaturan tampilan'};
+      if(account&&destinations[answer.topic]){
         const go=document.createElement('button');
         go.type='button';go.className='block mt-3 px-3 py-2 rounded-xl bg-emerald-400 text-slate-950 font-bold';
-        go.textContent=answer.topic==='bot'?'Buka Bot Otomatis PIN':'Buka pengaturan tampilan';
+        go.textContent=destinations[answer.topic];
         go.onclick=()=>{
-          closeModal('ai-modal');switchTab('privasi');prefsPage(true);
+          closeModal('ai-modal');
+          if(answer.topic==='pintasan'||answer.topic==='sos')return switchTab('pintasan');
+          switchTab('privasi');
+          if(answer.topic==='brankas'){
+            byId('brankas').open=false;
+            byId('brankas').querySelector('summary').focus();
+            return;
+          }
+          prefsPage(true);
           const panel=byId(answer.topic==='bot'?'bot-settings':'appearance');
           panel.open=true;
           requestAnimationFrame(()=>panel.scrollIntoView({block:'start'}));
@@ -11001,7 +11051,7 @@
     }
 
     function renderVault() {
-      document.getElementById('vault-list').innerHTML = state.vault.map((v, i) => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between"><div><div class="text-xs font-bold text-white">${escapeText(v.title)}</div><div class="text-[11px] font-mono text-emerald-400">${escapeText(v.secret)}</div></div><button type="button" onclick="deleteVault(${i})" class="text-rose-400 text-xs font-bold cursor-pointer">🗑️</button></div>`).join('');
+      document.getElementById('vault-list').innerHTML = state.vault.map((v, i) => `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between"><div><div class="text-xs font-bold text-white">${escapeText(v.title)}</div><div class="text-sm whitespace-pre-wrap text-emerald-300">${escapeText(v.secret)}</div></div><button type="button" onclick="deleteVault(${i})" aria-label="Hapus catatan" class="shrink-0 text-rose-400 p-2 cursor-pointer">🗑️</button></div>`).join('');
     }
 
     function applyLook(){

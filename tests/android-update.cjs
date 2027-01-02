@@ -184,20 +184,20 @@ async function run(){
      ${part('let returningFromRoom=', 'let productDraft=null;')}
      const info={code:23019,version:'23.0.18',sha256:'a'.repeat(64)}
      Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}})
-     const current='c'.repeat(64),release={id:current,version:'23.8.64',android:info}
+     const current='c'.repeat(64),release={id:current,version:'23.8.65',android:info}
      apkReady();systemRelease(release,current)
    `})
    assert.equal(await page.locator('#apk-start').textContent(),modern?'Aktifkan':'Unduh pembaruan')
    assert.equal(await page.evaluate(()=>getComputedStyle(byId('composer')).paddingBottom),'6px')
-   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.64')
+   assert.equal(await page.locator('#about-version').textContent(),'PingMe v23.8.65')
    assert.equal(await page.locator('#system-status').textContent(),'Terbaru')
    assert.equal(await page.locator('#component-status').textContent(),modern?'Terbaru':'Perlu diperbarui')
    assert.ok(!(await page.locator('#tab-chats').innerText()).includes('23.0.18'))
    assert.ok((await page.locator('#android-installed').textContent()).includes('23.0.18'))
-   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.65',notes:['Perubahan uji']},current))
+   await page.evaluate(()=>systemRelease({...release,id:'d'.repeat(64),version:'23.8.66',notes:['Perubahan uji']},current))
    assert.equal(await page.locator('#apk-notice').isVisible(),false)
    assert.equal(await page.locator('#update-notes').textContent(),'Perubahan uji')
-   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.65 tersedia')
+   assert.equal(await page.locator('#update-version').textContent(),'PingMe v23.8.66 tersedia')
    await page.evaluate(()=>systemRelease(release,current))
    assert.equal(await page.locator('#pwa-update').isVisible(),false)
    if(modern){
@@ -230,7 +230,7 @@ async function run(){
    await page.close()
  }
  const context=await browser.newContext({viewport:{width:360,height:740}})
- await context.route('https://push.test/**',route=>route.fulfill({contentType:'text/html',body:part('<div id="push-prompt"','<button id="missed-calls"')}))
+ await context.route('https://push.test/**',route=>route.fulfill({contentType:'text/html',body:part('<div id="push-prompt"','<button id="local-login"')}))
  async function launch(uid,apk){
    const page=await context.newPage()
    await page.goto('https://push.test/')
