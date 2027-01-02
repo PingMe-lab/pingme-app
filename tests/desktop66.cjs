@@ -96,6 +96,11 @@ async function run(){
     assert.equal(await A.getAttribute('nav [aria-current=page]','data-tab'),'chats')
     await tab('privasi')
     await A.click('#pingme-about summary')
+    await A.evaluate(()=>byId('pingme-about').scrollIntoView({block:'center'}))
+    assert(await A.evaluate(()=>{
+      const panel=byId('tab-privasi').getBoundingClientRect(),tabs=byId('prefs-nav').getBoundingClientRect()
+      return tabs.top-panel.top<=16.5&&byId('about-creator').getBoundingClientRect().top>=tabs.bottom
+    }))
     const about=await A.innerText('#about-creator')
     assert.match(about,/Encep Yuyus Syamsul Firdaus, Sarjana Sosial Islam \(S\.Sos\.I\).*12 Desember 2026 di Garut, Jawa Barat, Indonesia/)
     assert.match(about,/Tim Q'DD \(Q'yuz Digital Developer\).*teknologi ChatGPT/)
