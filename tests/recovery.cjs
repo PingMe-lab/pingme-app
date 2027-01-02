@@ -537,7 +537,7 @@ test('Android background sharing only works with opt-in and ignores late or unre
 })
 
 test('help covers registration, owner, latest release, downloads and family follow-up before sign-in',()=>{
- const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.66',getAttribute:()=>'/PingMe-23.0.18.apk'})})
+ const ctx=setup(extract('function initGuide()', 'function renderHeader()'),{account:null,URL,deskFAQ:[],byId:id=>({textContent:id==='about-creator'?extract('<p id="about-creator"','</p>').split('>')[1]:'PingMe v23.8.67',getAttribute:()=>'/PingMe-23.0.18.apk'})})
  const ask=ctx.guideAnswer
  for(const title of JSON.parse(extract("for(const title of ['Apa itu PingMe?'",']){').split('of ')[1].replaceAll("'",'"')+']'))assert.doesNotMatch(ask(title).text,/belum menemukan/,title)
  assert.match(ask('Bagaimana cara menggunakan menu keluarga terpercaya ?').text,/Undang kontak/)

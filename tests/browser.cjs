@@ -7,8 +7,8 @@ const html = fs.readFileSync('index.html','utf8')
 const bundle22=require('../build.cjs')()
 const messages = [], errors = [],keys={},files=new Map()
 const alice = 'PM-111111111111', bob = 'PM-222222222222'
-async function device(browser,pin,css) {
-  const ctx = await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}})
+async function device(browser,pin,css,options={}) {
+  const ctx = await browser.newContext({...options,serviceWorkers:'block',viewport:{width:390,height:844}})
   await ctx.route('**/*', route => {
     const req = route.request()
     const u = new URL(req.url())

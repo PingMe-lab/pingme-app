@@ -79,7 +79,7 @@ async function run(){
     assert.equal(await A.inputValue('#chat-input'),'Draf untuk keluarga')
     await A.evaluate(()=>document.documentElement.classList.add('pm-android'))
     assert(!await visible('#app-shell>nav'))
-    assert(await A.evaluate(()=>byId('app-shell').clientWidth<=448))
+    assert(await A.evaluate(()=>byId('chat-room-view').clientWidth===innerWidth))
     await A.evaluate(()=>document.documentElement.classList.remove('pm-android'))
     await A.keyboard.press('Escape')
     await A.waitForSelector('#room-idle')

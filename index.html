@@ -254,7 +254,8 @@
     #chat-messages .message-bubble,#chat-messages .media-caption,#chat-input,#theme-preview,#chat-list .truncate.text-white{font-size:var(--pm-chat);line-height:1.42}
     /* Keep the list reachable even with several account notices on small screens. */
     #tab-chats{overflow-y:auto}
-    #tab-chats>:not(#chat-list){flex-shrink:0}
+    #contact-pane{display:contents}
+    #home-status,#contact-pane>:not(#chat-list){flex-shrink:0}
     #chat-list{min-height:min(28dvh,180px)}
     #search-chat{min-width:0;margin-left:0}
     #chat-list .truncate.text-slate-400{font-size:var(--pm-label);line-height:1.45;color:#cbd5e1}
@@ -324,6 +325,135 @@
 #photo-review #caption {grid-column:2;grid-row:5;}
 #photo-review form > div:last-child {grid-column:2;grid-row:6;}
 }
+    /* In the APK, let the home screen use the width freed by rotating the phone.
+       A minimum width keeps a portrait keyboard resize from moving the navigation. */
+    @media (orientation:landscape) and (min-width:500px){
+      html.pm-android #app-shell:not(.welcoming){
+        max-width:none;border:0;
+        padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)
+      }
+      html.pm-android #app-shell.in-room #tab-chats{display:none}
+      html.pm-android #chat-room-view{overflow-y:auto}
+      html.pm-android #room-head{padding:4px 12px}
+      html.pm-android #app-shell.in-room #composer button{min-height:42px;min-width:42px}
+      html.pm-android #composer{position:sticky;bottom:0;padding-inline:12px;padding-bottom:max(6px,env(safe-area-inset-bottom))}
+      html.pm-android #chat-messages{padding:8px 16px}
+      html.pm-android #chat-messages .message-bubble:not(.media-only){max-width:min(78%,62ch)}
+      html.pm-android #attach-drawer{
+        grid-template-columns:repeat(auto-fit,minmax(104px,1fr));
+        max-height:44dvh;min-height:0;overflow-y:auto;overscroll-behavior:contain
+      }
+      html.pm-android #attach-drawer button{justify-content:center;min-height:46px;padding:5px}
+      html.pm-android #live-panel{max-height:34dvh;overflow:auto}
+      html.pm-android #room-options>div{max-height:calc(100dvh - 60px)}
+      html.pm-android :is(#msg-actions,#ai-modal,#new-group-modal,#add-pin-modal,#group-manage-modal,#status-creator-modal,#new-bot-modal,#new-channel-modal)>div{
+        max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;padding:12px
+      }
+      html.pm-android #ai-modal>div{max-width:560px;display:flex;flex-direction:column}
+      html.pm-android #ai-modal>div>*{flex-shrink:0}
+      html.pm-android #ai-modal #ai-chat-box{flex-shrink:1;min-height:64px}
+      html.pm-android #qr-modal>div{
+        max-width:580px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;
+        gap:10px 16px;max-height:calc(100dvh - 16px);padding:12px;overflow:auto
+      }
+      html.pm-android #qr-modal>div>*{margin-block:0}
+      html.pm-android #qr-canvas-box{grid-column:1;grid-row:1/5;width:min(100%,calc(100dvh - 50px));min-width:164px}
+      html.pm-android #qr-modal>div>div:last-child{grid-template-columns:1fr}
+    }
+    @media (orientation:landscape) and (min-width:540px){
+      @supports selector(:has(>nav)){
+        html.pm-android #app-shell:not(.welcoming):not(.in-room):not([hidden]):has(>nav){
+          --seam:1px solid rgb(148 163 184 / .18);
+          display:grid;overflow:hidden;
+          grid-template-columns:clamp(72px,10vw,96px) clamp(184px,33vw,370px) minmax(0,1fr);
+          grid-template-rows:auto auto minmax(0,1fr);
+          grid-template-areas:"ring ring ring" "nav profile contacts" "nav stories contacts"
+        }
+        html.pm-android #app-shell:not(.in-room)>main,
+        html.pm-android #app-shell:not(.in-room) #tab-chats:not(.hidden){display:contents}
+        html.pm-android #incoming-call-banner{grid-area:ring}
+        html.pm-android #app-shell>nav{
+          grid-area:nav;display:flex;flex-direction:column;gap:3px;padding:6px;
+          overflow-y:auto;overscroll-behavior:contain;border:0;border-right:var(--seam)
+        }
+        html.pm-android .nav-btn{
+          flex:1 0 50px;max-height:76px;color:#b9c7d9;gap:3px;padding:4px 0
+        }
+        html.pm-android .nav-btn>span:first-child{font-size:0}
+        html.pm-android .nav-btn .desktop-icon{
+          display:block;width:21px;height:21px;stroke:currentColor;stroke-width:1.8;
+          stroke-linecap:round;stroke-linejoin:round;fill:none
+        }
+        html.pm-android .nav-btn .settings-cog{display:none}
+        html.pm-android .nav-btn>span:last-child{font-size:12px;line-height:1.25;margin:0}
+        html.pm-android #app-shell[data-size=besar] .nav-btn>span:last-child{font-size:14px}
+        html.pm-android .nav-btn[aria-current=page]{color:#5eeac0;background:#34d3991c}
+        html.pm-android #app-shell>header{
+          grid-area:profile;gap:8px;min-width:0;padding:8px 12px;border-bottom:var(--seam)
+        }
+        html.pm-android #app-shell>header>div:first-child>div{margin-left:9px}
+        html.pm-android #app-shell:has(#tab-chats:not(.hidden))>header{flex-direction:column;align-items:stretch}
+        html.pm-android #app-shell:has(#tab-chats:not(.hidden))>header>div:last-child button{
+          min-height:38px;justify-content:center;flex:1
+        }
+        html.pm-android #app-shell:has(#tab-chats:not(.hidden)) #cloud-badge{
+          font-size:9px;padding:1px 3px
+        }
+        html.pm-android #home-status{
+          grid-area:stories;min-width:0;min-height:0;display:flex;flex-direction:column;
+          padding:6px 10px;background:var(--pm-panel);border:0
+        }
+        html.pm-android #home-status>div:first-child{gap:4px;margin-bottom:2px;flex-shrink:0}
+        html.pm-android #home-status button{min-height:38px;flex:none}
+        html.pm-android #pingme-version{text-wrap:balance;font-size:10px;letter-spacing:.025em;line-height:1.5}
+        html.pm-android #status-bar{
+          min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));
+          grid-auto-rows:max-content;gap:10px 4px;align-content:start;overflow:auto;padding:5px 2px 10px
+        }
+        html.pm-android #status-bar>button{margin:0;min-width:0;min-height:max-content}
+        html.pm-android #status-bar .story-ring{width:54px;height:54px}
+        html.pm-android #status-bar .story-avatar{width:22px;height:22px}
+        html.pm-android #status-bar button>span:last-child{font-size:12px;max-width:100%}
+        html.pm-android #contact-pane{
+          grid-area:contacts;display:flex;flex-direction:column;min-width:0;min-height:0;
+          overflow-y:auto;overscroll-behavior:contain;border-left:var(--seam)
+        }
+        html.pm-android #contact-pane>.contact-tools{
+          padding:8px 12px;position:sticky;top:0;z-index:1;background:var(--pm-panel)
+        }
+        html.pm-android #contact-pane #chat-list{min-height:min(45dvh,164px)}
+        html.pm-android .contact-tools :is(button,input){min-height:40px;font-size:14px}
+        html.pm-android .contact-tools button{padding-inline:10px}
+        html.pm-android #search-chat{padding-inline:10px;background:var(--pm-bg)}
+        html.pm-android #chat-list [data-chat]{padding:6px 14px;min-height:58px}
+        html.pm-android #app-shell>main>section:not(#tab-chats){
+          grid-column:2/-1;grid-row:3;min-width:0
+        }
+        html.pm-android #app-shell:has(#tab-chats.hidden)>header{grid-column:2/-1}
+        html.pm-android #tab-pintasan:not(.hidden){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start}
+        html.pm-android #shortcuts-title{grid-column:1/-1}
+        html.pm-android #tab-pintasan>button:not([hidden]){flex-direction:column;align-items:flex-start}
+        html.pm-android #tab-pintasan button::after{display:none}
+        html.pm-android #tab-pintasan strong{overflow-wrap:anywhere}
+        @media(max-width:730px){
+          html.pm-android #app-shell:has(#tab-chats:not(.hidden))>header>div:first-child>div>div:first-child{flex-wrap:wrap}
+          html.pm-android #app-shell:has(#tab-chats:not(.hidden)) #cloud-badge{margin:0;padding:0;border:0;background:none}
+          html.pm-android #header-name{width:100%}
+          html.pm-android #app-shell>header{padding:6px 8px;gap:4px}
+          html.pm-android #app-shell>header>div:first-child>div{margin-left:6px}
+          html.pm-android #header-avatar{width:34px;height:34px}
+          html.pm-android #app-shell>header>div:last-child button{padding-inline:6px}
+          html.pm-android #contact-pane>.contact-tools{padding:7px}
+          html.pm-android .contact-tools button{padding-inline:7px;font-size:12px}
+        }
+        @media(max-height:280px){
+          html.pm-android #app-shell:has(:is(input,textarea):focus)>header{display:none}
+          html.pm-android #app-shell:has(#search-chat:focus) #home-status{grid-row:2/-1}
+          html.pm-android #contact-pane:has(#search-chat:focus) #chat-list{min-height:calc(100dvh - 58px)}
+        }
+      }
+    }
+
     /* Desktop browser and installed PWA share the same room and contact list. */
     #room-idle,.desktop-brand,.desktop-icon,.desktop-contacts{display:none}
     @media (min-width:960px){
@@ -471,14 +601,15 @@
 
       <!-- TAB 1: OBROLAN -->
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
-        <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
+        <div id="home-status" class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.66</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.67</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
         </div>
 
+        <div id="contact-pane">
         <div class="contact-tools px-3 py-2.5 border-b border-slate-800/80 flex items-center space-x-2 shrink-0 bg-slate-950/40">
           <h2 class="desktop-contacts">Kontak dan grup</h2>
           <input id="search-chat" aria-label="Cari nama, PIN, atau grup" type="text" oninput="scheduleList()" placeholder="Cari nama, PIN, atau grup..." class="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
@@ -512,6 +643,7 @@
         <button hidden id="desk-notice" onclick="deskScreen()" class="text-left truncate bg-emerald-950 text-emerald-200 p-3 text-xs font-bold"></button>
         <button hidden id="help-inbox" class="bg-indigo-950 text-indigo-100 p-3 text-xs font-bold" onclick="openHelpInbox()"></button>
         <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
+        </div>
       </section>
 
       <section id="room-idle" aria-labelledby="idle-title">
@@ -1886,7 +2018,7 @@
     }
     function nativeEntry(){return !!window.pmFileSetup||/; wv\)|Version\/4\.0.*Chrome/i.test(navigator.userAgent)}
     const installedApk=/\bPingMeAndroid\/([\d.]+) \((\d+)\)/.exec(navigator.userAgent);
-    if(nativeEntry())document.documentElement.classList.add('pm-android');
+    if(nativeEntry()||installedApk)document.documentElement.classList.add('pm-android');
     function aboutPingMe(){
       const version=byId('pingme-version').textContent.match(/PingMe v[\d.]+/i)?.[0]||'PingMe';
       byId('about-version').textContent=version;
@@ -10810,7 +10942,7 @@
     }
     function initGuide(){
       if(byId('help-picks').childElementCount)return;
-      for(const title of ['Apa itu PingMe?','Pintasan','Ganti tema','Bot Otomatis PIN','Ukuran tulisan','Lokasi grup','Tempel gambar','Edit gambar','Baris baru','Cara daftar','Link aplikasi','Pembuat PingMe','Tampilan laptop','Fitur terbaru','Keluarga Terpercaya','Lokasi langsung','Lokasi saat layar mati','Temukan HP Saya','SOS','Riwayat panggilan','Sinkronkan grup','Pindah HP','Lupa sandi','Notifikasi','Kontak dan QR','Pesan suara','Album foto','Salin pesan','Grup','Panggilan grup','Status','Kanal','Brankas','Etalase','PIN cantik','Enkripsi','Blokir','Laporkan pesan','Privasi']){
+      for(const title of ['Apa itu PingMe?','Pintasan','Ganti tema','Bot Otomatis PIN','Ukuran tulisan','Lokasi grup','Tempel gambar','Edit gambar','Baris baru','Cara daftar','Link aplikasi','Pembuat PingMe','Tampilan laptop','APK mendatar','Fitur terbaru','Keluarga Terpercaya','Lokasi langsung','Lokasi saat layar mati','Temukan HP Saya','SOS','Riwayat panggilan','Sinkronkan grup','Pindah HP','Lupa sandi','Notifikasi','Kontak dan QR','Pesan suara','Album foto','Salin pesan','Grup','Panggilan grup','Status','Kanal','Brankas','Etalase','PIN cantik','Enkripsi','Blokir','Laporkan pesan','Privasi']){
         const pick=document.createElement('button');
         pick.type='button';pick.textContent=title;pick.className='shrink-0 rounded-xl p-2 bg-slate-800 text-xs text-emerald-200';
         pick.onclick=()=>askPingMeAI(null,title);byId('help-picks').append(pick);
@@ -10865,10 +10997,12 @@
         return result('Buka Pintasan → Sinkronkan grup. Tunggu sampai jumlah grup bersama muncul. Jika gagal, periksa internet dan ketuk lagi. Kembali ke Obrolan untuk melihat grup. Kosongkan kolom pencarian jika daftar masih tersaring.','pintasan');
       if(/brankas|catatan (?:pribadi|lokal)|^catatan$|(?:buat|simpan|tambah|buka|lihat) catatan/.test(q))
         return result('Buka Privasi → Brankas. Ketuk Brankas untuk melihat catatan atau isi judul dan catatan, lalu pilih Simpan ke Brankas. Catatan akun terverifikasi dienkripsi bersama riwayat di perangkat dan bisa dibaca saat akun terbuka. Jangan simpan sandi, OTP atau kode pemulihan.','brankas');
+      if(/landscape|lanskap|mendatar|posisi miring|layar miring|horizontal|rotasi layar|putar (layar|hp)|(?:layar|hp) diputar/.test(q)&&!/foto|gambar|video|kamera/.test(q))
+        return result('Di APK Android, aktifkan rotasi otomatis lalu putar HP ke posisi mendatar. Pada layar yang cukup lebar, menu pindah ke kiri, profil dan status di tengah, serta kontak dan grup di kanan. Pilih kontak untuk mengobrol dengan layar penuh. Gunakan tombol Kembali untuk melihat daftar lagi. Putar HP tegak untuk mengembalikan menu ke bawah.');
       if(/(?:tampilan|navigasi|menu|kontak|obrolan|chat|layar|kolom).*(?:laptop|komputer|desktop|pwa|web)|(?:laptop|komputer|desktop|pwa|web).*(?:tampilan|navigasi|kontak|obrolan|chat|layar|kolom)|tiga kolom|3 kolom/.test(q))
-        return result('Di web atau PWA dengan jendela selebar 960 piksel atau lebih, menu ada di kiri, obrolan di tengah, serta kontak dan grup di kanan. Pilih kontak untuk membuka percakapan. Perlebar jendela jika menu masih di bawah. APK Android tetap memakai navigasi bawah.');
+        return result('Di web atau PWA dengan jendela selebar 960 piksel atau lebih, menu ada di kiri, obrolan di tengah, serta kontak dan grup di kanan. Pilih kontak untuk membuka percakapan. Perlebar jendela jika menu masih di bawah. Di APK, menu berada di bawah saat HP tegak dan di kiri saat mendatar jika layar cukup lebar.');
       if(/pintasan|navigasi bawah|menu bawah|navigator/.test(q))
-        return result('Pilih Pintasan di antara Kanal dan Privasi. Menu ada di kiri pada web layar lebar dan di bawah pada layar kecil atau APK. Di sana ada SOS Keluarga, Riwayat panggilan dan Sinkronkan grup. Untuk catatan pribadi, buka Privasi → Brankas.','pintasan');
+        return result('Pilih Pintasan di antara Kanal dan Privasi. Menu ada di kiri pada web layar lebar dan APK mendatar yang cukup lebar. Pada HP tegak, menu ada di bawah. Di sana ada SOS Keluarga, Riwayat panggilan dan Sinkronkan grup. Untuk catatan pribadi, buka Privasi → Brankas.','pintasan');
       if(/(?:riwayat|pesan lama|chat lama|pesan sebelumnya).*(?:grup|anggota baru)|(?:grup|anggota baru).*(?:riwayat|pesan lama|chat lama|pesan sebelumnya)/.test(q))
         return result('Anggota yang masuk atau bergabung kembali hanya menerima pesan grup sejak terakhir bergabung. Pesan sebelumnya tetap ada bagi anggota yang sudah berhak melihatnya.');
       if(/(lokasi|peta|jaga).*grup|grup.*(lokasi|peta|jaga)/.test(q)||context==='lokasi-grup'&&/layar|berhenti|terkunci|izin|berapa lama/.test(q))
@@ -10893,7 +11027,7 @@
       if(place||context==='keluarga'&&/cara(nya)?|minta|bagikan|izin/.test(q))return result(guideLive,'lokasi');
       if(/versi|pembaruan|perbarui|update|upgrade|terbaru|fitur baru|apa yang baru/.test(q)&&!/status|produk|profil/.test(q)){
         const features=/fitur|apa saja|apa yang baru|perubahan/.test(q);
-        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?(window.pmGuideNotes||'Web dan PWA di layar lebar memakai tiga kolom. Buka Privasi → Tentang PingMe untuk mengenal pendiri dan tim pengembang.')+' Bot Otomatis PIN ada di Pengaturan. Anda juga bisa mengganti tema, memperbesar tulisan, mengedit gambar dan berbagi lokasi di grup. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
+        return result('PingMe '+byId('pingme-version').textContent.split('PingMe ').pop()+' · APK '+guideApk().split('PingMe-').pop().replace('.apk','')+'. '+(features?(window.pmGuideNotes||'APK mendatar menampilkan menu di kiri serta kontak dan grup di kanan. Chat terbuka dengan layar penuh.')+' Bot Otomatis PIN ada di Pengaturan. Anda juga bisa mengganti tema, memperbesar tulisan, mengedit gambar dan berbagi lokasi di grup. ':'')+'Buka Privasi → Tentang PingMe untuk memeriksa dua versi ini. Pada APK pilih Cek pembaruan atau Aktifkan pembaruan otomatis. Jangan hapus aplikasi lama.','update',link);
       }
       if(creator&&!/grup|kanal|iklan|status/.test(q))
         return result((/apa itu pingme|apa fungsi pingme|tentang pingme/.test(q)?guideAbout+'\n\n':'')+byId('about-creator').textContent,'about',link);
