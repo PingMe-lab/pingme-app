@@ -59,6 +59,9 @@ async function run(){
   await A.reload()
   await A.waitForSelector('#app-shell.has-wallpaper[data-theme=laut][data-size=besar]')
   assert(await A.evaluate(()=>getComputedStyle(byId('chat-messages')).backgroundImage.includes('data:image/jpeg')))
+  // An admin with several notices must be able to scroll to the first conversation.
+  assert(await A.evaluate(()=>byId('chat-list').clientHeight>=150&&byId('tab-chats').scrollWidth<=byId('tab-chats').clientWidth))
+  if(process.env.PM_SHOTS)await A.screenshot({path:'/tmp/list62.png'})
   await A.click('[data-chat="'+bob+'"]')
   assert.equal(await A.evaluate(()=>getComputedStyle(document.querySelector('.message-bubble')).fontSize),'22px')
   await A.fill('#chat-input','Satu\nDua\nTiga')
@@ -123,6 +126,32 @@ async function run(){
   await preview()
   await A.evaluate(async()=>{currentRoom().members.push('PM-333333333333');await sendJaga();currentRoom().members.pop()})
   assert.equal(await A.evaluate(()=>posts.length),3)
+  for (const mode of ['stale','cancel','noEncryption','revoked','quote']){
+    await preview()
+    assert.equal(await A.evaluate(async mode=>{
+      const seal=P22.seal
+      const g=currentRoom()
+      try{
+        if(mode==='quote'){
+          clearJaga()
+          g.quoteAfter=1
+          try{await changeGroup(g,'post',{text:'tes',quote:'lama',quoteId:1})}catch{}
+        }else{
+          P22.seal=async(...args)=>{
+            if(mode==='noEncryption')return null
+            const wire=await seal(...args)
+            if(mode==='stale')jagaDraft.at-=62000
+            if(mode==='cancel')clearJaga()
+            if(mode==='revoked'){g.locked=true;g.admins=[]}
+            return wire
+          }
+          await sendJaga()
+        }
+      }finally{P22.seal=seal;g.locked=false;g.admins=[state.myPin];g.quoteAfter=0}
+      return posts.length
+    },mode),3,mode)
+    console.log('PASS group send blocked for '+mode)
+  }
   await A.evaluate(()=>{currentRoom().locked=true;currentRoom().admins=[];roomHeader()})
   assert.equal(await A.isVisible('#composer'),false)
   assert(await A.evaluate(()=>byId('choose-location').hidden))

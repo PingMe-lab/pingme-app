@@ -241,6 +241,11 @@
     #theme-preview span{max-width:90%;padding:6px 12px;border-radius:14px;justify-self:start}
     #theme-preview span:last-child{justify-self:end}
     #chat-messages .message-bubble,#chat-messages .media-caption,#chat-input,#theme-preview,#chat-list .truncate.text-white{font-size:var(--pm-chat);line-height:1.42}
+    /* Keep the list reachable even with several account notices on small screens. */
+    #tab-chats{overflow-y:auto}
+    #tab-chats>:not(#chat-list){flex-shrink:0}
+    #chat-list{min-height:min(28dvh,180px)}
+    #search-chat{min-width:0}
     #chat-list .truncate.text-slate-400{font-size:var(--pm-label);line-height:1.45;color:#cbd5e1}
     #app-shell[data-size=besar] :is(#room-title,#header-name,#tab-privasi summary,#prefs-nav button,#send-chat){font-size:18px;line-height:1.35}
     #app-shell[data-size=besar] #tab-privasi :is(label,p,button,input,select,.privacy-row span),
