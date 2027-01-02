@@ -154,6 +154,29 @@
     #room-options button{width:100%;display:block;text-align:left;padding:12px;font-size:14px}
     #room-options button:hover{background:#334155;border-radius:8px}
     #room-options button[hidden],#room-options button.hidden{display:none}
+    #image-editor{margin:auto;width:min(100vw,840px);max-width:none;height:min(100dvh,940px);max-height:none;background:#07111f;color:#f1f5f9;padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));overscroll-behavior:contain}
+    #image-editor[open]{display:grid;grid-template-rows:auto minmax(90px,1fr) auto auto;gap:10px}
+    #image-editor::backdrop{background:#020617e6}
+    #image-editor header,#edit-ink{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    #image-editor button{min-height:44px;border-radius:14px;font-size:13px;font-weight:600;padding:6px 10px;background:#1e3046}
+    #image-editor #edit-done,#image-editor [aria-pressed=true]{background:#6ee7b7;color:#04231b}
+    #image-editor button:disabled{opacity:.45}
+    #edit-stage{display:grid;place-items:center;min-height:0;min-width:0;overflow:hidden;background:#020617;border-radius:14px}
+    #edit-canvas{touch-action:none;max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-select:none}
+    #edit-hint{color:#cbd5e1;font-size:13px;text-align:center}
+    #edit-ink{margin-bottom:10px}
+    #edit-color{width:44px;height:40px;background:transparent}
+    #edit-size{accent-color:#34d399;flex:1;min-width:56px;max-width:180px}
+    #edit-text{border-radius:12px;padding:9px;min-width:0;width:52%;color:white;background:#1e3046}
+    #edit-actions{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+    #edit-actions button{padding:8px 1px;font-size:12px}
+    #edit-actions svg{width:22px;height:22px;margin:0 auto 4px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+    @media (orientation:landscape) and (max-height:500px){
+      #image-editor[open]{grid-template-columns:minmax(0,1fr) minmax(240px,42%);grid-template-rows:auto 1fr auto}
+      #image-editor header{grid-column:1/-1}
+      #edit-stage{grid-row:2/4}
+      #edit-hint{align-self:center}
+    }
     #photo-review{height:var(--review-height,100dvh);top:var(--review-top,0px)}
     #photo-review form{max-height:100%;overscroll-behavior:contain}
     #review-img{max-height:min(44dvh,max(60px,calc(var(--review-height,100dvh) - 250px)))}
@@ -213,12 +236,14 @@
 #live-camera-modal > div:last-child {grid-column:2;grid-row:4;flex-direction:column;padding:0;gap:6px;}
 #live-camera-modal > div:last-child button {padding:12px 4px;font-size:12px;min-height:44px;}
 #photo-review {padding:6px;}
-#photo-review form {display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,30%);grid-template-rows:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;}
+#photo-review form {display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,30%);grid-template-rows:auto auto auto auto auto auto;gap:5px;align-items:center;}
 #photo-review form > div:first-child {grid-column:1 / -1;}
-#review-img {grid-column:1;grid-row:2 / 5;max-height:76dvh;width:100%;height:auto;object-fit:contain;}
-#photo-result {grid-column:2;grid-row:2;}
-#photo-review #caption {grid-column:2;grid-row:3;}
-#photo-review form > div:last-child {grid-column:2;grid-row:4;}
+#review-img {grid-column:1;grid-row:2 / 7;max-height:76dvh;width:100%;height:auto;object-fit:contain;}
+#photo-review #photo-batch{grid-column:2;grid-row:2;}
+#photo-review #photo-actions{grid-column:2;grid-row:3;}
+#photo-result {grid-column:2;grid-row:4;}
+#photo-review #caption {grid-column:2;grid-row:5;}
+#photo-review form > div:last-child {grid-column:2;grid-row:6;}
 }
 </style>
 <link rel="stylesheet" href="/maplibre-gl.css">
@@ -285,7 +310,7 @@
       <section id="tab-chats" class="flex-1 min-h-0 flex flex-col">
         <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/60 shrink-0">
           <div class="flex items-center justify-between mb-2">
-            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.60</span>
+            <span id="pingme-version" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Status 24 jam · PingMe v23.8.61</span>
             <button type="button" onclick="openModal('status-creator-modal')" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Buat Status</button>
           </div>
           <div id="status-bar" class="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -668,6 +693,9 @@
           <button type="button" id="choose-image" onclick="chooseAttachment('image')" class="relative p-2 rounded-xl bg-slate-800 cursor-pointer flex flex-col items-center">
             <span class="text-sm">🖼️</span><span>Galeri</span>
           </button>
+          <button type="button" id="paste-image" onclick="readChatImage()" class="p-2 rounded-xl bg-slate-800 flex flex-col items-center">
+            <span class="text-sm">📋</span><span>Tempel gambar</span>
+          </button>
           <input hidden id="pick-image" type="file" multiple accept="image/*" onchange="sendMediaFile(event,'image')" />
           <button type="button" id="choose-video" onclick="chooseAttachment('video')" class="relative p-2 rounded-xl bg-slate-800 cursor-pointer flex flex-col items-center">
             <span class="text-sm">🎬</span><span>Galeri video</span>
@@ -724,7 +752,7 @@
         <form id="composer" onsubmit="sendTextMessage(event)" class="p-2 bg-slate-900 border-t border-slate-800 flex items-center space-x-1.5 shrink-0">
           <button type="button" onclick="toggleAttachDrawer()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-base flex items-center justify-center shrink-0 cursor-pointer">+</button>
           <button id="btn-voice-note" type="button" onclick="toggleVoiceNote()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center justify-center shrink-0 cursor-pointer">🎙️</button>
-          <input id="chat-input" type="text" autocomplete="off" placeholder="Ketik pesan..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 min-w-0" />
+          <input id="chat-input" aria-label="Ketik pesan atau tempel gambar" onpaste="pasteChatImage(event)" onbeforeinput="if(event.inputType==='insertFromPaste'&&event.dataTransfer)pasteChatImage(event)" type="text" autocomplete="off" placeholder="Ketik pesan..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 min-w-0" />
           <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shrink-0 cursor-pointer">➤</button>
         </form>
       </div>
@@ -990,14 +1018,40 @@
     </form>
   </div>
 
+  <dialog id="image-editor" aria-label="Edit gambar">
+    <header>
+      <button type="button" id="edit-cancel">Batal</button>
+      <strong>Edit gambar</strong>
+      <button type="button" id="edit-done">Selesai</button>
+    </header>
+    <div id="edit-stage"><canvas id="edit-canvas" aria-label="Gambar yang diedit"></canvas></div>
+    <p id="edit-hint" role="status"></p>
+    <div id="edit-tools">
+      <div id="edit-ink" hidden>
+        <input id="edit-text" aria-label="Teks di gambar" placeholder="Ketik lalu ketuk gambar" maxlength="80">
+        <input id="edit-color" type="color" value="#ff453a" aria-label="Warna">
+        <input id="edit-size" type="range" min="1" max="10" value="4" aria-label="Ukuran">
+      </div>
+      <div id="edit-actions">
+        <button type="button" data-tool="crop"><svg viewBox="0 0 24 24"><path d="M6 2v16h16M2 6h16v16"/></svg>Potong</button>
+        <button type="button" data-tool="rotate"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 0 3-6L3 9M3 3v6h6"/></svg>Putar</button>
+        <button type="button" data-tool="pen"><svg viewBox="0 0 24 24"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg>Coret</button>
+        <button type="button" data-tool="text"><svg viewBox="0 0 24 24"><path d="M4 8V4h16v4M12 4v16m-4 0h8"/></svg>Teks</button>
+        <button type="button" id="edit-undo"><svg viewBox="0 0 24 24"><path d="M8 4L3 9l5 5M3 9h12a5 5 0 1 1 0 10h-3"/></svg>Urung</button>
+      </div>
+    </div>
+  </dialog>
   <div id="photo-review" class="hidden fixed inset-0 z-[65] bg-slate-950/95 items-center justify-center p-4">
     <form onsubmit="confirmPhoto(event)" class="w-full max-h-[96dvh] overflow-auto bg-slate-900 rounded-2xl p-3 space-y-2" style="max-width: min(100%,960px)">
       <div class="flex items-center gap-2"><img id="photo-person" hidden class="w-10 h-10 rounded-full object-cover"><b id="photo-to" class="block text-sm break-all"></b></div>
       <img id="review-img" alt="Pratinjau foto" class="w-full max-h-[65dvh] mx-auto rounded-xl object-contain">
       <div id="photo-batch" hidden class="flex flex-wrap gap-2"></div>
-      <button type="button" id="photo-add" onclick="chooseAttachment('image')" class="w-full p-2 rounded-xl bg-slate-800 text-sm">＋ Tambah Foto</button>
+      <div id="photo-actions" class="flex gap-2">
+        <button type="button" id="photo-edit" onclick="editPhoto()" class="flex-1 py-3 rounded-xl text-emerald-200 bg-emerald-900 text-sm font-bold">Edit gambar</button>
+        <button type="button" id="photo-add" onclick="chooseAttachment('image')" class="flex-1 py-3 rounded-xl bg-slate-800 text-sm">＋ Tambah foto</button>
+      </div>
       <p id="photo-result" class="text-xs text-amber-200" role="status"></p>
-      <textarea id="caption" rows="2" maxlength="1000" placeholder="Tambahkan keterangan (opsional)" class="bg-slate-950 rounded-xl p-3 text-sm w-full"></textarea>
+      <textarea id="caption" onpaste="pasteChatImage(event)" rows="2" maxlength="1000" placeholder="Tambahkan keterangan (opsional)" class="bg-slate-950 rounded-xl p-3 text-sm w-full"></textarea>
       <div class="flex gap-2"><button type="button" id="photo-cancel" onclick="discardPhoto()" class="flex-1 p-3 rounded-xl bg-slate-800">Batal</button>
       <button type="submit" id="confirm-photo" class="flex-1 p-3 rounded-xl bg-emerald-500 text-slate-950 font-bold">Kirim</button></div>
     </form>
@@ -1038,6 +1092,7 @@
       <button type="button" id="media-full" aria-label="Layar penuh" onclick="toggleMediaScreen()">⛶</button>
     </div>
     <div id="photo-controls" class="media-tools">
+      <button type="button" id="copy-image" hidden onclick="copyViewerImage()">Salin gambar</button>
       <button type="button" aria-label="Perkecil" onclick="zoomPhoto(-0.5)">−</button>
       <button type="button" id="photo-zoom-label" onclick="zoomPhoto(0,true)">100%</button>
       <button type="button" aria-label="Perbesar" onclick="zoomPhoto(0.5)">+</button>
@@ -3950,6 +4005,7 @@
       if(menu?.open&&!menu.contains(e.target))menu.open=false;
     });
     window.addEventListener('keydown',e=>{
+      if(byId('image-editor')?.open)return;
       if(e.key!=='Escape'||e.defaultPrevented)return;
       if(call&&photoDraft?.route.callId&&!photoDraft.busy&&!document.querySelector('dialog[open]')){discardPhoto();return;}
       if(call&&call.photoViewer===lightboxSeq){closeModal('image-viewer-modal');return;}
@@ -3992,6 +4048,7 @@
       roomBack();
     });
     function roomBack(){
+      if(byId('image-editor')?.open){byId('image-editor').close();rememberRoom();return true;}
       if(byId('sticker-drawer')?.open){closeStickers();return true;}
       if(byId('jaga')?.open){clearJaga();return true;}
       if(!state.activeChatId)return false;
@@ -4554,6 +4611,53 @@
       clearTimeout(fileNote.timer);
       if(text) fileNote.timer=setTimeout(()=>{note.hidden=true;},10000);
     }
+    // Read the paste event synchronously. Leave plain text, links and captions
+    // to the browser, including when the user has selected text to replace.
+    const pasteImageType=type=>/^image\/(png|jpeg|jpg|webp|gif|avif|bmp)$/i.test(type);
+    function pasteChatImage(event){
+      const data=event.clipboardData||event.dataTransfer;
+      if(!data)return;
+      const files=Array.from(data.files||[]).filter(f=>pasteImageType(f.type));
+      if(!files.length){
+        for(const item of Array.from(data.items||[])){
+          if(item.kind!=='file'||!pasteImageType(item.type))continue;
+          const file=item.getAsFile();
+          if(file)files.push(file);
+        }
+      }
+      if(!files.length)return;
+      event.preventDefault();
+      const append=event.target.id==='caption';
+      if(append?!photoDraft:!!photoDraft)return;
+      const route=append?photoDraft.route:destination();
+      if(!sameDestination(route))return showToast('Buka kembali obrolan tujuan.');
+      if(files.some(f=>!f.size||f.size>25*1024*1024)||files.length>10)return showToast('Maksimal 10 gambar, masing-masing hingga 25 MB.');
+      event.target.blur();
+      if(append||files.length>1)previewPhotoBatch(files,route,append);
+      else previewPhoto(files[0],undefined,route);
+    }
+    async function readChatImage(){
+      const route=destination();
+      if(!sameDestination(route)||photoDraft)return;
+      if(!navigator.clipboard?.read)return showToast('Tekan lama di kotak pesan, lalu pilih Tempel.');
+      const files=[];
+      try{
+        const items=await navigator.clipboard.read();
+        for(const item of items){
+          const type=item.types.find(pasteImageType);
+          if(!type)continue;
+          const blob=await item.getType(type);
+          files.push(new File([blob],'Tempelan-'+(files.length+1)+'.'+type.split('/')[1],{type}));
+        }
+      }catch{
+        showToast('Akses ditolak. Coba Tempel langsung di kotak pesan.');
+        return;
+      }
+      if(!sameDestination(route)||photoDraft)return showToast('Obrolan berubah. Tempel ulang di tujuan yang benar.');
+      if(!files.length)return showToast('Salin gambar terlebih dahulu.');
+      if(files.length===1)previewPhoto(files[0],undefined,route);
+      else previewPhotoBatch(files,route);
+    }
     function chooseAttachment(kind,callId){
       const input=document.getElementById('pick-'+kind);
       input.destination=destination();
@@ -4575,9 +4679,230 @@
     window.visualViewport?.addEventListener('resize',fitPhoto);
     window.visualViewport?.addEventListener('scroll',fitPhoto);
     function discardPhoto(){
+      if(byId('image-editor')?.open)byId('image-editor').close();
       if(photoDraft){URL.revokeObjectURL(photoDraft.src);for(const item of photoDraft.extra||[])URL.revokeObjectURL(item.src);}
       byId('photo-batch').replaceChildren();byId('photo-batch').hidden=true;
       photoDraft=null;byId('review-img').removeAttribute('src');byId('caption').value='';closeModal('photo-review');
+    }
+    function editPhoto(item=photoDraft){
+      const draft=photoDraft,dialog=byId('image-editor');
+      if(!draft||draft.busy||draft.batchTotal||dialog.open||!sameDestination(draft.route))return;
+      if(item!==draft&&!draft.extra?.includes(item))return;
+      const source=new Image(),canvas=byId('edit-canvas'),stage=byId('edit-stage');
+      const done=byId('edit-done'),hint=byId('edit-hint'),undo=byId('edit-undo');
+      const ink=byId('edit-ink'),color=byId('edit-color'),text=byId('edit-text'),size=byId('edit-size');
+      const buttons=[...dialog.querySelectorAll('[data-tool]')];
+      const ops=[];
+      let width,height,mode='',crop,drag,busy=false,frame;
+      const live=()=>dialog.open&&photoDraft===draft&&item.src===source.src;
+      const clamp=(n,min,max)=>Math.max(min,Math.min(n,max));
+      function tool(next){
+        mode=next;drag=null;
+        ink.hidden=!['pen','text'].includes(mode);
+        text.hidden=mode!=='text';
+        if(text.hidden)text.value='';
+        for(const b of buttons)b.setAttribute('aria-pressed',String(mode===b.dataset.tool));
+        canvas.style.cursor=mode?'crosshair':'default';
+        hint.textContent=({
+          crop:'Geser sudut atau bingkai, lalu tekan Potong lagi untuk menerapkan.',
+          pen:'Gambar dengan jari atau mouse. Pilih warna dan ukuran garis.',
+          text:'Ketik teks, lalu ketuk gambar untuk menempatkannya.'
+        })[mode]||'Pilih alat untuk mengedit gambar.';
+        if(!mode&&['image/gif','image/webp','image/avif'].includes(item.file.type))hint.textContent+=' Hasil edit berupa gambar diam.';
+        if(!mode&&(Math.max(width,height)>4096||width*height>16000000))hint.textContent+=' Hasil edit diperkecil hingga 16 MP dan sisi maksimal 4.096 piksel.';
+        if(mode==='text')text.focus();
+        paint();
+      }
+      function updateSize(){
+        width=source.naturalWidth;height=source.naturalHeight;
+        for(const op of ops){
+          if(op.type==='rotate')[width,height]=[height,width];
+          if(op.type==='crop'){width=op.w;height=op.h;}
+        }
+      }
+      function commitCrop(){
+        if(!crop)return;
+        ops.push({type:'crop',...crop});crop=null;updateSize();
+      }
+      // Compose the transforms from the last edit back to the source. Paint
+      // annotations in their original coordinate systems, then encode once.
+      function render(target,scale){
+        const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
+        if(target.width!==w)target.width=w;
+        if(target.height!==h)target.height=h;
+        const ctx=target.getContext('2d');
+        ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
+        ctx.scale(w/width,h/height);
+        const marks=[];
+        for(let i=ops.length-1;i>=0;i--){
+          const op=ops[i];
+          if(op.type==='rotate'){ctx.translate(op.height,0);ctx.rotate(Math.PI/2);}
+          else if(op.type==='crop')ctx.translate(-op.x,-op.y);
+          else marks.push([op,ctx.getTransform()]);
+        }
+        ctx.imageSmoothingQuality='high';
+        ctx.drawImage(source,0,0);
+        ctx.lineCap='round';ctx.lineJoin='round';
+        for(const [op,matrix] of marks.reverse()){
+          ctx.setTransform(matrix);
+          if(op.type==='pen'){
+            ctx.lineWidth=op.size;ctx.strokeStyle=op.color;
+            ctx.beginPath();ctx.moveTo(...op.points[0]);
+            for(const point of op.points)ctx.lineTo(...point);
+            ctx.stroke();
+          }else{
+            ctx.font='bold '+op.size+'px sans-serif';
+            ctx.textAlign='center';ctx.textBaseline='middle';
+            ctx.lineWidth=op.size/12;ctx.strokeStyle='#07111faa';ctx.fillStyle=op.color;
+            const limit=op.width*.94;
+            const margin=Math.min(limit,ctx.measureText(op.text).width)/2+op.size/24;
+            const x=clamp(op.x,margin,op.width-margin),y=clamp(op.y,op.size*.6,op.height-op.size*.6);
+            ctx.strokeText(op.text,x,y,limit);ctx.fillText(op.text,x,y,limit);
+          }
+        }
+        if(!crop||target!==canvas)return;
+        ctx.setTransform(w/width,0,0,h/height,0,0);
+        const {x,y,w:cw,h:ch}=crop;
+        ctx.beginPath();ctx.rect(0,0,width,height);ctx.rect(x,y,cw,ch);
+        ctx.fillStyle='#020617aa';ctx.fill('evenodd');
+        const unit=width/Math.max(1,canvas.clientWidth);
+        ctx.lineWidth=2*unit;ctx.strokeStyle='white';ctx.strokeRect(x,y,cw,ch);
+        ctx.fillStyle='#6ee7b7';
+        for(const a of [x,x+cw])for(const b of [y,y+ch]){
+          ctx.beginPath();ctx.arc(a,b,7*unit,0,Math.PI*2);ctx.fill();ctx.stroke();
+        }
+      }
+      function paint(){
+        undo.disabled=busy||(!crop&&!ops.length);
+        if(!width||!live())return;
+        const fit=Math.min(stage.clientWidth/width,stage.clientHeight/height);
+        canvas.style.width=Math.max(1,Math.floor(width*fit))+'px';
+        canvas.style.height=Math.max(1,Math.floor(height*fit))+'px';
+        render(canvas,Math.min(fit*Math.min(2,devicePixelRatio),1600/Math.max(width,height)));
+      }
+      const observer=new ResizeObserver(paint);
+      function putText(x,y){
+        const label=text.value.trim();
+        if(!label)return;
+        ops.push({type:'text',text:label,x,y,width,height,color:color.value,size:Math.min(width,height)*(.035+.013*Number(size.value))});
+        text.value='';text.blur();paint();
+      }
+      for(const btn of buttons)btn.onclick=()=>{
+        if(!width||busy)return;
+        const next=btn.dataset.tool;
+        if(mode==='text')putText(width/2,height/2);
+        commitCrop();
+        if(mode===next)return tool('');
+        if(next==='rotate'){
+          ops.push({type:'rotate',height});updateSize();return tool('');
+        }
+        if(next==='crop'){
+          const x=Math.floor(width*.1),y=Math.floor(height*.1);
+          crop={x,y,w:width-2*x,h:height-2*y};
+        }
+        tool(next);
+      };
+      undo.onclick=()=>{
+        if(busy)return;
+        if(crop)crop=null;else ops.pop();
+        updateSize();tool('');
+      };
+      function point(e){
+        const r=canvas.getBoundingClientRect();
+        return [clamp((e.clientX-r.left)*width/r.width,0,width),clamp((e.clientY-r.top)*height/r.height,0,height)];
+      }
+      canvas.onpointerdown=e=>{
+        if(!mode||!width||busy||drag||e.button!==0)return;
+        const [x,y]=point(e);
+        if(mode==='text'){
+          if(text.value.trim())putText(x,y);else text.focus();
+          return;
+        }
+        drag={id:e.pointerId,x,y};
+        canvas.setPointerCapture(e.pointerId);
+        if(mode==='pen'){
+          drag.line={type:'pen',size:Math.min(width,height)*.003*Number(size.value),color:color.value,points:[[x,y]]};
+          ops.push(drag.line);paint();
+        }else{
+          drag.box={...crop};
+          const radius=26*width/canvas.clientWidth;
+          const edge=(n,start,length)=>Math.abs(n-start)<Math.abs(n-start-length)?(n<=start+radius?-1:0):(n>=start+length-radius?1:0);
+          drag.dx=edge(x,crop.x,crop.w);drag.dy=edge(y,crop.y,crop.h);
+        }
+      };
+      canvas.onpointermove=e=>{
+        if(!drag||e.pointerId!==drag.id||busy)return;
+        const [x,y]=point(e);
+        if(drag.line)drag.line.points.push([x,y]);
+        else{
+          const box=drag.box;
+          function bounds(start,length,delta,direction,full){
+            const min=Math.min(length,Math.max(1,Math.round(full*.05)));
+            if(!drag.dx&&!drag.dy)return [clamp(start+delta,0,full-length),length];
+            if(direction===1)return [start,clamp(length+delta,min,full-start)];
+            if(direction===-1){
+              const pos=clamp(start+delta,0,start+length-min);
+              return [pos,start+length-pos];
+            }
+            return [start,length];
+          }
+          [crop.x,crop.w]=bounds(box.x,box.w,Math.round(x-drag.x),drag.dx,width);
+          [crop.y,crop.h]=bounds(box.y,box.h,Math.round(y-drag.y),drag.dy,height);
+        }
+        cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);
+      };
+      canvas.onpointerup=canvas.onpointercancel=e=>{if(e.pointerId===drag?.id)drag=null;};
+      byId('edit-cancel').onclick=()=>dialog.close();
+      done.onclick=async()=>{
+        if(!width||busy||!live())return;
+        if(mode==='text')putText(width/2,height/2);
+        commitCrop();
+        if(!ops.length)return dialog.close();
+        busy=true;done.disabled=true;hint.textContent='Menyimpan perubahan…';
+        const output=document.createElement('canvas');
+        try{
+          const scale=Math.min(1,4096/Math.max(width,height),Math.sqrt(16000000/(width*height)));
+          render(output,scale);
+          const type=item.file.type==='image/jpeg'?'image/jpeg':'image/png';
+          const blob=await new Promise(resolve=>output.toBlob(resolve,type,.94));
+          if(!live())return;
+          if(!blob||!blob.size||blob.size>25*1024*1024)throw Error();
+          if(!sameDestination(draft.route)||draft.busy||draft.batchTotal){
+            dialog.close();return showToast('Tujuan berubah. Periksa obrolan sebelum mengirim.');
+          }
+          const name=item.file.name.replace(/\.[^.]*$/,'')+'-edit.'+(type==='image/jpeg'?'jpg':'png');
+          const file=new File([blob],name,{type});
+          const url=URL.createObjectURL(file),old=item.src;
+          item.src=url;item.file=file;
+          if(item===draft){
+            showReviewImage(draft);
+            if(!draft.extra?.length)byId('photo-to').textContent=recipientLabel(draft.route)+' · '+draft.route.name+' · '+name;
+          }else draft.renderBatch();
+          URL.revokeObjectURL(old);
+          dialog.close();
+        }catch{
+          if(live()){
+            busy=false;done.disabled=false;tool('');
+            hint.textContent='Tidak dapat menyimpan. Coba potong lebih kecil atau batalkan edit.';
+          }
+        }finally{output.width=output.height=0;}
+      };
+      dialog.onclose=()=>{
+        observer.disconnect();cancelAnimationFrame(frame);
+        canvas.width=canvas.height=0;
+        source.onload=source.onerror=null;source.removeAttribute('src');
+        canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onpointercancel=null;
+        for(const b of buttons)b.onclick=null;
+        undo.onclick=done.onclick=dialog.onclose=null;
+        text.value='';
+      };
+      source.onload=()=>{
+        if(!live())return;
+        updateSize();done.disabled=false;tool('');observer.observe(stage);
+      };
+      source.onerror=()=>{if(live()){dialog.close();showToast('Gambar tidak terbaca.');}};
+      done.disabled=true;undo.disabled=true;
+      dialog.showModal();tool('');hint.textContent='Memuat gambar…';source.src=item.src;
     }
     function previewPhoto(file,title='🖼️ Foto',route=destination()){
       if(!sameDestination(route))return fileNote('Tujuan berubah.');
@@ -4597,10 +4922,14 @@
       const avatar=byId('photo-person');avatar.hidden=!/^data:image\//.test(route.item.photo||'');
       if(!avatar.hidden)avatar.src=route.item.photo;
       byId('confirm-photo').disabled=true;
-      const img=byId('review-img');
-      img.onload=()=>{if(photoDraft?.src===src)byId('confirm-photo').disabled=false;};
+      showReviewImage(photoDraft);openModal('photo-review');
+    }
+    function showReviewImage(d){
+      const img=byId('review-img'),src=d.src;
+      byId('photo-edit').disabled=byId('confirm-photo').disabled=true;
+      img.onload=()=>{if(photoDraft?.src===src&&!d.busy)byId('photo-edit').disabled=byId('confirm-photo').disabled=false;};
       img.onerror=()=>{if(photoDraft?.src===src){discardPhoto();fileNote('Foto tidak terbaca. Pilih foto lain.');}};
-      img.src=src;openModal('photo-review');
+      img.src=src;
     }
     function previewPhotoBatch(files,route,append=false){
       if(files.length>10||files.some(f=>!f.type.startsWith('image/')||!f.size||f.size>25*1024*1024))return fileNote('Pilih maksimal 10 foto, masing-masing maksimal 25 MB.');
@@ -4621,16 +4950,19 @@
           img.src=item.src;img.alt=item.file.name;img.className='w-16 h-16 object-contain';
           remove.type='button';remove.textContent='Hapus';remove.className='text-xs p-2';
           remove.onclick=()=>{if(d.busy||d.batchTotal)return;URL.revokeObjectURL(item.src);d.extra=d.extra.filter(x=>x!==item);render();};
-          tile.append(img,remove);strip.append(tile);
+          const edit=document.createElement('button');
+          edit.type='button';edit.className='p-1 text-xs text-emerald-200';
+          edit.append(img,'Edit');edit.ariaLabel='Edit '+item.file.name;edit.onclick=()=>editPhoto(item);
+          tile.className='flex flex-col items-center';tile.append(edit,remove);strip.append(tile);
         }
         byId('photo-to').textContent=recipientLabel(route)+' · '+route.name+' · '+(1+d.extra.length)+' foto';
         byId('confirm-photo').textContent=d.extra.length?'Kirim '+(1+d.extra.length)+' foto':'Kirim';
-      };render();
+      };d.renderBatch=render;render();
     }
     async function confirmPhoto(e){
       e.preventDefault();
       const d=photoDraft,btn=byId('confirm-photo'),field=byId('caption'),note=byId('photo-result');
-      if(!d||d.busy||btn.disabled)return;
+      if(!d||d.busy||btn.disabled||byId('image-editor').open)return;
       
       if(d.target!==currentChat()||!mayPost(d.target)){
         note.textContent='Tujuan atau izin berubah. Batal lalu buka ulang obrolan.';return;
@@ -4638,7 +4970,7 @@
       if(navigator.onLine===false){note.textContent='Belum ada internet. Tekan Kirim setelah tersambung.';return;}
       const caption=field.value.trim();
       byId('photo-cancel').disabled=true;
-      d.busy=true;byId('photo-add').disabled=true;btn.disabled=true;field.readOnly=true;btn.textContent='Mengirim…';
+      d.busy=true;byId('photo-edit').disabled=true;byId('photo-add').disabled=true;btn.disabled=true;field.readOnly=true;btn.textContent='Mengirim…';
       note.textContent='Foto dan keterangan sedang dikirim…';
       field.blur();
       try{
@@ -6760,6 +7092,7 @@
       byId('media-fit').textContent='Penuhi layar';
       byId('media-full').hidden=!document.fullscreenEnabled;
       byId('media-share').hidden=!navigator.share||!navigator.canShare;
+      byId('copy-image').hidden=isVideo||!navigator.clipboard?.write||!window.ClipboardItem;
       const modal=byId('image-viewer-modal');
       modal.onpointerdown=mediaTools;
       modal.onkeydown=mediaTools;
@@ -6775,6 +7108,19 @@
         if(document.fullscreenElement)await document.exitFullscreen();
         else await byId('image-viewer-modal').requestFullscreen();
       }catch{showToast('Gunakan Penuhi layar di perangkat ini.');}
+    }
+    async function copyViewerImage(){
+      const image=byId('lightbox-img');
+      if(!image.complete||!image.naturalWidth)return showToast('Tunggu sampai gambar selesai dimuat.');
+      const canvas=document.createElement('canvas');
+      try{
+        canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+        canvas.getContext('2d').drawImage(image,0,0);
+        const png=new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error()),'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+        showToast('Gambar disalin. Tempel di kotak pesan.');
+      }catch{showToast('Tidak dapat menyalin gambar. Periksa izin papan klip.');}
+      finally{canvas.width=canvas.height=0;}
     }
     async function shareViewer(){
       const link=byId('lightbox-download-btn'),src=link.href;
